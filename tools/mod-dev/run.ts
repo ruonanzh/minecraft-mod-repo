@@ -15,6 +15,12 @@ try {
   if (action === "init" && args.length <= 2) {
     await initMod(cwd, name, args[0], args[1], signal);
     console.log("PASS: Created the project in your_mods/" + name + "/.");
+  } else if (action === "tint-pane" && !args.length) {
+    const { tintProject } = await import("./tint-pane.ts");
+    tintProject(cwd, name);
+    console.log(
+      "PASS: Checked the light blue pane in your_mods/" + name + "/.",
+    );
   } else if (action === "build") {
     const { values } = parseArgs({
       args,
@@ -27,7 +33,7 @@ try {
     await runTest(cwd, name, args, signal);
   } else
     throw Error(
-      "INVALID_ARGUMENT: Use init, build or test with the supported arguments.",
+      "INVALID_ARGUMENT: Use init, tint-pane, build or test with the supported arguments.",
     );
 } catch (e) {
   const msg = e instanceof Error ? e.message : "Command failed.";

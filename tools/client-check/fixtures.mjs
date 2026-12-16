@@ -31,9 +31,11 @@ export function fixtureRuns(world) {
           "--scenario",
           "waystation-lamp",
           "--block",
-          "demo:lamp",
+          "pi_lamp:waystation_lamp",
           "--recipe",
-          "demo:craft",
+          "pi_lamp:waystation_lamp",
+          "--metal",
+          "minecraft:copper_ingot",
           "--light",
           "15",
         ]
@@ -68,7 +70,7 @@ export function fixtureRuns(world) {
           runId +
           " " +
           status +
-          " frames=6\nAll dimensions are saved\nStopping!",
+          " frames=8\nAll dimensions are saved\nStopping!",
       );
       save("saves/" + name + "/level.dat", Buffer.alloc(150));
       const frames = [
@@ -78,8 +80,10 @@ export function fixtureRuns(world) {
         "03-off",
         "04-on",
         "05-off",
+        "06-save-on",
+        "07-reopened-on",
       ].map((stage, i) => {
-        const lit = i === 2 || i === 4;
+        const lit = i === 2 || i === 4 || i >= 6;
         const sample = {
           id: i ? input.block : "minecraft:air",
           lit,
@@ -93,6 +97,8 @@ export function fixtureRuns(world) {
         };
         return {
           stage,
+          sprites: ["pi_lamp:block/band","pi_lamp:block/copper","pi_lamp:block/patina",lit?"pi_lamp:block/honey":"pi_lamp:block/slate"].sort(),
+          view: !i ? "hand" : lit ? "on" : "off",
           ...png(stage + ".png", i),
           ms: i * 3000,
           client: sample,
@@ -107,7 +113,7 @@ export function fixtureRuns(world) {
       });
       ctx.pixels = frames.map((f) => [f.lampMean, f.roomMean, 0]);
       const actions = frames
-        .slice(0, 5)
+        .slice(0, 6)
         .map((f, i) => ({
           kind: i ? "right-click" : "place",
           consumed: true,
@@ -124,6 +130,12 @@ export function fixtureRuns(world) {
         loadedFrom,
         entered: true,
         world: name,
+        reopened: name,
+        craft: {
+          mode:"survival", recipe:input.recipe, rejected:"-", remaining:0, output:input.block+"*1",
+          positive:["-", "minecraft:copper_ingot*1", "-", "minecraft:glass*1", "minecraft:torch*1", "minecraft:glass*1", "-", "minecraft:redstone*1", "-"],
+          negative:["-", "minecraft:iron_ingot*1", "-", "minecraft:glass*1", "minecraft:torch*1", "minecraft:glass*1", "-", "minecraft:redstone*1", "-"],
+        },
         lamp: [8, 81, 8],
         sampleAir: [8, 81, 9],
         recipeId: input.recipe,

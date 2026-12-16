@@ -86,3 +86,12 @@ Use the AOTA, STS2 and desktop host revisions listed above.
 
 The workflow test uses the same scenario parser as the client runner.
 It checks the documented arguments without launching the game.
+
+## Single-player examples
+
+Use the AOTA and STS2 revisions listed above.
+
+- AOTA supplies the PNG codec in `aota-mod-repo/.pi/lib/art-png.ts`. Its `aota-mod-repo/scripts/test-static-art.mjs` informs opacity checks.
+- STS2 supplies the pixel comparison approach in `sts2-mod-repo/scripts/pi-lib/png.test.mjs`.
+- The lamp retains pixel dimensions and alpha. The tint skips portrait cropping and alpha conversion.
+- The four specialist workflows use the proposal and revision rules from the player workflow above.

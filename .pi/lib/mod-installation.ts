@@ -12,7 +12,8 @@ import { verifiedRun } from "./client-check-evidence.ts";
 import { checkGamePaths } from "./game-paths.ts";
 import { boundModDirectory } from "./bound-mod.ts";
 import { resolveModDir } from "./mod-identity.ts";
-type Artifact = Awaited<ReturnType<typeof validateMod>> & { runId: string };
+type Artifact = Awaited<ReturnType<typeof validateMod>> &
+  Awaited<ReturnType<typeof verifiedRun>>;
 type Instance = Pick<
   Binding,
   "launcherRoot" | "profileFile" | "profileKey" | "gameDir" | "versionId"
@@ -202,6 +203,8 @@ export function applyInstallation(
         version: artifact.version,
         jarSha256: artifact.jarSha256,
         runId: artifact.runId,
+        clientChecks: artifact.clientChecks,
+        proof: artifact.proof,
         transaction: randomUUID(),
         instance,
         before,
@@ -291,12 +294,12 @@ export async function changeInstallation(
   let artifact;
   if (action === "install") {
     const a = await validateMod(workspace, mod);
-    const runId = await verifiedRun(mod, a.jarSha256).catch((error) => {
+    const checks = await verifiedRun(mod, a.jarSha256).catch((error) => {
       throw Error("CLIENT_TEST_REQUIRED: " + error.message);
     });
     if ((await validateMod(workspace, mod)).jarSha256 !== a.jarSha256)
       throw Error("BUILD_CHANGED");
-    artifact = { ...a, runId };
+    artifact = { ...a, ...checks };
   }
   if (JSON.stringify(checkGamePaths(workspace)) !== JSON.stringify(binding))
     throw Error("INSTANCE_CHANGED");

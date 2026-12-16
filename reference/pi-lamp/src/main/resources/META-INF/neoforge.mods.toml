@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[4,5)"
+license="All Rights Reserved"
+[[mods]]
+modId="pi_lamp"
+version="1.0.0"
+displayName="Waystation Lamp"
+description="A copper-framed lamp. Right-click with an empty hand to switch it on or off."
+
+[[dependencies.pi_lamp]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.pi_lamp]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,)"
+ordering="NONE"
+side="BOTH"

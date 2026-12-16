@@ -1,0 +1,13 @@
+# Maintainer checks for the Minecraft workspace.
+# The TypeScript tests use native Node.js type stripping.
+# For the separate strict check, install the sibling pi-desktop checkout's dependencies.
+# Run the type check from the workspace root with the command in README.md.
+pre-commit:
+  parallel: true
+  commands:
+    doc-refs:
+      run: node scripts/check-doc-refs.mjs
+    prompt-standard-en:
+      run: node scripts/check-prompt-standard-en.mjs
+    workspace:
+      run: node --test scripts/test-shared.mjs scripts/test-asset-download.mjs scripts/test-workspace.mjs

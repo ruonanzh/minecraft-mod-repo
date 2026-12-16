@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "pi_lamp:block/lamp_off"
+    },
+    "lit=true": {
+      "model": "pi_lamp:block/lamp_on"
+    }
+  }
+}

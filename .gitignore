@@ -1,0 +1,24 @@
+# Per-machine settings and session data
+.DS_Store
+Thumbs.db
+.gamer-agent.local.json
+node_modules/
+.pi-mod.json
+# Decompiled game and framework output lives only under the product data root.
+decompiled/
+# Local test output
+.dep-check-*
+
+.preview/
+
+# Gradle, Java and local game runs
+.gradle/
+build/
+*.class
+*.jar
+*.log
+run/
+runs/
+saves/
+launcher_profiles*.json
+launcher_accounts*.json

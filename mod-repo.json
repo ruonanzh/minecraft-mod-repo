@@ -1,0 +1,46 @@
+{
+  "version": "0.1.0",
+  "modType": "java-jar",
+  "game": {
+    "name": "Minecraft Java Edition",
+    "version": "1.21.1",
+    "platforms": [
+      "mac",
+      "windows"
+    ]
+  },
+  "loader": "neoforge",
+  "runtime": {
+    "version": "21.1.268",
+    "installerSha256": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff"
+  },
+  "entry": {
+    "manifestFile": "META-INF/neoforge.mods.toml"
+  },
+  "compile": {
+    "sdk": "jdk",
+    "sdkMajor": 21,
+    "modDevGradleVersion": "2.0.150",
+    "gradleVersion": "9.2.1",
+    "gradleDistributionSha256": "72f44c9f8ebcb1af43838f45ee5c4aa9c5444898b3468ab3f4af7b6076c5bc3f",
+    "wrapperJarSha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172",
+    "mdk": {
+      "repository": "NeoForgeMDKs/MDK-1.21.1-ModDevGradle",
+      "revision": "6440947d1b46d8eab8a29258ab3be4d3bbf43caf",
+      "archiveSha256": "b01a88989222431d086d46ba9af8ac2accf95fe0ba34121882d6f0c9563c2aa5"
+    }
+  },
+  "modInstall": {
+    "relativeTo": "gameDir",
+    "path": {
+      "mac": "mods",
+      "windows": "mods"
+    }
+  },
+  "artifacts": {
+    "jar": "build/libs/<main-jar>.jar"
+  },
+  "workshop": {
+    "supported": false
+  }
+}

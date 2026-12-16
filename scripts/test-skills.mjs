@@ -44,24 +44,23 @@ for (const body of [creator, installer]) {
   assert.doesNotMatch(body, /confirmed proposal/i);
   assert.match(body, /request.+(preserve|retain|keep)/i);
 }
-for (const term of ["create_mod_folder", "docs/INDEX.md",
-  "behavior-checks.md", "player edits", "source file", "your_mods/", "existing project"]) {
+for (const file of ["INDEX.md", "project-commands.md", "behavior-checks.md"]) {
+  assert.ok(creator.includes("](../../../docs/" + file + ")"), file);
+}
+assert.doesNotMatch(creator, /\]\(\.\.\/\.\.\/\.\.\/docs\/wiki\//);
+for (const term of ["create_mod_folder", "player edits", "source file", "your_mods/", "existing project"]) {
   assert.ok(creator.includes(term), term);
 }
 assert.match(creator, /first version.+proposal.+confirm/i);
 assert.match(creator, /^(?=.*existing mod)(?=.*\bimplement\b)(?=.*\bdirectly\b)/im);
 assert.doesNotMatch(creator, /each revision.+proposal|every change.+confirm/i);
 const index = readFileSync("docs/INDEX.md", "utf8");
-for (const topic of ["minecraft/items-blocks", "minecraft/resources", "minecraft/recipes", "minecraft/loot",
-  "neoforge/events", "neoforge/registries", "tools/moddevgradle"]) {
-  const path = "wiki/" + topic + ".md";
-  assert.ok(index.includes("(" + path + ")"), path);
-  const article = readFileSync("docs/" + path, "utf8");
-  assert.match(article, /1\.21\.1/);
-  assert.match(article, /\d{4}-\d{2}-\d{2}/);
-  assert.match(article, /https:\/\//);
-}
-const reference = readFileSync("docs/wiki/tools/moddevgradle.md", "utf8");
+assert.equal(index.match(/\]\(project-commands\.md\)/g)?.length, 1);
+assert.match(index, /\]\(wiki\/neoforged\/versioned_docs\/version-1\.21\.1\//);
+const reference = readFileSync("docs/project-commands.md", "utf8");
+assert.match(reference, /1\.21\.1/);
+assert.match(reference, /\d{4}-\d{2}-\d{2}/);
+assert.match(reference, /https:\/\//);
 const docs = [reference, readFileSync("docs/behavior-checks.md", "utf8")];
 const actions = new Set();
 const cwd = mkdtempSync(join(tmpdir(), "skill-commands-"));

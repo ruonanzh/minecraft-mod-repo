@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+const { blobs } = JSON.parse(readFileSync(join(root, "scripts/official-docs.json"), "utf8"));
+const upstream = new Set(Object.keys(blobs).map(path => join(root, "docs/wiki/neoforged", path)));
 const SKIP_DIRS = new Set([".git", "node_modules", "your_mods", "build", ".gradle", "decompiled", ".preview"]);
 
 const MAX_WORDS = 25;
@@ -52,7 +54,7 @@ const collect = () => {
         walk(p);
         continue;
       }
-      if (!entry.name.endsWith(".md")) continue;
+      if (!entry.name.endsWith(".md") || upstream.has(p)) continue;
       out.push(p);
     }
   };

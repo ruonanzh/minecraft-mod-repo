@@ -1,41 +1,138 @@
-# Workspace references
+# Minecraft Java Edition mod references
 
-## Game and loader
+The 63 API pages cover Minecraft Java Edition 1.21–1.21.1.
+The [workspace manifest](../mod-repo.json) pins the exact game, NeoForge and Java versions.
+Check build-specific behavior with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
 
-[The workspace manifest](../mod-repo.json) pins the game, loader, Java toolchain, development template, and artifact paths.
-The target platforms are Windows and macOS.
+[NeoForge Documentation at 4c781b98](https://github.com/neoforged/Documentation/tree/4c781b98d92255a88afce8d311516d8e7a83a4db) · [License](wiki/neoforged/LICENSE)
 
-The launcher root contains profiles and shared versions. The selected profile points to an instance directory called `gameDir`.
-Installed mods belong in that instance's `mods/` directory. The source stays in the bound project under `your_mods/`.
+Links starting with `/` inside upstream pages still refer to the official site.
+To find a local page, search this index by English topic, API name or filename.
 
-The main JAR contains `META-INF/neoforge.mods.toml`. Its `modId` identifies the mod. The display name and the JAR filename can differ.
-In the lamp example, `javafml` and `loaderVersion` identify the language loader. The `neoforge` dependency specifies the NeoForge version range.
+[Blocks and items](#blocks-and-items) · [Recipes and tags](#recipes-and-tags) · [Loot and drops](#loot-and-drops) · [Textures and models](#textures-and-models)
 
-## Find evidence for Minecraft Java Edition 1.21.1 and NeoForge 21.1.268
+[Resource packs and localization](#resource-packs-and-localization) · [World generation and gameplay](#world-generation-and-gameplay) · [Inventories and screens](#inventories-and-screens) · [Events and registries](#events-and-registries)
 
-| Question | Reference |
-|---|---|
-| Right-click, use an item on a block or entity | [Item and block methods](wiki/minecraft/items-blocks.md) |
-| Cancel default behavior, hand, event bus, client or server | [Interaction events](wiki/neoforge/events.md) |
-| Add a block or item, register an ID | [Registries](wiki/neoforge/registries.md) |
-| Localized names, namespaces, textures and overrides | [Resource paths](wiki/minecraft/resources.md) |
-| Change ingredients, crafting layout, tags or output | [Recipes and the source editor](wiki/minecraft/recipes.md) |
-| Change drops, conditions or rewards | [Loot tables and modifiers](wiki/minecraft/loot.md) |
-| Initialize, compile, inspect build inputs or run example tests | [ModDevGradle and commands](wiki/tools/moddevgradle.md) |
-| Test behavior in an isolated world | [Custom client checks](behavior-checks.md) |
+[Data storage](#data-storage) · [Networking](#networking) · [Setup and testing](#setup-and-testing) · [Toolchain guides](#toolchain-guides) · [Player guides](#player-guides)
 
-See [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts) for local archive queries and their parameters.
-Each match applies to the reported archive and build.
-Project sources live separately in the bound directory. Recheck affected entries when versions change.
+## Workspace
 
-## Optional source examples
+- [Project commands](project-commands.md) · [Behavior checks](behavior-checks.md) · [Page workflow](../.pi/skills/mod-page/SKILL.md)
+- [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) — Toggle a clock from the title screen.
+- [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) — Toggle a lamp with an empty hand.
+- [Lamp manifest](../reference/pi-lamp/src/main/resources/META-INF/neoforge.mods.toml) · [Block states](../reference/pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json) · [Crafting recipe](../reference/pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json)
 
-- [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a title screen button that toggles a clock.
-- [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) registers a block and item. An empty hand toggles its light.
-- [Lamp manifest](../reference/pi-lamp/src/main/resources/META-INF/neoforge.mods.toml) declares the mod ID and its game and loader dependencies.
-- [Block states](../reference/pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json) select a model for each light state.
-- [Crafting recipe](../reference/pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json) defines the ingredients and output.
+## Blocks and items
 
-These are source examples. They do not include build projects, launcher profiles, or test worlds.
+- [Blocks](wiki/neoforged/versioned_docs/version-1.21.1/blocks/index.md) — Register blocks and `BlockItem` forms, configure placement, mining, drops and random ticks.
+- [Block States](wiki/neoforged/versioned_docs/version-1.21.1/blocks/states.md) — Model facing or growth stages with `BlockState` properties and `Level#setBlock` update flags.
+- [Block Entities](wiki/neoforged/versioned_docs/version-1.21.1/blockentities/index.md) — Register a `BlockEntityType`, persist NBT, schedule ticks and synchronize updates with clients.
+- [Items](wiki/neoforged/versioned_docs/version-1.21.1/items/index.md) — Register items and food, manage mutable `ItemStack` values and populate creative tabs.
+- [Right-Click Interactions](wiki/neoforged/versioned_docs/version-1.21.1/items/interactionpipeline.md) — Trace right-click results through `IItemExtension#onItemUseFirst`, `Block#useItemOn`, `Item#useOn` and `Item#use` to determine offhand fallback.
+- [Data Components](wiki/neoforged/versioned_docs/version-1.21.1/items/datacomponents.md) — Register `DataComponentType`, set item defaults, persist and synchronize per-stack values and apply `DataComponentPatch` changes.
+- [Tools and Armor](wiki/neoforged/versioned_docs/version-1.21.1/items/tools.md) — Define tool tiers, mining tags, `ItemAbility` actions, armor materials and textures.
+- [Mob Effects and Potions](wiki/neoforged/versioned_docs/version-1.21.1/items/mobeffects.md) — Create status effects, apply `MobEffectInstance` durations and amplifiers and register potion brewing recipes.
 
-- For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).
+## Recipes and tags
+
+- [Built-in Recipes](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/recipes/builtin.md) — Use JSON and builders for shaped and shapeless crafting, cooking, stonecutting, smithing upgrades and trims.
+- [Recipe Ingredients](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/recipes/ingredients.md) — Match items, tags and components with `Ingredient` variants or register a custom `IngredientType`.
+- [Recipes](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/recipes/index.md) — Look up matches with `RecipeManager`, register custom `RecipeType` and `RecipeSerializer`, and generate recipes.
+- [Registry Tags](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/tags.md) — Merge tag files, test membership with `TagKey` and generate tags using `TagsProvider`.
+- [Data Load Conditions](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/conditions.md) — Gate JSON loading with `neoforge:conditions` for installed mods, existing items or empty tags.
+
+## Loot and drops
+
+- [Loot Tables](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/index.md) — Configure weighted pools, rolls and `LootParams` for block and entity drops.
+- [Global Loot Modifiers](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/glm.md) — Modify existing drops with `LootModifier` or roll an extra table using `neoforge:add_table`.
+- [Loot Conditions](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/lootconditions.md) — Filter drops by chance, tool, enchantment, block state, killer or `neoforge:loot_table_id`.
+- [Loot Functions](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/lootfunctions.md) — Change drop counts, copy components, apply enchantments, smelt items and chain functions with `minecraft:sequence`.
+- [Custom Loot Objects](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/custom.md) — Register custom loot entries, number providers, level values, conditions and functions with `MapCodec`.
+
+## Textures and models
+
+- [Textures](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/textures.md) — Choose PNG dimensions and configure animation frames and timing in texture `.mcmeta` files.
+- [Model JSON](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/index.md) — Define blockstate variants, model inheritance, textured faces, item overrides, render types and tinting.
+- [Model Generation](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/datagen.md) — Generate blockstate variants and item models with `BlockStateProvider` and `ItemModelProvider`.
+- [Baked Models](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/bakedmodel.md) — Customize `getQuads`, perspective transforms and item overrides with `BakedModelWrapper`.
+- [Model Loaders](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/modelloaders.md) — Load OBJ meshes, composite models and dynamic fluid containers or implement custom geometry loaders.
+- [Block Entity Rendering](wiki/neoforged/versioned_docs/version-1.21.1/blockentities/ber.md) — Register `BlockEntityRenderer` for placed blocks and `BlockEntityWithoutLevelRenderer` for item stacks.
+
+## Resource packs and localization
+
+- [Resources and Packs](wiki/neoforged/versioned_docs/version-1.21.1/resources/index.md) — Organize client assets and server data packs with `pack.mcmeta` and generate resources with `GatherDataEvent`.
+- [Resource Locations](wiki/neoforged/versioned_docs/version-1.21.1/misc/resourcelocation.md) — Resolve namespaces and paths, model variants with `ModelResourceLocation` and registry entries with `ResourceKey`.
+- [Localization](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/i18n.md) — Translate names, formatted `Component` text and mod metadata with translation keys and language files.
+- [Particles](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/particles.md) — Register `ParticleType` and `ParticleProvider`, assign sprites and spawn particles on either side.
+- [Sounds](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/sounds.md) — Register `SoundEvent`, map OGG files in `sounds.json` and choose playback methods.
+
+## World generation and gameplay
+
+- [Biome Modifiers](wiki/neoforged/versioned_docs/version-1.21.1/worldgen/biomemodifier.md) — Add or remove ores, trees, mob spawns, spawn costs and cave carvers with `BiomeModifier`.
+- [Data Maps](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/datamaps/index.md) — Attach reloadable registry data with `DataMapType`, configure syncing, merging and removal.
+- [Built-in Data Maps](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/datamaps/builtin.md) — Look up composting, furnace fuels, monster room spawns, oxidation, waxing, parrot imitations, vibration frequencies, villager types and raid gifts.
+- [Advancements](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/advancements.md) — Build advancement trees with criteria, rewards, custom `SimpleCriterionTrigger` implementations and data generation.
+- [Damage Types and Sources](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/damagetypes.md) — Define `DamageType` scaling and death messages, then apply a `DamageSource` through `Entity#hurt`.
+- [Enchantments](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/enchantments/index.md) — Define enchantment costs, levels, compatible items and custom effect components with `ConditionalEffect`.
+- [Built-in Enchantment Effects](wiki/neoforged/versioned_docs/version-1.21.1/resources/server/enchantments/builtin.md) — Find effect components for level scaling, attributes, location changes, `minecraft:post_attack` and damage immunity.
+
+## Inventories and screens
+
+- [Containers](wiki/neoforged/versioned_docs/version-1.21.1/inventories/container.md) — Implement sided block inventories with `WorldlyContainer` and access item, mob and player inventories.
+- [Capabilities](wiki/neoforged/versioned_docs/version-1.21.1/inventories/capabilities.md) — Expose item, fluid and energy handlers through `RegisterCapabilitiesEvent` and invalidate cached block lookups.
+- [Menus](wiki/neoforged/versioned_docs/version-1.21.1/gui/menus.md) — Open `AbstractContainerMenu` views, synchronize slots and implement shift-click transfers with `quickMoveStack`.
+- [Screens](wiki/neoforged/versioned_docs/version-1.21.1/gui/screens.md) — Draw textures and text with `GuiGraphics`, handle input and register `AbstractContainerScreen` views.
+- [Key Mappings](wiki/neoforged/versioned_docs/version-1.21.1/misc/keymappings.md) — Register keyboard and mouse shortcuts with `KeyMapping`, modifiers, conflict contexts and GUI handlers.
+
+## Events and registries
+
+- [Events](wiki/neoforged/versioned_docs/version-1.21.1/concepts/events.md) — Choose game or mod buses, register `@SubscribeEvent` handlers and control priority and cancellation.
+- [Registries](wiki/neoforged/versioned_docs/version-1.21.1/concepts/registries.md) — Register entries with `DeferredRegister`, query registries, create custom registries and generate datapack entries.
+- [Client and Server Sides](wiki/neoforged/versioned_docs/version-1.21.1/concepts/sides.md) — Use `Level#isClientSide()` for gameplay and `FMLEnvironment.dist` for physical client or server checks.
+- [Access Transformers](wiki/neoforged/versioned_docs/version-1.21.1/advanced/accesstransformers.md) — Widen class and member visibility or change `final` flags in `accesstransformer.cfg`.
+- [Extensible Enums](wiki/neoforged/versioned_docs/version-1.21.1/advanced/extensibleenums.md) — Add `IExtensibleEnum` constants through JSON constructor parameters and retrieve them with `EnumProxy`.
+
+## Data storage
+
+- [Data Attachments](wiki/neoforged/versioned_docs/version-1.21.1/datastorage/attachments.md) — Attach `AttachmentType` data to entities, block entities and chunks, including player death persistence.
+- [Saved Data](wiki/neoforged/versioned_docs/version-1.21.1/datastorage/saveddata.md) — Persist dimension or world data with `SavedData`, `computeIfAbsent` and `setDirty`.
+- [Named Binary Tag](wiki/neoforged/versioned_docs/version-1.21.1/datastorage/nbt.md) — Read and write typed NBT values with `CompoundTag` and `ListTag`, checking missing keys.
+- [Codecs](wiki/neoforged/versioned_docs/version-1.21.1/datastorage/codecs.md) — Convert JSON and NBT with `DynamicOps`, build record codecs and handle `DataResult` errors.
+
+## Networking
+
+- [Networking Overview](wiki/neoforged/versioned_docs/version-1.21.1/networking/index.md) — Synchronize world changes and report player input through messages registered with `RegisterPayloadHandlersEvent`.
+- [Custom Payloads](wiki/neoforged/versioned_docs/version-1.21.1/networking/payload.md) — Register `CustomPacketPayload` handlers, choose execution threads and target recipients with `PacketDistributor`.
+- [Stream Codecs](wiki/neoforged/versioned_docs/version-1.21.1/networking/streamcodecs.md) — Encode packet fields with `ByteBufCodecs` and compose `StreamCodec` instances for collections and registry objects.
+- [Entity Synchronization](wiki/neoforged/versioned_docs/version-1.21.1/networking/entities.md) — Send initial data with `IEntityWithComplexSpawn` and synchronize changing fields through `SynchedEntityData`.
+- [Login Configuration Tasks](wiki/neoforged/versioned_docs/version-1.21.1/networking/configuration-tasks.md) — Register `ICustomConfigurationTask` before players join and acknowledge completion to prevent stalled logins.
+
+## Setup and testing
+
+- [NeoForge Setup](wiki/neoforged/versioned_docs/version-1.21.1/gettingstarted/index.md) — Set up Gradle, inspect Minecraft sources, build a JAR and test dedicated servers.
+- [Mod Files](wiki/neoforged/versioned_docs/version-1.21.1/gettingstarted/modfiles.md) — Configure mod IDs, metadata, dependencies and mixins in `neoforge.mods.toml` and define `@Mod` entrypoints.
+- [Mod Structure](wiki/neoforged/versioned_docs/version-1.21.1/gettingstarted/structuring.md) — Organize Java packages by feature or side and choose consistent class names.
+- [Versioning](wiki/neoforged/versioned_docs/version-1.21.1/gettingstarted/versioning.md) — Interpret Minecraft snapshots and NeoForge releases, choose mod versions and account for Maven ordering.
+- [Mod Configuration](wiki/neoforged/versioned_docs/version-1.21.1/misc/config.md) — Define settings with `ModConfigSpec`, register config types, handle reloads and build configuration screens.
+- [Mod Update Checker](wiki/neoforged/versioned_docs/version-1.21.1/misc/updatechecker.md) — Configure `updateJSONURL`, publish recommended and latest versions and query update status.
+- [Game Tests](wiki/neoforged/versioned_docs/version-1.21.1/misc/gametest.md) — Register structure tests, schedule `GameTestHelper` assertions and run batches on a game test server.
+- [Debug Profiler](wiki/neoforged/versioned_docs/version-1.21.1/misc/debugprofiler.md) — Capture tick timings with `F3+L`, interpret `profiling.txt` and instrument code with `ProfilerFiller`.
+
+## Supplementary guides
+
+The nine toolchain and player guides cover multiple versions. Check example versions against the workspace manifest before using them.
+
+### Toolchain guides
+
+- [Mod Dependencies](wiki/neoforged/toolchain/docs/dependencies/index.md) — Resolve mod dependencies from Maven or local JARs using Gradle `flatDir` and classifiers.
+- [Jar-in-Jar](wiki/neoforged/toolchain/docs/dependencies/jarinjar.md) — Bundle libraries with `jarJar` and negotiate dependency versions using `prefer` and `strictly`.
+- [Non-Minecraft Libraries](wiki/neoforged/toolchain/docs/dependencies/nonmclibs.md) — Add external libraries to the development runtime classpath using the 1.21.8 and earlier instructions.
+- [Parchment Mappings](wiki/neoforged/toolchain/docs/parchment.md) — Configure Parchment parameter names and Javadocs in `gradle.properties` or Gradle build scripts.
+
+### Player guides
+
+- [Java Setup](wiki/neoforged/user/docs/index.md) — Check `java -version` and install Java 21 on Windows, macOS or Linux for Minecraft 1.21.1.
+- [Client Installation](wiki/neoforged/user/docs/client.md) — Install NeoForge with Minecraft Launcher, add mods, back up worlds and roll back updates.
+- [Server Installation](wiki/neoforged/user/docs/server.md) — Run `--installServer`, configure `user_jvm_args.txt` and add mods to a dedicated server.
+- [Third-Party Launchers](wiki/neoforged/user/docs/launchers.md) — Compare modpack sources and import support across Prism Launcher, Modrinth, CurseForge and other launchers.
+- [Troubleshooting](wiki/neoforged/user/docs/faq.md) — Diagnose Java errors, display failures, lag and faulty mods, and locate `debug.log`.

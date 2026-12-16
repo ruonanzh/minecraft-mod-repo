@@ -8,6 +8,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
+const { blobs } = JSON.parse(readFileSync(join(root, "scripts/official-docs.json"), "utf8"));
+const upstream = new Set(Object.keys(blobs).map(path => join(root, "docs/wiki/neoforged", path)));
 const SKIP_DIRS = new Set([".git", "node_modules", "your_mods", "build", ".gradle", "decompiled", ".preview"]);
 const REPO_TOP_DIRS = ["docs", "scripts", "reference", "editors", ".pi", "tools", "vendor"];
 
@@ -55,6 +57,8 @@ for (const file of files) {
     const target = match[1];
     if (/^(https?:|\/\/|mailto:)/.test(target)) continue;
     if (!existsSync(resolve(dirname(file), target))) {
+      const page = resolve(dirname(file), target) + ".md";
+      if (upstream.has(file) && upstream.has(page) && existsSync(page)) continue;
       const resolved = relative(root, resolve(dirname(file), target));
       problems.push(`broken link: ${where} -> ${target} (resolved to ${resolved})`);
     }

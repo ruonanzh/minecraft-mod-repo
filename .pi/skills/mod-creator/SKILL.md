@@ -15,7 +15,7 @@ For an existing mod, implement clear change requests directly. Ask only about am
 
 ## Evidence and design choices
 
-Start research at [the task index](../../../docs/INDEX.md). Open relevant entries only.
+Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.
@@ -27,7 +27,7 @@ Change generated content at its source. Keep reference files and game archives i
 ## Development access
 
 Use `setup-workspace` for missing development prerequisites.
-Use the authorized shell (`bash` or `powershell`) for [project commands](../../../docs/wiki/tools/moddevgradle.md).
+Use the authorized shell (`bash` or `powershell`) for [project commands](../../../docs/project-commands.md).
 If neither shell is available, report the blocker and stop shell work.
 
 ## Completion

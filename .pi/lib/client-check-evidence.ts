@@ -161,16 +161,46 @@ export function evaluate(folder: string, sha256: string) {
   };
 }
 
+function runIds(root: string) {
+  return fs
+    .readdirSync(root)
+    .filter((s) => /^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(s))
+    .sort()
+    .reverse();
+}
+
+export function requirePreviousChecks(
+  modDir: string,
+  jarSha256: string,
+  plan: ReturnType<typeof scenario>,
+  currentId?: string,
+) {
+  const root = safePath(modDir, ".preview", "client-check");
+  if (!fs.existsSync(root)) return;
+  const supplied = new Set(plan.id === "behavior" ? plan.checks : []);
+  const missing = new Set<string>();
+  for (const id of runIds(root)) {
+    if (id === currentId) continue;
+    const file = safePath(root, id, "scenario.json");
+    if (!fs.existsSync(file)) continue;
+    const prior = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (prior.sha256 !== jarSha256 || prior.id !== "behavior") continue;
+    for (const name of prior.checks) if (!supplied.has(name)) missing.add(name);
+  }
+  if (missing.size)
+    throw Error(
+      "UNVERIFIED: Missing checks for this JAR: " +
+        [...missing].sort().join(", ") +
+        ". Restore the original IDs in Behavior.java and --check arguments, then retry.",
+    );
+}
+
 export async function verifiedRun(
   modDir: string,
   jarSha256: string,
 ): Promise<string> {
   const root = fs.realpathSync(safePath(modDir, ".preview", "client-check"));
-  const runs = fs
-    .readdirSync(root)
-    .filter((s) => /^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(s))
-    .sort()
-    .reverse();
+  const runs = runIds(root);
   const id = runs[0];
   if (id) {
     const verdictPath = safePath(root, id, "verdict.json");
@@ -183,18 +213,7 @@ export async function verifiedRun(
     if (fs.existsSync(safePath(modDir, ".preview", "Behavior.java")))
       assert.equal(input.id, "behavior", "UNVERIFIED");
     assert.equal(verdict.status, "PASS", "UNVERIFIED");
-    for (const previous of runs.slice(1)) {
-      const file = safePath(root, previous, "scenario.json");
-      if (!fs.existsSync(file)) continue;
-      const prior = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (prior.sha256 !== jarSha256 || prior.id !== "behavior") continue;
-      assert.equal(input.id, "behavior", "UNVERIFIED");
-      // Retain checks across failed launches and test edits for this JAR.
-      assert(
-        prior.checks.every((name: string) => input.checks.includes(name)),
-        "UNVERIFIED",
-      );
-    }
+    requirePreviousChecks(modDir, jarSha256, input, id);
     assert.deepEqual(
       evaluate(path.join(root, id), jarSha256),
       verdict,

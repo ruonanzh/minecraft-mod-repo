@@ -7,6 +7,7 @@ import { developmentPaths } from "../../.pi/lib/runtime.ts";
 import {
   digest,
   evaluate,
+  requirePreviousChecks,
   safePath,
   scenario,
 } from "../../.pi/lib/client-check-evidence.ts";
@@ -27,6 +28,7 @@ export async function runTest(
   const { validateMod, inspectArtifact } =
     await import("../../.pi/lib/mod-artifacts.ts");
   const artifact = inspectArtifact(root);
+  requirePreviousChecks(root, artifact.jarSha256, plan);
   const paths = await developmentPaths(cwd, signal);
   const runId =
     new Date().toISOString().replace(/[-:.]/g, "") +

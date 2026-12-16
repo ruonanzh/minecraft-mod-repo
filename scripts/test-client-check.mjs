@@ -152,7 +152,7 @@ test("behavior requires distinct named checks and rejects mixed plans", () => {
 });
 test("installation binds the current behavior, required checks and latest run", async (t) => {
   const { project } = await import("./mod-artifact-fixture.mjs");
-  const { mod: root, build } = project(t);
+  const { mod: root, build, cwd } = project(t);
   build();
   const { inspectArtifact } = await import("../.pi/lib/mod-artifacts.ts");
   const artifact = inspectArtifact(root);
@@ -252,8 +252,22 @@ test("installation binds the current behavior, required checks and latest run", 
     path.join(folder, "verdict.json"),
     JSON.stringify({ scenario: "behavior", sha256, status: "FAIL" }),
   );
+  const { runTest } = await import("../tools/mod-dev/test.ts");
+  const retry = ["--scenario", "behavior", "--check", "renamed"];
+  await assert.rejects(
+    runTest(cwd, path.basename(root), retry),
+    /UNVERIFIED.*left, right.*original IDs/,
+  );
+  assert.deepEqual(fs.readdirSync(parent), [first]);
+  const { requirePreviousChecks } =
+    await import("../.pi/lib/client-check-evidence.ts");
+  requirePreviousChecks(root, "0".repeat(64), scenario(retry));
+  requirePreviousChecks(root, sha256, scenario(args));
   make("20261215T171532773Z-4a0a10fe", args.slice(0, -2));
-  await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
+  await assert.rejects(
+    verifiedRun(root, sha256),
+    /UNVERIFIED.*right.*original IDs/,
+  );
   make("20261215T171532773Z-5a0a10fe", args);
   fs.writeFileSync(path.join(preview, "Behavior.java"), "changed");
   await assert.rejects(verifiedRun(root, sha256), /EVIDENCE_CHANGED/);

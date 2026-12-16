@@ -9,7 +9,7 @@
  * 这里统一用异步 `execFile`（Promise 化），并在出错时把 stdout/stderr 挂回 error 上，
  * 方便调用方按需展示（与原 `execFileSync` 的 catch 用法兼容）。
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 
 export interface RunResult {
   stdout: string;
@@ -25,7 +25,11 @@ export interface RunOptions {
   maxBuffer?: number;
 }
 
-export function runAsync(file: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
+export function runAsync(
+  file: string,
+  args: string[],
+  options: RunOptions = {},
+): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     execFile(
       file,
@@ -68,4 +72,74 @@ export function serialize<T>(key: string, task: () => Promise<T>): Promise<T> {
     next.catch(() => undefined),
   );
   return next;
+}
+// STS2 proc.ts adapted for streaming, bounded diagnostics and process tree cancellation.
+
+import { join } from "node:path";
+type ProcessOptions = {
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+export function runProcess(
+  file: string,
+  args: string[],
+  options: ProcessOptions,
+): Promise<{ stdout: string; stderr: string; code: number }> {
+  return new Promise((resolve, reject) => {
+    const { signal } = options;
+    signal?.throwIfAborted();
+    const win = process.platform === "win32";
+    const child = spawn(file, args, {
+      cwd: options.cwd,
+      env: options.env,
+      windowsHide: true,
+      detached: !win,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "",
+      stderr = "",
+      reason: Error | undefined;
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout = (stdout + chunk).slice(-1048576);
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderr = (stderr + chunk).slice(-1048576);
+    });
+    function stop() {
+      if (reason || !child.pid) return;
+      reason = signal?.aborted ? signal.reason : new Error("Process timeout");
+      if (win)
+        execFile(
+          join(
+            process.env.SystemRoot || "C:\\Windows",
+            "System32",
+            "taskkill.exe",
+          ),
+          ["/PID", String(child.pid), "/T", "/F"],
+          { windowsHide: true, timeout: 5000 },
+          (err) => {
+            if (err) child.kill();
+          },
+        );
+      else
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
+    }
+    const timer = setTimeout(stop, options.timeoutMs ?? 300000);
+    signal?.addEventListener("abort", stop, { once: true });
+    child.once("error", (err) => {
+      reason = err;
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      if (reason) reject(reason);
+      else resolve({ code: code ?? -1, stdout, stderr });
+    });
+  });
 }

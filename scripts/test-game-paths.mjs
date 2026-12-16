@@ -81,6 +81,9 @@ test("discovery restores an external instance without changing launcher files or
   assert.equal(restored.phase, "actual");
   assert.equal(restored.managed, true);
   assert.equal(restored.profileFile, store);
+  const text = pathResult(() => checkGamePaths(cwd)).content[0].text;
+  assert.match(text, /Launcher profile name "Renamed"\nProfile key "gamer-agent-neoforge-1211"/);
+  assert.doesNotMatch(text, /hidden/);
   assert.equal(restored.gameDir, realpathSync.native(profile.gameDir));
   assert.deepEqual(checkGamePaths(cwd), restored);
   assert.deepEqual(ensureGameDir(cwd, () => assert.fail("already bound")), restored);
@@ -134,7 +137,7 @@ test("path results identify the verified paths and the action needed for an unbo
     assert.fail("Unexpected default launcher root");
   });
   assert.equal(noDefault.details.reason, "NO_DEFAULT_ROOT");
-  assert.match(noDefault.content[0].text, /NEXT: Ask the player for the launcher root/);
+  assert.match(noDefault.content[0].text, /NEXT: Check .*ask for the launcher root/);
 
   const selected = choose();
   const { text } = pathResult(() => checkGamePaths(cwd)).content[0];
@@ -151,7 +154,7 @@ test("path results identify the verified paths and the action needed for an unbo
   assert.equal(shared.details.reason, "SHARED_INSTANCE");
   assert.match(
     shared.content[0].text,
-    /NEXT: Ask the player to choose an independent instance directory/,
+    /NEXT: Check which profiles share.*Explain.*independent instance/,
   );
 
   profiles({ player: profile });
@@ -160,7 +163,7 @@ test("path results identify the verified paths and the action needed for an unbo
   assert.equal(stale.details.reason, "INVALID_DIRECTORY");
   assert.match(
     stale.content[0].text,
-    /NEXT: Confirm the current launcher root and instance/,
+    /NEXT: Compare the recorded path.*Explain any mismatch/,
   );
   assert.equal(readState(cwd).binding.launcherRoot, realpathSync.native(root));
 });
@@ -172,7 +175,7 @@ test("path and runtime checks direct the player to repair missing game files", a
   const state = readFileSync(statePath(cwd));
   const manifest = join(root, "versions", base, base + ".json");
   const next =
-    "NEXT: Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
+    "NEXT: Check the reported file and launcher root. If the game is missing or damaged, explain the problem and ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
   const fetch = t.mock.method(globalThis, "fetch", () =>
     assert.fail("Runtime requested a download with a missing launcher file"),
   );

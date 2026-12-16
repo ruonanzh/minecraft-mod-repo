@@ -19,7 +19,7 @@ If the path check passes, check the requested runtimes. Report readiness and mis
 - If the player supplied a launcher root or profile file path, pass it as `path` to `set_game_dir`.
 - Otherwise run `try_set_game_dir` without arguments.
 - If the player selects an existing launcher profile, supply its `profileFile` and `profileKey`. Identify it by key.
-- If discovery or selection fails, follow `NEXT:`. If the launcher root remains unknown, ask the player for it and use `set_game_dir`.
+- If discovery or selection fails, review the reported paths, profiles and failure reason. Check what you can safely verify. Follow `NEXT:` for unresolved issues.
 - Run `check_game_paths` without arguments. Follow `NEXT:` on failure. A valid `planned` instance can pass before its instance directory exists.
 
 ## Check and prepare each runtime

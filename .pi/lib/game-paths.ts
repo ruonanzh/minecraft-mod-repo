@@ -509,42 +509,54 @@ function summarize(profiles: Profile[]) {
     .slice(0, 4000);
 }
 export const launcherRepairNext =
-  "Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
+  "Check the reported file and launcher root. If the game is missing or damaged, explain the problem and ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
 
 function pathNext(error: PathIssue) {
   if (error.launcherGameFile) return launcherRepairNext;
   switch (error.message) {
     case "NO_DEFAULT_ROOT":
-      return "Ask the player for the launcher root and pass it as path to set_game_dir.";
+      return "Check for a launcher root the player already supplied. If unknown, explain that discovery failed and ask for the launcher root. Pass it to set_game_dir.";
     case "NO_BINDING":
       return "Run try_set_game_dir to discover the launcher root, or use set_game_dir if the player supplied it.";
     case "INVALID_BINDING":
     case "BINDING_CHANGED":
     case "INVALID_DIRECTORY":
-      return "Confirm the current launcher root and instance with the player. Record that selection with set_game_dir.";
+      return "Compare the recorded path with the available launcher profiles. Explain any mismatch. If the intended instance is unclear, ask which one to use. Record the verified selection with set_game_dir.";
     case "SHARED_INSTANCE":
-      return "Ask the player to choose an independent instance directory. Use set_game_dir with the selected launcher profile.";
+      return "Check which profiles share the directory. Explain that changes would affect multiple profiles. If needed, ask which independent instance to use with set_game_dir.";
     case "PROFILE_KEY_TAKEN":
     case "PROFILE_CONFLICT":
     case "INSTANCE_OCCUPIED":
-      return "Ask the player to select an existing launcher profile by file and key or choose another launcher root. Use set_game_dir.";
+      return "Compare the existing launcher profile keys, versions and directories. Explain the conflict. If the choice is unclear, ask which instance to use. Pass its file and key to set_game_dir.";
     case "INVALID_SOURCE":
     case "PROFILE_NOT_FOUND":
-      return "Ask the player to confirm the launcher profile file and key. Pass both to set_game_dir.";
+      return "Compare the requested file and key with the available profiles. Explain any mismatch and ask only about an unresolved choice. Pass the verified pair to set_game_dir.";
     case "INVALID_VERSION":
     case "INVALID_PARENT":
     case "MISSING_ARGUMENTS":
     case "VERSION_CONFLICT":
     case "INCOMPATIBLE_VERSION":
-      return "Ask the player to select or repair a NeoForge 21.1.268 launcher profile for Minecraft Java Edition 1.21.1.";
+      return "Check the profile and version metadata against NeoForge 21.1.268 for Minecraft Java Edition 1.21.1. Explain the mismatch before requesting a different profile or a repair.";
     case "NO_PROFILE_FILE":
-      return "Ask the player to open Minecraft Launcher to initialize this launcher root or supply another launcher root to set_game_dir.";
+      return "Verify the launcher root. If the profile file is missing, explain why it is needed and ask the player to open Minecraft Launcher.";
     case "INVALID_MODS":
     case "REDIRECTED_PATH":
-      return "Review the directory layout with the player. Use set_game_dir once the player has confirmed a valid instance.";
+      return "Check the reported directory layout. Explain the conflict and preserve existing files. Ask for another instance only if needed.";
     default:
-      return "Ask the player to restore the launcher profiles in Minecraft Launcher, then record the selection with set_game_dir.";
+      return "Check the reported profile file and explain the problem. If it needs repair, ask the player to restore it in Minecraft Launcher before retrying.";
   }
+}
+
+// Display names can change without changing the binding or invalidating build receipts.
+function profileLabel(binding: Binding) {
+  if (binding.phase === "planned") return "not created yet";
+  const file = join(binding.launcherRoot, binding.profileFile);
+  direct(file);
+  const { profiles } = readObject(file, "INVALID_PROFILE_FILE_" + binding.profileFile);
+  const entry = object(profiles) && profiles[binding.profileKey];
+  return object(entry) && typeof entry.name === "string" && entry.name.trim()
+    ? display(entry.name).slice(0, 1024)
+    : "not specified";
 }
 
 export function pathResult(run: () => Binding) {
@@ -553,7 +565,9 @@ export function pathResult(run: () => Binding) {
     const text =
       "PASS: " +
       binding.phase +
-      " instance. Launcher profile " +
+      " instance.\nLauncher profile name " +
+      profileLabel(binding) +
+      "\nProfile key " +
       display(binding.profileKey) +
       " in " +
       binding.profileFile +

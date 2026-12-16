@@ -10,7 +10,9 @@ description: "Use before every player reply or mod page, including questions, de
 1. Use the player's language for headings, statuses, choices and questions. Match localized names to the game build or mod resources.
 2. Answer first. Describe what the player can see or do in plain words.
 3. Explain the effect of each choice. Name any defaults and let the player decide goals and values.
-4. When action is needed, give one clear next step.
+4. Before asking the player, check the available evidence and resolve clear issues within the request.
+   Explain what you found and what it means.
+   Ask only for a decision, missing information or action that still requires the player.
 5. Link files with short localized Markdown labels. Check each target from the workspace root.
 6. Include the complete workspace-relative path from `your_mods/` in each mod link. Use absolute paths for external files when necessary.
 7. Show a checked screenshot inline with Markdown image syntax. Identify the run it illustrates.

@@ -70,6 +70,50 @@ function fixture(t) {
     setGameDir(cwd, { path: root, profileKey: "player", ...extra });
   return { cwd, root, profile, profiles, choose, version, child, jar };
 }
+test("discovery restores an external instance without changing launcher files or the recorded selection", (t) => {
+  const { cwd, root, profile, profiles } = fixture(t);
+  const key = "gamer-agent-neoforge-1211";
+  profiles({});
+  profiles({ [key]: { ...profile, name: "Renamed" } }, store);
+  const file = join(root, store);
+  const original = readFileSync(file);
+  const restored = ensureGameDir(cwd, () => root);
+  assert.equal(restored.phase, "actual");
+  assert.equal(restored.managed, true);
+  assert.equal(restored.profileFile, store);
+  assert.equal(restored.gameDir, realpathSync.native(profile.gameDir));
+  assert.deepEqual(checkGamePaths(cwd), restored);
+  assert.deepEqual(ensureGameDir(cwd, () => assert.fail("already bound")), restored);
+  assert.deepEqual(readFileSync(file), original);
+  assert.equal(existsSync(restored.modInstallDir), false);
+  rmSync(statePath(cwd));
+  assert.deepEqual(ensureGameDir(cwd, () => root), restored);
+});
+
+test("discovery validates reserved profiles and never chooses by display name", (t) => {
+  const { cwd, root, profile, profiles, child, version } = fixture(t);
+  const key = "gamer-agent-neoforge-1211";
+  const discover = () => ensureGameDir(cwd, () => root);
+  const reject = (reason) => {
+    assert.throws(discover, reason);
+    assert.equal(existsSync(statePath(cwd)), false);
+  };
+  profiles({ [key]: { ...profile, lastVersionId: base } });
+  reject(/INCOMPATIBLE_VERSION/);
+  profiles({ [key]: { ...profile, gameDir: join(root, "absent") } });
+  reject(/INVALID_DIRECTORY/);
+  profiles({ [key]: profile, other: profile });
+  reject(/SHARED_INSTANCE/);
+  profiles({ [key]: profile });
+  profiles({ [key]: { ...profile, gameDir: cwd } }, store);
+  reject(/PROFILE_CONFLICT/);
+  profiles({}, store);
+  version(target, { ...child, inheritsFrom: "wrong" });
+  reject(/INVALID_PARENT/);
+  profiles({ player: { ...profile, name: "Gamer Agent 1.21.1 - NeoForge" } });
+  assert.equal(discover().phase, "planned");
+});
+
 test("platform defaults", () => {
   assert.equal(
     defaultLauncherRoot("darwin", "home"),

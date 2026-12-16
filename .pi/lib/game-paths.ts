@@ -316,7 +316,7 @@ function inspect(
   cwd: string,
   choice: Choice,
   managed: boolean,
-  planned: boolean,
+  selection: Binding["phase"] | "discover",
   recovering = false,
 ) {
   const path = resolveUserPath(cwd, choice.path);
@@ -334,6 +334,10 @@ function inspect(
     if (!profileKey.trim())
       throw new Error("INVALID_PROFILE_KEY: Supply a nonempty key.");
     const matches = profiles.filter((p) => p.key === profileKey);
+    // Only automatic discovery can adopt the reserved key. Explicit plans
+    // and previously recorded selections must never change their meaning.
+    const planned =
+      selection === "discover" ? !matches.length : selection === "planned";
     let profileFile = file ?? files[0];
     let gameDir = join(root, "gamer-agent-1.21.1");
     if (planned) {
@@ -427,7 +431,7 @@ function review(cwd: string, b: Binding, recovering = false) {
       profileKey: b.profileKey,
     },
     b.managed,
-    b.phase === "planned",
+    b.phase,
     recovering,
   );
   requirePath(isDeepStrictEqual(next.binding, b), "BINDING_CHANGED");
@@ -453,15 +457,26 @@ export function activateBinding(cwd: string, expected: Binding) {
 }
 export function setGameDir(cwd: string, choice: Choice) {
   const planned = choice.profileKey === undefined;
-  return record(cwd, inspect(cwd, choice, planned, planned).binding);
+  const phase = planned ? "planned" : "actual";
+  return record(cwd, inspect(cwd, choice, planned, phase).binding);
 }
-export function ensureGameDir(cwd: string) {
+export function ensureGameDir(cwd: string, discoverRoot = defaultLauncherRoot) {
   const state = readState(cwd);
   if (!state.binding && !state.gameDir && !state.launcherRoot) {
     try {
-      return setGameDir(cwd, { path: defaultLauncherRoot() });
+      const { binding } = inspect(
+        cwd,
+        { path: discoverRoot() },
+        true,
+        "discover",
+      );
+      return record(cwd, binding);
     } catch (error) {
-      if (error instanceof PathIssue && error.message === "INVALID_DIRECTORY")
+      if (
+        error instanceof PathIssue &&
+        error.message === "INVALID_DIRECTORY" &&
+        !error.profiles.length
+      )
         throw new PathIssue("NO_DEFAULT_ROOT");
       throw error;
     }

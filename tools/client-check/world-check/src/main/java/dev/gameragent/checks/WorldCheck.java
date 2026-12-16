@@ -51,9 +51,11 @@ public final class WorldCheck {
     private static final Vec3 EYE_TARGET = Vec3.atCenterOf(LAMP);
     private static final Vec3 FEET = new Vec3(10.05,80,11.40);
     private static final String[] STAGES = {"00-empty","01-placed-off","02-on","03-off","04-on","05-off"};
-    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light) {}
+    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light, String id, String behaviorSha256) {}
     record Sample(String id, boolean lit, int emission, int source, int adjacent,
                   int sky, int adjacentSky, boolean air, String held) {}
+    private final Scenario scenario;
+    private CompletableFuture<Void> execution;
     private final Path dir, evidence;
     private final Plan plan;
     private final String worldId;
@@ -76,16 +78,30 @@ public final class WorldCheck {
         dir = Path.of("").toRealPath();
         plan = gson.fromJson(Files.readString(dir.resolve("scenario.json")),Plan.class);
         require(dir.getFileName().toString().equals(plan.runId()),"WRONG_RUN_ID");
-        ID = ResourceLocation.parse(plan.block());
-        recipe = ResourceLocation.parse(plan.recipe());
-        evidence=Files.createDirectory(dir.resolve("evidence"));
-        worldId="Lamp-"+plan.runId().substring(plan.runId().length()-8);
+        if("behavior".equals(plan.id())){
+            ID=recipe=null;
+            evidence=Files.createDirectory(dir.resolve("evidence"));
+            worldId="Check-"+plan.runId().substring(plan.runId().length()-8);
+            try{
+                require(sha(dir.resolve("Behavior.java")).equals(plan.behaviorSha256()),"SOURCE_CHANGED");
+                scenario=(Scenario)Class.forName("dev.gameragent.checks.Behavior").getConstructor().newInstance();
+            }catch(Exception e){throw new IOException(e);}
+            report.put("behaviorSha256",plan.behaviorSha256());
+        }else{
+            scenario=null;
+            ID = ResourceLocation.parse(plan.block());
+            recipe = ResourceLocation.parse(plan.recipe());
+            evidence=Files.createDirectory(dir.resolve("evidence"));
+            worldId="Lamp-"+plan.runId().substring(plan.runId().length()-8);
+        }
         report.put("runId",plan.runId());
         report.put("world",worldId);
         report.put("control",plan.control());
-        report.put("lamp",List.of(8,81,8));
-        report.put("sampleAir",List.of(8,81,9));
-        report.put("actions",actions);
+        if(scenario==null){
+            report.put("lamp",List.of(8,81,8));
+            report.put("sampleAir",List.of(8,81,9));
+            report.put("actions",actions);
+        }
         report.put("frames",frames);
         NeoForge.EVENT_BUS.addListener(this::frame);
         // This probe is loaded only in a dedicated, disposable test client.
@@ -138,8 +154,10 @@ public final class WorldCheck {
         report.put("minecraft",SharedConstants.getCurrentVersion().getName());
         report.put("neoforge",mods.getModContainerById("neoforge").orElseThrow().getModInfo().getVersion().toString());
         report.put("version",mods.getModContainerById(plan.mod()).orElseThrow().getModInfo().getVersion().toString());
-        block=BuiltInRegistries.BLOCK.get(ID);
-        require(block!=Blocks.AIR && BuiltInRegistries.ITEM.get(ID)==block.asItem(),"REGISTRATION");
+        if(scenario==null){
+            block=BuiltInRegistries.BLOCK.get(ID);
+            require(block!=Blocks.AIR && BuiltInRegistries.ITEM.get(ID)==block.asItem(),"REGISTRATION");
+        }
         mc.options.pauseOnLostFocus=false;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         mc.options.hideGui=true;
@@ -149,7 +167,7 @@ public final class WorldCheck {
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false,null);
         rules.getRule(GameRules.RULE_ANNOUNCE_ADVANCEMENTS).set(false,null);
         rules.getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(false,null);
-        var settings=new LevelSettings(worldId,GameType.CREATIVE,false,Difficulty.PEACEFUL,
+        var settings=new LevelSettings(worldId,scenario==null?GameType.CREATIVE:GameType.SURVIVAL,false,Difficulty.PEACEFUL,
                 true,rules,WorldDataConfiguration.DEFAULT);
         enter("joining");
         mc.createWorldOpenFlows().createFreshLevel(worldId,settings,new WorldOptions(314159L,false,false),
@@ -294,7 +312,7 @@ public final class WorldCheck {
         Minecraft mc=Minecraft.getInstance();
         try{
             long elapsed=ms()-since;
-            if(elapsed>(phase.equals("joining")?105000:phase.equals("title")?65000:20000))
+            if(elapsed>(phase.equals("behavior")?180000:phase.equals("joining")?105000:phase.equals("title")?65000:20000))
                 throw new IllegalStateException("TIMEOUT_"+phase);
             if(mc.getOverlay()!=null)return;
             if(phase.equals("title")){
@@ -305,11 +323,25 @@ public final class WorldCheck {
                 return;
             }
             if(mc.screen instanceof PauseScreen){mc.setScreen(null);return;}
+            if(execution!=null){
+                scenario.pump(mc,report);
+                if(execution.isDone()){
+                    execution.join();
+                    String failure=scenario.failure();
+                    complete(mc,failure==null?"PASS":"FAIL",failure);
+                }
+                return;
+            }
             if(mc.screen!=null||mc.level==null||mc.player==null||mc.gameMode==null)return;
             if(mc.mouseHandler.isMouseGrabbed())mc.mouseHandler.releaseMouse();
             if(phase.equals("joining")){
                 server=mc.getSingleplayerServer();
                 require(server!=null && server.getWorldData().getLevelName().equals(worldId),"NOT_TEST_WORLD");
+                if(scenario!=null){
+                    enter("behavior");
+                    execution=scenario.start(mc,worldId,name->frames.add(picture(mc,name)),report);
+                    return;
+                }
                 playerId=mc.player.getUUID();
                 report.put("entered",true);
                 setup=server.submit(this::room);
@@ -358,7 +390,7 @@ public final class WorldCheck {
         try{
             Files.writeString(dir.resolve("report.tmp"),gson.toJson(report));
             Files.move(dir.resolve("report.tmp"),dir.resolve("report.json"),StandardCopyOption.ATOMIC_MOVE);
-            LogUtils.getLogger().info("[Lamp check] {} {} frames={}",plan.runId(),state,frames.size());
+            LogUtils.getLogger().info((scenario==null?"[Lamp check] ":"[Behavior check] ")+"{} {} frames={}",plan.runId(),state,frames.size());
         }catch(Exception ex){LogUtils.getLogger().error("[Lamp check] report failed",ex);}
         finally{mc.stop();}
     }

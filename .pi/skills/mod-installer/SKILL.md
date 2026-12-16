@@ -3,39 +3,30 @@ name: mod-installer
 description: "Use when the player requests installation, an update, a play check or uninstallation of a bound workspace mod."
 ---
 
-# Install a mod into the game
+# Manage the requested game copy
 
-## Check the target
+## Target and ownership
 
-1. Identify the bound mod directory and requested action. If the binding is missing, stop and report it.
-2. Run `check_game_paths`. Check the launcher profile, instance directory and version before any installation or deletion.
-3. If the binding changed, follow `setup-workspace` and confirm the intended instance before continuing.
-4. Ask the player to close the game before changing its files.
+Require a bound mod directory. Check the launcher profile, instance directory and version through `check_game_paths`.
+If the binding changed, use `setup-workspace` and confirm the intended instance before modifying files.
+Require a closed game for file changes. Keep probes and test worlds outside the player instance.
+Stop on changed copies, duplicate IDs or unclear ownership. Report the conflict without manually replacing or deleting files.
 
-## Install or update
+## Eligible actions
 
-1. Run `check_runtime` with `mode=play`. Follow `setup-workspace` for missing requirements.
-2. Run `validate_mod` with `modDir=your_mods/<mod_directory_name>`.
-3. Require a passing isolated client test for this exact main JAR. Follow `mod-creator` for missing checks.
-4. On a failed or uncovered test, stop before installation.
-5. Run `install_mod` with `action=install` for the bound project. Use the same action for updates.
-6. Check the result before reporting installation. Keep the probes and test worlds outside the player instance.
+For installation or updates, use `setup-workspace` for missing prerequisites. Require play readiness from `check_runtime` and passing `validate_mod`.
+Compare each promise in the confirmed proposal with observed effects from a passing isolated client test.
+Require the same main JAR digest and current sources. A passing unrelated check cannot establish coverage.
+For missing evidence, perform authorized checks through `mod-creator`. Withhold installation while any promised behavior remains unverified.
+Use `install_mod` for the requested action. Uninstallation preserves the project, other mods and saves.
 
-## Uninstall
+## Evidence for the player
 
-1. On request, run `install_mod` with `action=uninstall`. Keep the project, other mods and saves.
-2. For either action, stop on changed files, duplicate IDs or unclear ownership. Never replace or delete conflicting files manually.
-3. Report the blocked action and the copy that needs review.
+Check the tool result. Report installation, loading and play separately.
+For a play check, use a fresh launch of the selected profile and inspect this mod's identity and version in current logs.
+Check the promised effects directly within authorization. After uninstallation, check absence without opening saves that depend on missing content.
+If blocked, report the missing observation. Ask only for actions that require the player.
 
-## Restart and check play
-
-1. Ask the player to restart through the selected launcher profile.
-2. Check the current launch log for this mod and version. A loader count alone cannot establish loading.
-3. For Hello Pi, check the title button twice. Look for `[Hello Pi] Client initialized` in this launch.
-4. For Waystation Lamp, use a fresh world. Craft and place the lamp, then toggle it twice empty-handed.
-5. After uninstallation, check that the feature is absent in a fresh session. Avoid opening worlds that require missing content.
-6. Report missing launch or gameplay evidence explicitly.
-7. If the player requests installation or uninstallation only or forbids other file changes, report in text only.
-   Let `install_mod` manage the main JAR and its receipt. Leave all other files unchanged, including the result page.
-8. Otherwise, update the result page through `mod-page` only if the request permits page edits and the page is writable.
-   If either condition fails, report in text only.
+If the player requests installation or uninstallation only or forbids other file changes, report in text only.
+Let `install_mod` manage the main JAR and its receipt. Leave all other files unchanged, including the result page.
+Otherwise, update the result page through `mod-page` only if the request permits page edits and the page is writable.

@@ -1,8 +1,10 @@
 import fs from "node:fs";
+import { inspectArtifact } from "./mod-artifacts.ts";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
+import { verify as behavior } from "../../tools/client-check/behavior/verify.mjs";
 import { verify as world } from "../../tools/client-check/world-check/verify.mjs";
 import { verify as menu } from "../../tools/client-check/acceptance/verify.mjs";
 
@@ -11,12 +13,22 @@ export function scenario(args: string[]) {
     args,
     options: {
       scenario: { type: "string" },
+      check: { type: "string", multiple: true },
       label: { type: "string" },
       block: { type: "string" },
       recipe: { type: "string" },
       light: { type: "string" },
     },
   });
+  if (
+    v.scenario === "behavior" &&
+    v.check?.length &&
+    args.length === 2 + 2 * v.check.length &&
+    new Set(v.check).size === v.check.length &&
+    v.check.every((name) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name))
+  )
+    return { id: v.scenario, checks: v.check };
+  assert(!v.check, "INVALID_ARGUMENTS");
   assert.equal(args.length, Object.keys(v).length * 2, "INVALID_ARGUMENTS");
   if (
     v.scenario === "title-clock" &&
@@ -92,6 +104,7 @@ export function evaluate(folder: string, sha256: string) {
   const input = json("scenario"),
     context = json("process");
   assert.equal(input.sha256, sha256, "JAR_CHANGED");
+  assert.equal(input.runId, path.basename(folder));
   assert.equal(input.id, context.scenario);
   assert.equal(input.minecraft, "1.21.1");
   assert.equal(input.neoforge, "21.1.268");
@@ -104,9 +117,46 @@ export function evaluate(folder: string, sha256: string) {
     sha256,
     "JAR_CHANGED",
   );
-  const verify = input.id === "waystation-lamp" ? world : menu;
+  if (input.id === "behavior") {
+    const artifact = inspectArtifact(path.resolve(folder, "../../.."));
+    assert.equal(artifact.jarSha256, sha256, "JAR_CHANGED");
+    assert.equal(path.basename(artifact.jar), input.jar, "JAR_CHANGED");
+    for (const [key, value] of Object.entries(artifact.binding))
+      assert.equal(input[key], value, "EVIDENCE_CHANGED");
+    assert.equal(
+      context.scenarioSha256,
+      digest(Buffer.from(JSON.stringify(input))),
+      "EVIDENCE_CHANGED",
+    );
+    const current = safePath(
+      path.dirname(path.dirname(folder)),
+      "Behavior.java",
+    );
+    for (const file of [current, safePath(folder, "Behavior.java")])
+      assert.equal(
+        digest(fs.readFileSync(file)),
+        input.behaviorSha256,
+        "EVIDENCE_CHANGED",
+      );
+  }
+  const verify =
+    input.id === "behavior"
+      ? behavior
+      : input.id === "waystation-lamp"
+        ? world
+        : menu;
   return {
     ...verify(folder, input, context, read),
+    ...(input.id === "behavior"
+      ? {
+          side: input.side,
+          mod: input.mod,
+          version: input.version,
+          dependenciesSha256: input.dependenciesSha256,
+          toolchainSha256: input.toolchainSha256,
+          inputSha256: input.inputSha256,
+        }
+      : {}),
     reportSha256: digest(fs.readFileSync(safePath(folder, "report.json"))),
   };
 }
@@ -121,12 +171,30 @@ export async function verifiedRun(
     .filter((s) => /^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(s))
     .sort()
     .reverse();
-  for (const id of runs) {
+  const id = runs[0];
+  if (id) {
     const verdictPath = safePath(root, id, "verdict.json");
-    if (!fs.existsSync(verdictPath)) continue;
+    assert(fs.existsSync(verdictPath), "UNVERIFIED");
     const verdict = JSON.parse(fs.readFileSync(verdictPath, "utf8"));
-    if (verdict.sha256 !== jarSha256) continue;
+    assert.equal(verdict.sha256, jarSha256, "NO_MATCHING_CLIENT_CHECK");
+    const input = JSON.parse(
+      fs.readFileSync(safePath(root, id, "scenario.json"), "utf8"),
+    );
+    if (fs.existsSync(safePath(modDir, ".preview", "Behavior.java")))
+      assert.equal(input.id, "behavior", "UNVERIFIED");
     assert.equal(verdict.status, "PASS", "UNVERIFIED");
+    for (const previous of runs.slice(1)) {
+      const file = safePath(root, previous, "scenario.json");
+      if (!fs.existsSync(file)) continue;
+      const prior = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (prior.sha256 !== jarSha256 || prior.id !== "behavior") continue;
+      assert.equal(input.id, "behavior", "UNVERIFIED");
+      // Retain checks across failed launches and test edits for this JAR.
+      assert(
+        prior.checks.every((name: string) => input.checks.includes(name)),
+        "UNVERIFIED",
+      );
+    }
     assert.deepEqual(
       evaluate(path.join(root, id), jarSha256),
       verdict,

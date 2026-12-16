@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "minecraft_recipe",
+  "name": "Minecraft · Crafting",
+  "match": ["your_mods/*/src/main/resources/data/*/recipe/**.json"],
+  "entry": "index.html",
+  "mode": "edit",
+  "description": "Edit Java Edition crafting recipes."
+}

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "../../vendor/smol-toml/index.cjs";
 import {
+  checkPackagedResources,
   inputSha256,
   toolchain,
   toolchainSha256,
@@ -23,7 +24,12 @@ export function readFile(path: string) {
 export const hash = (data: Buffer | string) =>
   createHash("sha256").update(data).digest("hex");
 export async function validateMod(cwd: string, modDir: string) {
-  const root = resolveModDir(cwd, modDir);
+  const { jar, jarSha256, modId, version } = inspectArtifact(
+    resolveModDir(cwd, modDir),
+  );
+  return { jar, jarSha256, modId, version };
+}
+export function inspectArtifact(root: string) {
   const record = readBuildRecord(root);
   if (
     record.toolchainSha256 !== toolchainSha256 ||
@@ -64,6 +70,7 @@ export async function validateMod(cwd: string, modDir: string) {
     jarSha256 = hash(data);
   if (jarSha256 !== record.jarSha256) throw Error("JAR_DIGEST_MISMATCH");
   const zip = openZip(data);
+  checkPackagedResources(root, zip);
   const meta = parse(zip.read(manifest).toString()) as Record<string, unknown>;
   if (!isDeepStrictEqual(meta, src)) throw Error("MANIFEST_MISMATCH");
   checkDependencies(meta, modId);
@@ -72,5 +79,18 @@ export async function validateMod(cwd: string, modDir: string) {
     .flatMap((name) => entries(zip.read(name), name));
   if (!ids.length || ids.some((id) => id !== modId))
     throw Error("INVALID_ENTRY");
-  return { jar, jarSha256, modId, version };
+  return {
+    jar,
+    jarSha256,
+    modId,
+    version,
+    binding: {
+      mod: modId,
+      version,
+      side: "client",
+      toolchainSha256,
+      inputSha256: record.inputSha256,
+      dependenciesSha256: hash(JSON.stringify(meta.dependencies)),
+    },
+  };
 }

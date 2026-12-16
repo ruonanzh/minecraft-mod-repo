@@ -12,7 +12,10 @@ export async function runProbe(
   compileOnly = false,
   offline = false,
 ) {
-  const kind = id === "waystation-lamp" ? "world-check" : "acceptance";
+  const kind =
+    id === "waystation-lamp" || id === "behavior"
+      ? "world-check"
+      : "acceptance";
   const source = join(import.meta.dirname, kind);
   const project = fs.mkdtempSync(join(paths.buildRoot, "check-"));
   const temp = fs.mkdtempSync(join(dirname(paths.buildRoot), "t-"));
@@ -24,6 +27,12 @@ export async function runProbe(
       "gradle.properties",
     ])
       fs.cpSync(join(source, file), join(project, file), { recursive: true });
+    if (id === "behavior")
+      fs.copyFileSync(
+        join(folder, "Behavior.java"),
+        join(project, "src/main/java/dev/gameragent/checks/Behavior.java"),
+        fs.constants.COPYFILE_EXCL,
+      );
     const env = {
       PI_CHECK_GAME: folder,
       PI_CHECK_BUILD: join(project, "build"),

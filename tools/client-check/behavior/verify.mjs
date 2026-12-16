@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
+
+export function verify(folder, input, context, io = fs.readFileSync) {
+  const read = (file, enc = "utf8") => io(path.join(folder, file), enc);
+  const hash = (data) => createHash("sha256").update(data).digest("hex");
+  assert.equal(context.exit, 0, "CLIENT_PROCESS_FAILED");
+  assert.equal(input.id, "behavior");
+  assert.equal(path.basename(folder), input.runId);
+  const report = JSON.parse(read("report.json"));
+  for (const key of ["control", "runId", "sha256"])
+    assert.equal(context[key], input[key]);
+  assert.equal(report.runId, input.runId, "STALE_REPORT");
+  const log = read("logs/latest.log");
+  assert(
+    log.includes(
+      "[Behavior check] " +
+        input.runId +
+        " " +
+        report.status +
+        " frames=" +
+        report.frames.length,
+    ),
+    "MISSING_LOG",
+  );
+  if (report.status !== "PASS")
+    return {
+      ...context,
+      status: "FAIL",
+      reason: report.reason || "PROBE_FAILED",
+    };
+  assert(!/\/(FATAL|ERROR)\]/.test(log), "CLIENT_ERROR");
+  // A missing texture warning can list the affected sprites on continuation lines.
+  for (const entry of log.split(/\r?\n(?=\[)/)) {
+    if (
+      !/\/WARN\]/.test(entry) ||
+      !/model|texture|sprite|blockstate/i.test(entry) ||
+      !/missing|unable|failed|cannot|couldn.t|not found|does not exist|fileNotFound/i.test(
+        entry,
+      )
+    )
+      continue;
+    const affected = [
+      ...entry.matchAll(/(?:^|[^a-z0-9_.-])([a-z0-9_.-]+):[a-z0-9_./-]+/g),
+    ];
+    assert(
+      !affected.some((match) => match[1] === input.mod),
+      "RESOURCE_WARNING " + entry.slice(0, 200),
+    );
+  }
+  assert(log.includes("All dimensions are saved"), "SAVE_INCOMPLETE");
+  for (const key of ["control", "sha256", "behaviorSha256", "version"])
+    assert.equal(report[key], input[key]);
+  assert.equal(
+    hash(read("Behavior.java", null)),
+    input.behaviorSha256,
+    "SOURCE_CHANGED",
+  );
+  assert.equal(
+    hash(read("mods/" + input.jar, null)),
+    input.sha256,
+    "JAR_CHANGED",
+  );
+  assert.equal(report.loadedFrom, path.join(folder, "mods", input.jar));
+  assert.equal(report.minecraft, "1.21.1");
+  assert.equal(report.neoforge, "21.1.268");
+  assert.equal(report.world, "Check-" + input.runId.slice(-8));
+  assert(
+    read("saves/" + report.world + "/level.dat", null).length > 128,
+    "SAVE_MISSING",
+  );
+  assert(Number.isSafeInteger(report.sessions) && report.sessions > 0);
+  assert(
+    Array.isArray(input.checks) &&
+      input.checks.length > 0 &&
+      new Set(input.checks).size === input.checks.length,
+    "NO_CHECKS",
+  );
+  assert.deepEqual(
+    report.checks.map((c) => c.name).sort(),
+    [...input.checks].sort(),
+    "CHECKS_MISMATCH",
+  );
+  let session = 1,
+    tick = 0;
+  for (const c of report.checks) {
+    assert(
+      Number.isSafeInteger(c.session) &&
+        c.session >= session &&
+        c.session <= report.sessions,
+    );
+    assert(Number.isSafeInteger(c.tick) && c.tick >= tick);
+    session = c.session;
+    tick = c.tick;
+    assert(["number", "string", "boolean"].includes(typeof c.actual));
+    for (const value of [c.actual, c.expected]) {
+      if (typeof value === "number")
+        assert(
+          Number.isFinite(value) &&
+            (!Number.isInteger(value) || Number.isSafeInteger(value)),
+          "UNSAFE_NUMBER " + c.name + " Use strings for exact values.",
+        );
+    }
+    assert.equal(c.actual, c.expected, "VALUE_MISMATCH " + c.name);
+  }
+  const seen = new Set();
+  for (const frame of report.frames) {
+    assert(
+      /^[a-zA-Z0-9_-]+\.png$/.test(frame.png) && !seen.has(frame.png),
+      "UNSAFE_FRAME",
+    );
+    seen.add(frame.png);
+    const data = read("evidence/" + frame.png, null);
+    assert.equal(hash(data), frame.pngSha256);
+    assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert(data.readUInt32BE(16) > 0 && data.readUInt32BE(20) > 0);
+  }
+  return {
+    ...context,
+    status: "PASS",
+    sessions: report.sessions,
+    checks: report.checks,
+    frames: report.frames.map((f) => f.png),
+  };
+}

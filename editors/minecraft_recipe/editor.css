@@ -1,0 +1,146 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  padding: 16px;
+  max-width: 920px;
+  font: 14px/1.5 system-ui;
+  color: CanvasText;
+  background: Canvas;
+  --edge: color-mix(in srgb, CanvasText 20%, Canvas);
+  --soft: color-mix(in srgb, CanvasText 5%, Canvas);
+}
+header,
+.result,
+#actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+strong,
+.result label:first-child {
+  flex: 1;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+button,
+input {
+  font: inherit;
+  border-radius: 6px;
+  padding: 7px;
+  border: 1px solid var(--edge);
+}
+button {
+  cursor: pointer;
+  background: var(--soft);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#save {
+  color: white;
+  background: #196746;
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+h2 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+p,
+footer {
+  font-size: 13px;
+  margin: 8px 0;
+}
+#slots {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#slots label {
+  background: var(--soft);
+  padding: 7px;
+  border-radius: 8px;
+  min-width: 0;
+}
+input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: 13px/1.5 monospace;
+  margin-top: 4px;
+}
+#count {
+  width: 76px;
+}
+input:focus {
+  outline: 2px solid #479e80;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  margin: 4px 0;
+  background: var(--soft);
+  border-radius: 8px;
+  font: 12px/1.5 monospace;
+}
+#conflict {
+  padding: 12px;
+  border: 1px solid #c87c25;
+  border-radius: 8px;
+}
+#message {
+  font-weight: 600;
+}
+#disk {
+  max-height: 40vh;
+  overflow: auto;
+}
+footer {
+  opacity: 0.75;
+}
+.material {
+  display: block;
+  font:
+    600 13px/1.35 ui-monospace,
+    monospace;
+  color: light-dark(#126143, #95e5b3);
+  overflow-wrap: anywhere;
+  margin: 5px 0;
+}
+#slots label {
+  font-size: 12px;
+  border: 1px solid var(--edge);
+}
+#slots label:focus-within {
+  border-color: #479e80;
+  background: color-mix(in srgb, #479e80 10%, Canvas);
+}
+#kind,
+#output {
+  border-inline-start: 4px solid #479e80;
+  padding-inline-start: 8px;
+}
+input[type="checkbox"] {
+  accent-color: #196746;
+  vertical-align: middle;
+}
+@media (max-width: 440px) {
+  body {
+    padding: 10px;
+  }
+  #slots {
+    gap: 4px;
+  }
+  #slots label {
+    padding: 5px;
+  }
+}

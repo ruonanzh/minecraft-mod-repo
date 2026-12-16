@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { initMod } from "../.pi/lib/mod-build.ts";
 import { scenario } from "../.pi/lib/client-check-evidence.ts";
 
 function skill(name) {
@@ -13,19 +17,9 @@ const creator = skill("mod-creator");
 assert.match(creator, /Game Helper.+cannot use `inspect_game_code`/);
 assert.match(creator, /authorized shell.+`bash` or `powershell`/);
 assert.match(creator, /neither shell.+stop/i);
-assert.match(creator, /create_mod_folder[\s\S]+only the proposal[\s\S]+explicit confirmation[\s\S]+run.ts init/);
-assert.match(creator, /run.ts build[\s\S]+validate_mod[\s\S]+run.ts test/);
-const commands = [...creator.matchAll(/^node tools\/mod-dev\/run\.ts test NAME (.+)$/gm)];
-const plans = commands.map(([, args]) =>
-  scenario(args.replace(" --offline", "").match(/"[^"]+"|\S+/g).map(s => s.replaceAll('"', ""))),
-);
-assert.equal(plans.length, 3);
-assert.equal(plans[0].label, "Hello Pi");
-assert.deepEqual(plans[1], { id: "waystation-lamp", block: "pi_lamp:waystation_lamp", recipe: "pi_lamp:waystation_lamp", light: 15 });
-assert.deepEqual(plans[2], { ...plans[1], light: 10 });
-assert.match(creator, /existing project, skip initialization/);
-assert.match(creator, /no scenario covers the change, report it as unverified/);
 const page = skill("mod-page");
+assert.match(page, /Show only choices relevant to this request\. Explain what the player will notice for each choice\./);
+assert.doesNotMatch(page, /For a lamp proposal/i);
 assert.match(page, /controls\[name\].+string array.+\[\]/);
 assert.match(page, /single checkbox.+empty string/);
 assert.match(page, /forward slashes.+Windows/);
@@ -39,6 +33,55 @@ assert.match(installer, /installation or uninstallation only.+other file changes
 assert.match(installer, /install_mod.+receipt.+other files unchanged/);
 assert.match(installer, /update the result page.+only if.+permits page edits.+writable/);
 assert.doesNotMatch(installer, /Update the result page through `mod-page` when writable/i);
-assert.match(installer, /validate_mod[\s\S]+client test[\s\S]+action=install[\s\S]+action=uninstall/);
 assert.match(skill("how-to-speak"), /multiplayer/);
-console.log("PASS player workflows and client scenario arguments");
+for (const body of [creator, installer]) {
+  assert.doesNotMatch(body, /^\d+\.|pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
+  assert.match(body, /validate_mod/);
+  assert.match(body, /main JAR digest/);
+  assert.match(body, /confirmed proposal/);
+}
+for (const term of ["create_mod_folder", "only the proposal", "explicit confirmation", "docs/INDEX.md",
+  "behavior-checks.md", "player edits", "source file", "your_mods/", "existing project"]) {
+  assert.ok(creator.includes(term), term);
+}
+const index = readFileSync("docs/INDEX.md", "utf8");
+for (const topic of ["minecraft/items-blocks", "minecraft/resources", "minecraft/recipes", "minecraft/loot",
+  "neoforge/events", "neoforge/registries", "tools/moddevgradle"]) {
+  const path = "wiki/" + topic + ".md";
+  assert.ok(index.includes("(" + path + ")"), path);
+  const article = readFileSync("docs/" + path, "utf8");
+  assert.match(article, /1\.21\.1/);
+  assert.match(article, /\d{4}-\d{2}-\d{2}/);
+  assert.match(article, /https:\/\//);
+}
+const reference = readFileSync("docs/wiki/tools/moddevgradle.md", "utf8");
+const docs = [reference, readFileSync("docs/behavior-checks.md", "utf8")];
+const actions = new Set();
+const cwd = mkdtempSync(join(tmpdir(), "skill-commands-"));
+const project = join(cwd, "your_mods", "sample");
+mkdirSync(join(project, "src"), { recursive: true });
+try {
+  for (const line of docs.join("\n").split(/\r?\n/).filter(line => line.startsWith("node "))) {
+    const [, script, action, name, ...args] = line.match(/"[^"]*"|[^\s"]+/g).map(s => s.replaceAll('"', ""));
+    assert.equal(script, "tools/mod-dev/run.ts");
+    assert.match(name, /^(NAME|<name>)$/);
+    actions.add(action);
+    if (action === "init") {
+      assert.ok(args.length <= 2);
+      // The existing source directory stops initialization after argument checks.
+      await assert.rejects(initMod(cwd, "sample", ...args), /PROJECT_EXISTS/);
+    } else if (action === "build") {
+      parseArgs({ args, options: { offline: { type: "boolean" } } });
+    } else if (action === "test") {
+      const plan = scenario(args.filter(arg => arg !== "--offline"));
+      assert.ok(plan.id);
+    } else assert.fail(line);
+  }
+  assert.deepEqual(actions, new Set(["init", "build", "test"]));
+} finally {
+  rmdirSync(join(project, "src"));
+  rmdirSync(project);
+  rmdirSync(join(cwd, "your_mods"));
+  rmdirSync(cwd);
+}
+console.log("PASS skill boundaries, wiki references and optional example arguments");

@@ -6,7 +6,8 @@ Game Helper is read-only. Never bypass session boundaries with shell commands.
 ## Workspace map
 
 - `mod-repo.json` records the target build and main JAR layout.
-- [The documentation index](docs/INDEX.md) links to the original examples in `reference/`.
+- [The documentation index](docs/INDEX.md) links to the task wiki, tool references and optional examples.
+- `editors/minecraft_recipe/` opens recipe source files in bound projects.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.
 - `editors/minecraft_mod_page/` handles player feedback. Keep pages under the bound project's `.preview/`.

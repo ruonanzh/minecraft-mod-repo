@@ -24,8 +24,9 @@ export async function runTest(
   const params = args.filter((a) => a !== "--offline");
   const plan = scenario(params);
   const root = modDirectory(cwd, name);
-  const { validateMod } = await import("../../.pi/lib/mod-artifacts.ts");
-  const artifact = await validateMod(cwd, root);
+  const { validateMod, inspectArtifact } =
+    await import("../../.pi/lib/mod-artifacts.ts");
+  const artifact = inspectArtifact(root);
   const paths = await developmentPaths(cwd, signal);
   const runId =
     new Date().toISOString().replace(/[-:.]/g, "") +
@@ -39,8 +40,14 @@ export async function runTest(
     fs.writeFileSync(path.join(folder, file), data, { flag: "wx" });
   const save = (file: string, data: unknown) =>
     write(file + ".json", JSON.stringify(data, null, 2) + "\n");
+  const source =
+    plan.id === "behavior"
+      ? fs.readFileSync(safePath(root, ".preview", "Behavior.java"))
+      : undefined;
   const input = {
     ...plan,
+    ...(source ? artifact.binding : {}),
+    behaviorSha256: source && digest(source),
     args: params,
     runId,
     control: "normal",
@@ -54,6 +61,9 @@ export async function runTest(
   const context = {
     runId,
     scenario: plan.id,
+    ...(source
+      ? { scenarioSha256: digest(Buffer.from(JSON.stringify(input))) }
+      : {}),
     control: input.control,
     sha256: input.sha256,
     exit: -1,
@@ -69,6 +79,10 @@ export async function runTest(
     fs.copyFileSync(artifact.jar, copy, fs.constants.COPYFILE_EXCL);
     assert.equal(digest(fs.readFileSync(copy)), input.sha256, "JAR_CHANGED");
     save("scenario", input);
+    if (source)
+      fs.writeFileSync(path.join(folder, "Behavior.java"), source, {
+        flag: "wx",
+      });
     write("config/fml.toml", "versionCheck = false\n");
     write(
       "options.txt",
@@ -82,7 +96,7 @@ export async function runTest(
         "soundCategory_master:0.0",
         "maxFps:60",
         "fullscreen:false",
-        ...(plan.id === "waystation-lamp"
+        ...(plan.id !== "title-clock"
           ? [
               "fov:-0.225",
               "gamma:0.6",

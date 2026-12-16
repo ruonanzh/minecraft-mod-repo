@@ -11,7 +11,25 @@ Installed mods belong in that instance's `mods/` directory. The source stays in 
 The main JAR contains `META-INF/neoforge.mods.toml`. Its `modId` identifies the mod. The display name and the JAR filename can differ.
 In the lamp example, `javafml` and `loaderVersion` identify the language loader. The `neoforge` dependency specifies the NeoForge version range.
 
-## Original examples
+## Find evidence for Minecraft Java Edition 1.21.1 and NeoForge 21.1.268
+
+| Question | Reference |
+|---|---|
+| Right-click, use an item on a block or entity | [Item and block methods](wiki/minecraft/items-blocks.md) |
+| Cancel default behavior, hand, event bus, client or server | [Interaction events](wiki/neoforge/events.md) |
+| Add a block or item, register an ID | [Registries](wiki/neoforge/registries.md) |
+| Localized names, namespaces, textures and overrides | [Resource paths](wiki/minecraft/resources.md) |
+| Change ingredients, crafting layout, tags or output | [Recipes and the source editor](wiki/minecraft/recipes.md) |
+| Change drops, conditions or rewards | [Loot tables and modifiers](wiki/minecraft/loot.md) |
+| Initialize, compile, inspect build inputs or run example tests | [ModDevGradle and commands](wiki/tools/moddevgradle.md) |
+| Test behavior in an isolated world | [Custom client checks](behavior-checks.md) |
+
+[Local inspection](../.pi/extensions/inspect-game-code.ts) uses `inspect_game_code` in development sessions.
+`search` matches archive paths. `read` takes an exact entry path. `members` takes a qualified class name with `$` for nested classes.
+`translate` accepts a language key or text and a `locale`. Check the returned archive and build before relying on a match.
+Project sources live separately in the bound directory. Recheck affected entries when versions change.
+
+## Optional source examples
 
 - [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a title screen button that toggles a clock.
 - [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) registers a block and item. An empty hand toggles its light.
@@ -21,9 +39,4 @@ In the lamp example, `javafml` and `loaderVersion` identify the language loader.
 
 These are source examples. They do not include build projects, launcher profiles, or test worlds.
 
-## Match a request to a check
-
-- For a title screen clock, use the `hello-pi` template and the `title-clock` scenario.
-- For a switchable lamp, use the `pi-lamp` template and the `waystation-lamp` scenario. Recipe loading alone does not establish manual crafting.
-- For a second brightness change, keep the same project. See [the creation workflow](../.pi/skills/mod-creator/SKILL.md) for the revised check.
 - For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).

@@ -28,7 +28,7 @@ The editor follows the host language (`zh-CN`, `en-US` or `zh-TW`). Write the pa
 2. Use system fonts, clear headings and enough contrast. Omit scripts, remote resources and copied branding.
 3. Use named radio buttons, checkboxes, selects or inputs for choices. Give each option a distinct value and label.
 4. Include a named textarea with four rows for comments. Keep control names stable across revisions.
-5. For a lamp proposal, compare light levels 15 and 10. Explain how an empty hand toggles the lamp.
+5. Show only choices relevant to this request. Explain what the player will notice for each choice.
 6. For a result, distinguish the isolated check from installation and play. Include a field for the next request.
 
 ## Checkbox values

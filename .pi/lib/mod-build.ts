@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { developmentPaths } from "./runtime.ts";
 import { safe } from "./runtime-files.ts";
 import { runProcess } from "./proc.ts";
+import { checkResources } from "./mod-resources.ts";
 import { openZip } from "./zip.ts";
 import { parse } from "../../vendor/smol-toml/index.cjs";
 
@@ -285,6 +286,17 @@ function publish(root: string, file: string, data: Buffer | string) {
   create(root, tmp, data);
   fs.renameSync(join(root, tmp), target);
 }
+export function checkPackagedResources(
+  root: string,
+  zip: ReturnType<typeof openZip>,
+) {
+  const dir = "src/main/resources";
+  checkResources(
+    zip,
+    files(root, dir).map((file) => file.slice(dir.length + 1)),
+    (name) => fs.readFileSync(join(root, dir, name)),
+  );
+}
 export async function buildMod(
   cwd: string,
   name: string,
@@ -327,7 +339,9 @@ export async function buildMod(
       throw Error("MAIN_JAR_COUNT: Expected one main JAR.");
     const jar = jars[0];
     const data = fs.readFileSync(join(project, jar));
-    const toml = openZip(data).read("META-INF/neoforge.mods.toml").toString();
+    const zip = openZip(data);
+    checkPackagedResources(project, zip);
+    const toml = zip.read("META-INF/neoforge.mods.toml").toString();
     const { mods } = parse(toml) as { mods?: Record<string, unknown>[] };
     if (!Array.isArray(mods) || mods.length !== 1)
       throw Error("INVALID_MANIFEST");

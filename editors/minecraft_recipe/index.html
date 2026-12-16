@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Minecraft · Crafting</title>
+    <link rel="stylesheet" href="editor.css" />
+  </head>
+  <body>
+    <header>
+      <strong id="name">Minecraft</strong><button id="reload" disabled></button
+      ><button id="save" disabled></button>
+    </header>
+    <p role="status" id="message"></p>
+    <fieldset disabled id="fields" hidden>
+      <h2 id="kind"></h2>
+      <p id="help"></p>
+      <div id="slots"></div>
+      <div id="actions"></div>
+      <h2 id="output"></h2>
+      <div class="result">
+        <label><span id="idLabel"></span><input id="result" /></label
+        ><label
+          ><span id="countLabel"></span><input id="count" inputmode="numeric"
+        /></label>
+      </div>
+    </fieldset>
+    <p id="changes"></p>
+    <section id="conflict" hidden>
+      <h2 id="diskTitle"></h2>
+      <p id="diff"></p>
+      <pre id="disk"></pre>
+      <button id="discard"></button>
+    </section>
+    <h2 id="sourceTitle">JSON</h2>
+    <pre id="source"></pre>
+    <footer id="pipeline"></footer>
+    <script src="recipe.js"></script>
+    <script src="editor.js"></script>
+  </body>
+</html>

@@ -134,3 +134,137 @@ test("install rechecks source, screenshot hashes and report", async (t) => {
   save("evidence/" + observations[1].png, "bad");
   await assert.rejects(verifiedRun(root, sha256), /BAD_PNG/);
 });
+test("behavior requires distinct named checks and rejects mixed plans", () => {
+  const base = ["--scenario", "behavior"];
+  const checks = ["--check", "before", "--check", "after.count"];
+  assert.deepEqual(scenario([...base, ...checks]), {
+    id: "behavior",
+    checks: ["before", "after.count"],
+  });
+  for (const extra of [
+    [],
+    ["--check", ""],
+    [...checks, ...checks],
+    [...checks, "--light", "10"],
+    [...checks, ...base],
+  ])
+    assert.throws(() => scenario([...base, ...extra]));
+});
+test("installation binds the current behavior, required checks and latest run", async (t) => {
+  const { project } = await import("./mod-artifact-fixture.mjs");
+  const { mod: root, build } = project(t);
+  build();
+  const { inspectArtifact } = await import("../.pi/lib/mod-artifacts.ts");
+  const artifact = inspectArtifact(root);
+  const preview = path.join(root, ".preview"),
+    parent = path.join(preview, "client-check");
+  const jar = path.basename(artifact.jar),
+    sha256 = artifact.jarSha256,
+    source = "class Behavior {}";
+  const args = [
+    "--scenario",
+    "behavior",
+    "--check",
+    "left",
+    "--check",
+    "right",
+  ];
+  function make(runId, params, source = "class Behavior {}") {
+    const folder = path.join(parent, runId);
+    const save = (file, data) => {
+      const p = path.join(folder, file);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(
+        p,
+        typeof data === "string" ? data : JSON.stringify(data),
+      );
+    };
+    const input = {
+      ...scenario(params),
+      args: params,
+      runId,
+      jar,
+      sha256,
+      behaviorSha256: digest(Buffer.from(source)),
+      control: "normal",
+      minecraft: "1.21.1",
+      neoforge: "21.1.268",
+      ...artifact.binding,
+    };
+    const world = "Check-" + runId.slice(-8);
+    save("Behavior.java", source);
+    fs.writeFileSync(path.join(preview, "Behavior.java"), source);
+    fs.mkdirSync(path.join(folder, "mods"));
+    fs.copyFileSync(artifact.jar, path.join(folder, "mods", jar));
+    save("scenario.json", input);
+    save("process.json", {
+      runId,
+      sha256,
+      scenario: "behavior",
+      scenarioSha256: digest(Buffer.from(JSON.stringify(input))),
+      exit: 0,
+      control: "normal",
+    });
+    save(
+      "logs/latest.log",
+      "[Behavior check] " + runId + " PASS frames=0 All dimensions are saved",
+    );
+    save("saves/" + world + "/level.dat", "a".repeat(200));
+    save("report.json", {
+      ...input,
+      world,
+      status: "PASS",
+      loadedFrom: path.join(folder, "mods", jar),
+      sessions: 1,
+      frames: [],
+      checks: input.checks.map((name, tick) => ({
+        name,
+        tick,
+        session: 1,
+        actual: tick,
+        expected: tick,
+      })),
+    });
+    save("verdict.json", evaluate(folder, sha256));
+  }
+  const first = "20261215T171532773Z-3a0a10fe";
+  make(first, args);
+  assert.equal(await verifiedRun(root, sha256), first);
+  const folder = path.join(parent, first),
+    planPath = path.join(folder, "scenario.json");
+  const plan = JSON.parse(fs.readFileSync(planPath));
+  for (const key of [
+    "side",
+    "mod",
+    "version",
+    "dependenciesSha256",
+    "toolchainSha256",
+    "inputSha256",
+  ]) {
+    fs.writeFileSync(planPath, JSON.stringify({ ...plan, [key]: "fake" }));
+    assert.throws(() => evaluate(folder, sha256));
+  }
+  fs.writeFileSync(planPath, JSON.stringify(plan));
+  fs.appendFileSync(path.join(folder, "Behavior.java"), "x");
+  await assert.rejects(verifiedRun(root, sha256));
+  fs.writeFileSync(path.join(folder, "Behavior.java"), source);
+  fs.writeFileSync(
+    path.join(folder, "verdict.json"),
+    JSON.stringify({ scenario: "behavior", sha256, status: "FAIL" }),
+  );
+  make("20261215T171532773Z-4a0a10fe", args.slice(0, -2));
+  await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
+  make("20261215T171532773Z-5a0a10fe", args);
+  fs.writeFileSync(path.join(preview, "Behavior.java"), "changed");
+  await assert.rejects(verifiedRun(root, sha256), /EVIDENCE_CHANGED/);
+  make("20261215T171532774Z-3a0a10fe", args.slice(0, -2));
+  await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
+  const revised = "20261215T171532774Z-4a0a10fe";
+  make(revised, args.slice(0, -2), "class Behavior { /* revised */ }");
+  await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
+  const corrected = "20261215T171532774Z-5a0a10fe";
+  make(corrected, args, "class Behavior { /* corrected */ }");
+  assert.equal(await verifiedRun(root, sha256), corrected);
+  fs.mkdirSync(path.join(parent, "20261215T171532775Z-3a0a10fe"));
+  await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
+});

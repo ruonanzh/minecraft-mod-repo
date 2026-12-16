@@ -1,6 +1,6 @@
 ---
 name: texture-model
-description: "Use for tinting the lit pane of the single-player Waystation Lamp."
+description: "Use for tinting the lit pane of the Waystation Lamp."
 ---
 
 # Lit pane
@@ -17,7 +17,7 @@ Follow `mod-creator` for proposal approval, project binding and the meaning of `
 
 ## Acceptance
 
-Run the matching build, validation and single-player test in `mod-creator`.
+Run the matching build, validation and test in `mod-creator`.
 Compare held, unlit and lit views against the original. Only the lit pane should change.
 Check model references, pixel dimensions and opacity.
 

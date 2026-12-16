@@ -1,6 +1,6 @@
 ---
 name: item-block
-description: "Use for creating or revising the single-player Waystation Lamp."
+description: "Use for creating or revising the Waystation Lamp."
 ---
 
 # Waystation Lamp
@@ -17,7 +17,7 @@ Follow `mod-creator` for proposal approval, project binding and the meaning of `
 
 ## Acceptance
 
-Run the matching build, validation and single-player test in `mod-creator`.
+Run the matching build, validation and test in `mod-creator`.
 Check crafting, inventory and placement. Toggle twice empty-handed. Check the requested light level and zero when off.
 Save and exit with the lamp lit. Reopen the same isolated world and check the stored state and light level.
 

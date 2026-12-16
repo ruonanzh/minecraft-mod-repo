@@ -1,6 +1,6 @@
 ---
 name: interaction
-description: "Use for showing gold block coordinates in single-player."
+description: "Use for showing gold block coordinates."
 ---
 
 # Station Coordinates
@@ -20,7 +20,7 @@ Follow `mod-creator` for proposal approval, project binding and the meaning of `
 
 ## Acceptance
 
-Run the matching build, validation and single-player test in `mod-creator`.
+Run the matching build, validation and test in `mod-creator`.
 Use the gold block once. Expect one hit and one message with the block coordinates. Check the unchanged item count.
 Expect no hits with stone, the other trigger, offhand use alone or spectator mode.
 

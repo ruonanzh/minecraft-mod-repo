@@ -93,7 +93,7 @@ node tools/mod-dev/run.ts test NAME --scenario station-coordinates --trigger min
 ## Acceptance and recovery
 
 Repeat all required scenarios for each new main JAR. Match the dependency digests and tested side.
-Report single-player results separately. Dedicated servers and multiplayer remain unverified.
+Report results separately for each tested environment. Dedicated servers and multiplayer remain unverified.
 Reuse static checks only when their inputs, tools and dependencies match.
 
 1. Check the current run under `.preview/client-check/`. Match the verdict and main JAR digest to this build.

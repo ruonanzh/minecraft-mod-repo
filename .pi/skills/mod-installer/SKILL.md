@@ -16,7 +16,7 @@ description: "Use when the player requests installation, an update, a play check
 
 1. Run `check_runtime` with `mode=play`. Follow `setup-workspace` for missing requirements.
 2. Run `validate_mod` with `modDir=your_mods/<mod_directory_name>`.
-3. For each requested side, require passing evidence for every required scenario, including the isolated client test for single-player.
+3. For each requested side, require passing evidence for every required scenario, including the isolated client test.
    Match each report to the tested side, current main JAR digest and dependency digests.
    For installation alone, stop if evidence is missing. Report the missing check without writing test files.
    For authorized development, follow `mod-creator` for missing checks.

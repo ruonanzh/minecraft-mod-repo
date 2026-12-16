@@ -1,6 +1,6 @@
 ---
 name: recipe-loot
-description: "Use for switching the single-player Waystation Lamp recipe between copper and iron."
+description: "Use for switching the Waystation Lamp recipe between copper and iron."
 ---
 
 # Lamp recipe
@@ -17,7 +17,7 @@ Follow `mod-creator` for proposal approval, project binding and the meaning of `
 
 ## Acceptance
 
-Run the matching build, validation and single-player test in `mod-creator`.
+Run the matching build, validation and test in `mod-creator`.
 Craft in survival. Check consumption of one ingot, two glass blocks, one torch and one redstone dust.
 Expect one lamp. Check that the other metal fails.
 

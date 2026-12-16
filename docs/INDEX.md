@@ -24,11 +24,11 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Blocks and items
 
-- [Blocks](wiki/neoforged/versioned_docs/version-1.21.1/blocks/index.md) — Register blocks and `BlockItem` forms, configure placement, mining, drops and random ticks.
+- [Blocks](wiki/neoforged/versioned_docs/version-1.21.1/blocks/index.md) — Register blocks and `BlockItem` forms and configure `lightLevel` (0–15), placement, mining, drops and random ticks.
 - [Block States](wiki/neoforged/versioned_docs/version-1.21.1/blocks/states.md) — Model facing or growth stages with `BlockState` properties and `Level#setBlock` update flags.
 - [Block Entities](wiki/neoforged/versioned_docs/version-1.21.1/blockentities/index.md) — Register a `BlockEntityType`, persist NBT, schedule ticks and synchronize updates with clients.
 - [Items](wiki/neoforged/versioned_docs/version-1.21.1/items/index.md) — Register items and food, manage mutable `ItemStack` values and populate creative tabs.
-- [Right-Click Interactions](wiki/neoforged/versioned_docs/version-1.21.1/items/interactionpipeline.md) — Trace right-click results through `IItemExtension#onItemUseFirst`, `Block#useItemOn`, `Item#useOn` and `Item#use` to determine offhand fallback.
+- [Right-Click Interactions](wiki/neoforged/versioned_docs/version-1.21.1/items/interactionpipeline.md) — Trace possible right-click results for the main hand across `IItemExtension#onItemUseFirst`, `Block#useItemOn`, `Block#useWithoutItem`, `Item#useOn` and `Item#use` to determine offhand fallback.
 - [Data Components](wiki/neoforged/versioned_docs/version-1.21.1/items/datacomponents.md) — Register `DataComponentType`, set item defaults, persist and synchronize per-stack values and apply `DataComponentPatch` changes.
 - [Tools and Armor](wiki/neoforged/versioned_docs/version-1.21.1/items/tools.md) — Define tool tiers, mining tags, `ItemAbility` actions, armor materials and textures.
 - [Mob Effects and Potions](wiki/neoforged/versioned_docs/version-1.21.1/items/mobeffects.md) — Create status effects, apply `MobEffectInstance` durations and amplifiers and register potion brewing recipes.
@@ -62,7 +62,7 @@ To find a local page, search this index by English topic, API name or filename.
 
 - [Resources and Packs](wiki/neoforged/versioned_docs/version-1.21.1/resources/index.md) — Organize client assets and server data packs with `pack.mcmeta` and generate resources with `GatherDataEvent`.
 - [Resource Locations](wiki/neoforged/versioned_docs/version-1.21.1/misc/resourcelocation.md) — Resolve namespaces and paths, model variants with `ModelResourceLocation` and registry entries with `ResourceKey`.
-- [Localization](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/i18n.md) — Translate names, formatted `Component` text and mod metadata with translation keys and language files.
+- [Localization](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/i18n.md) — Translate names, formatted `Component` text and mod metadata using translation keys and JSON language files in client assets under `assets/<modid>/lang/`.
 - [Particles](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/particles.md) — Register `ParticleType` and `ParticleProvider`, assign sprites and spawn particles on either side.
 - [Sounds](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/sounds.md) — Register `SoundEvent`, map OGG files in `sounds.json` and choose playback methods.
 

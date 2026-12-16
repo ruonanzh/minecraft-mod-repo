@@ -11,7 +11,7 @@ Identify the player action, target, expected effect and behavior to preserve. Re
 If no directory is bound, use `create_mod_folder` before writing. Reuse the bound directory for revisions.
 Until explicit confirmation in chat, write only the proposal through `mod-page`.
 Explain adjustable choices and how you can observe the promised effect. Link the proposal and end the turn.
-Feedback can revise the proposal. Implementation requires explicit confirmation of the current version.
+Feedback can revise the proposal. Each revision needs its own confirmed proposal. A change request or approval of an earlier version does not authorize implementation.
 
 ## Evidence and design choices
 

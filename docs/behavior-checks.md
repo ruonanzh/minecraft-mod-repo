@@ -71,7 +71,7 @@ Call these methods from `run()`. They wait for completion. Do not nest callbacks
 - `server((level, player) -> { ... })` receives a `ServerLevel` and `ServerPlayer`. Read or change game state here. Within this callback, `check(name, actual, expected)` records a string, boolean or number pair. Convert IDs, enum values and exact numbers outside the safe integer range to strings. Use separate checks for distinct values.
 - `client(mc -> { ... })` runs on the render thread. Use this to control the view or exercise a client interaction.
 - `ticks(n)` waits for at least n server ticks. Use the same server callback for observations that must share a tick.
-- `screenshot("view")` saves the current frame. Choose unique names using letters, digits, underscores or hyphens. Allow time for the client to render changes. Inspect the image separately for visual claims.
+- `screenshot("view")` saves the current frame. Choose unique names using letters, digits, underscores or hyphens. `WorldCheck.java` sets `mc.options.hideGui = true` by default. For the HUD, hotbar or held item, call `client(mc -> mc.options.hideGui = false)` and wait for rendering before capture. Inspect the image separately for visual claims.
 - `rejoin()` disconnects and opens the same save again. Obtain fresh player and level references in the next callback.
 
 ### Integrated server helpers

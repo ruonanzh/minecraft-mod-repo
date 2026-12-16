@@ -5,13 +5,13 @@ description: "Use for Minecraft Java Edition mod research, proposals, creation, 
 
 # Make a mod
 
-## Scope and consent
+## Scope and project stage
 
 Identify the player action, target, expected effect and behavior to preserve. Research alone requires no writes.
 If no directory is bound, use `create_mod_folder` before writing. Reuse the bound directory for revisions.
-Until explicit confirmation in chat, write only the proposal through `mod-page`.
-Explain adjustable choices and how you can observe the promised effect. Link the proposal and end the turn.
-Feedback can revise the proposal. Each revision needs its own confirmed proposal. A change request or approval of an earlier version does not authorize implementation.
+For the first version of a new mod, write only the proposal through `mod-page` until confirmation in chat.
+A bound directory can still hold a first version under discussion. When proposing, explain adjustable choices and observable effects. Link the proposal and end that turn.
+For an existing mod, implement clear change requests directly. Ask only about ambiguous requirements or conflicting edits before changing affected files.
 
 ## Evidence and design choices
 
@@ -22,7 +22,6 @@ In development, use `inspect_game_code` for game and loader questions. Signature
 Choose data, existing hooks or new code from the request and evidence in the bound project.
 
 For an existing project, skip initialization. Reread current sources before revisions and preserve unrelated player edits and registry IDs.
-If concurrent edits overlap, reconcile them with the player before overwriting anything.
 Change generated content at its source. Keep reference files and game archives intact.
 
 ## Development access
@@ -33,7 +32,7 @@ If neither shell is available, report the blocker and stop shell work.
 
 ## Completion
 
-Require a current build, passing `validate_mod` and isolated client evidence for the confirmed proposal.
+Require a current build, passing `validate_mod` and isolated client evidence. Check the current request and the behavior to preserve.
 Design [behavior checks](../../../docs/behavior-checks.md) around actual player effects and relevant boundaries.
 Run authorized checks yourself. Match the current verdict and main JAR digest to the tested build.
 Distinguish setup errors from gameplay failures. Correct causes within scope and repeat affected checks without weakening expectations.

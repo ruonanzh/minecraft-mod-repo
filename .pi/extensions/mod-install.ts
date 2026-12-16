@@ -7,11 +7,11 @@ export default function (pi: ExtensionAPI) {
     name: "install_mod",
     label: "Install or Uninstall Mod",
     description:
-      "Install the tested JAR from the current project or uninstall its recorded copy. Keep the project and world saves.",
-    promptSnippet: "Install a tested mod or uninstall its recorded copy",
+      "Install the tested main JAR in the instance directory under `mods/`. Uninstall deletes the recorded copy.",
+    promptSnippet:
+      "Install or uninstall a mod for the bound instance.",
     promptGuidelines: [
-      "Run install_mod after the client test passes and the player requests installation.",
-      "Use install_mod with action=uninstall when the player requests removal.",
+      "`install_mod` manages the installation record in the instance directory. It preserves the project and world saves.",
     ],
     parameters: Type.Object({
       action: Type.Union([Type.Literal("install"), Type.Literal("uninstall")]),

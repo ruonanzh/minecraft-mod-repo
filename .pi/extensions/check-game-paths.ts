@@ -7,11 +7,11 @@ export default function (pi: ExtensionAPI) {
     name: "check_game_paths",
     label: "Check Game Paths",
     description:
-      "Check the planned or actual instance, launcher profile, game version and derived mods directory without writing files.",
+      "Check the launcher profile, game version and instance paths without writing files.",
     promptSnippet:
-      "Check the planned or actual instance, launcher profile, game version and derived mods directory without writing files.",
+      "Check the bound instance and its `mods/` directory.",
     promptGuidelines: [
-      "Check game paths before checking the runtime. A planned instance still needs setup.",
+      "`check_game_paths` reports a `planned` or `actual` instance on `PASS`. A plan does not establish runtime readiness.",
     ],
     parameters: Type.Object({}),
     async execute(_id, params, _s, _u, ctx) {

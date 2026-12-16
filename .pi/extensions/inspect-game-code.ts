@@ -13,7 +13,8 @@ export default function (pi: ExtensionAPI) {
     promptSnippet:
       "Check exact game resources, localized names and API signatures for the selected build.",
     promptGuidelines: [
-      "Use search for entry paths. Use read for an exact path. Use members for signatures when source is unavailable.",
+      "For `inspect_game_code`, `search` takes a path fragment. `read` takes an exact JAR entry path.",
+      "For `inspect_game_code`, `members` takes a fully qualified Java class name. `translate` takes a language key or text.",
     ],
     parameters: Type.Object({
       action: Type.Union([

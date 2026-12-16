@@ -7,10 +7,12 @@ export default function (pi: ExtensionAPI) {
     name: "check_runtime",
     label: "Check Runtime",
     description:
-      "Check Java 21 and the bound Minecraft instance for play or verify the JDK and build tools for development. Read only.",
-    promptSnippet: "Check Minecraft play or development requirements",
+      "Report runtime readiness as `PASS` or `FAIL`. This check is read-only.",
+    promptSnippet:
+      "Check Minecraft Java Edition runtime files or build tools.",
     promptGuidelines: [
-      "Use check_runtime with mode play before playing and development before building.",
+      "In `play` mode, `check_runtime` checks Java 21, Minecraft Java Edition and NeoForge for the bound instance.",
+      "In `development` mode, `check_runtime` checks JDK 21, the MDK, the Gradle Wrapper and the Gradle distribution.",
     ],
     parameters: Type.Object({
       mode: Type.Optional(

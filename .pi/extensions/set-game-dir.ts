@@ -8,10 +8,11 @@ export default function (pi: ExtensionAPI) {
     name: "set_game_dir",
     label: "Select Launcher Profile",
     description:
-      "Record a launcher root and plan a new instance. Supply a profile key to select an existing independent instance.",
-    promptSnippet: "Record a launcher root and plan a new instance",
+      "Record a launcher root in workspace state. A failed selection preserves the previous binding.",
+    promptSnippet:
+      "Plan a new instance or select an existing launcher profile.",
     promptGuidelines: [
-      "Select an existing launcher profile only when the player requests it. A failed selection preserves the previous binding.",
+      "With `profileKey`, `set_game_dir` selects an existing independent instance. Without it, `set_game_dir` records a plan.",
     ],
     parameters: Type.Object({
       path: Type.String({

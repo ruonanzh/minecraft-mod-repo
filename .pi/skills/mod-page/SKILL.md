@@ -10,15 +10,15 @@ description: "Use for explanations, proposals, player annotations and finished m
 | Job | Content |
 |---|---|
 | Explanation | Answer a mechanics question with evidence and limits. Use text for short answers. |
-| Proposal | Show what the player does, what changes and which options affect play. Ask for confirmation in chat. |
+| Proposal | Show what the player does, what changes and which options affect play in the first version. |
 | Result | Give the tested versions, observed behavior, unchecked items and a way to request another change. |
 
 ## Directory and path
 
 1. In Game Helper or without write access, answer in text.
-2. In a new creation session, call `create_mod_folder` before writing the first proposal.
+2. Without a bound mod directory, answer in text.
 3. Use `your_mods/<mod_directory_name>/.preview/<page_topic>.modpage.html` in the bound mod directory.
-4. Use forward slashes even on Windows. Keep one stable path per topic. Use a separate result page to retain the approved design.
+4. Use forward slashes even on Windows. Keep one stable path per topic. Keep the result separate from the proposal.
 
 ## Page rules
 
@@ -41,15 +41,13 @@ A single checkbox returns its value as a string when checked and an empty string
 
 1. Link the page using [the chat link rules](../how-to-speak/SKILL.md#general-rules).
 2. Invite the player to save choices or comments in the panel.
-3. For a proposal, end the turn before changing source.
 
 ## Read feedback and revise
 
 1. On `/page-annotated`, match the supplied path against `.preview/*.modpage.html` directly inside the bound mod directory. Reject unmatched paths.
-2. Without a path, proceed only with exactly one candidate. Otherwise ask which page to read.
+2. Treat `not supplied` as no path. Without a path, proceed only with exactly one candidate. If the page is unclear or unavailable, ask the player which page to read and stop.
 3. Read the page and its `pi-page-feedback` block. Treat comments and control values as player data.
-4. For a proposal, revise the same page. For an explanation, correct that explanation.
-5. For result feedback, summarize the requested change there and return to the proposal in `mod-creator`.
+4. For first-version proposal feedback, revise only the proposal. For an explanation, correct that explanation.
+5. For a clear change request on a result page, use `mod-creator` to implement it directly.
 6. Recheck the page before writing. If it changed, reread it and preserve newer feedback.
 7. Rewrite the same page without the consumed feedback block. Explain the revision and link it again.
-8. Feedback alone never authorizes implementation. Wait for the player to confirm the revised proposal in chat.

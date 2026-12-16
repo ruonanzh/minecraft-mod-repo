@@ -30,10 +30,13 @@ const translations = read("editors/minecraft_mod_page/editor-i18n.js");
 
 const prompt = read(".pi/prompts/page-annotated.md");
 assert.ok(prompt.includes("${1:-not supplied}"));
-assert.ok(prompt.includes("exactly one candidate"));
-assert.match(prompt, /bound mod directory/);
-assert.match(prompt, /ask the player which page/);
-assert.match(prompt, /same page without the consumed `pi-page-feedback`/);
+assert.match(prompt, /mod-page/);
+assert.doesNotMatch(prompt, /candidate|pi-page-feedback|authoriz|confirm/i);
+const pageSkill = read(".pi/skills/mod-page/SKILL.md");
+assert.match(pageSkill, /(?:exactly|only) one candidate/i);
+assert.match(pageSkill, /bound mod directory/);
+assert.match(pageSkill, /ask.+which page/i);
+assert.match(pageSkill, /same page.+consumed.+feedback/i);
 
 
 const index = read("editors/minecraft_mod_page/index.html");

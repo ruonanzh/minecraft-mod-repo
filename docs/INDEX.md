@@ -24,9 +24,8 @@ In the lamp example, `javafml` and `loaderVersion` identify the language loader.
 | Initialize, compile, inspect build inputs or run example tests | [ModDevGradle and commands](wiki/tools/moddevgradle.md) |
 | Test behavior in an isolated world | [Custom client checks](behavior-checks.md) |
 
-[Local inspection](../.pi/extensions/inspect-game-code.ts) uses `inspect_game_code` in development sessions.
-`search` matches archive paths. `read` takes an exact entry path. `members` takes a qualified class name with `$` for nested classes.
-`translate` accepts a language key or text and a `locale`. Check the returned archive and build before relying on a match.
+See [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts) for local archive queries and their parameters.
+Each match applies to the reported archive and build.
 Project sources live separately in the bound directory. Recheck affected entries when versions change.
 
 ## Optional source examples

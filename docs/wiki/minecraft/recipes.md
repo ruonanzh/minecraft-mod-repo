@@ -16,6 +16,6 @@ Changing a shared key affects every matching cell. Spaces preserve empty slots. 
 ## Player edits
 
 The `minecraft_recipe` editor targets `your_mods/<mod_directory_name>/src/main/resources/data/<namespace>/recipe/<path>.json`.
-Link the actual source in chat with a localized Markdown label and forward slashes. Nested paths retain every directory.
+Nested paths retain every directory.
 Generated recipes belong to their generator. Unsupported structures need source review to avoid losing fields.
 A saved source, packaged recipe and observed craft are separate evidence. Only play can establish consumption, remaining items and output.

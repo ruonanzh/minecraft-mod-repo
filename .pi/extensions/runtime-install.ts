@@ -7,11 +7,12 @@ export default function (pi: ExtensionAPI) {
     name: "install_runtime",
     label: "Install Runtime",
     description:
-      "Prepare the bound instance and NeoForge for play or download verified development tools. Reuse available Java 21.",
+      "Prepare missing runtime files. Reuse compatible Java 21 or download it when needed.",
     promptSnippet:
-      "Prepare missing Minecraft runtime files for requested setup",
+      "Prepare the bound instance or development tools.",
     promptGuidelines: [
-      "Use install_runtime for requested setup when check_runtime reports missing files.",
+      "In `play` mode, `install_runtime` can write NeoForge files, create the instance directory and add a launcher profile.",
+      "In `development` mode, `install_runtime` can download JDK 21, the MDK and Gradle into the build cache.",
     ],
     parameters: Type.Object({
       mode: Type.Optional(

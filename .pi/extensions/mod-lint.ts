@@ -7,9 +7,12 @@ export default function (pi: ExtensionAPI) {
     name: "validate_mod",
     label: "Validate Mod",
     description:
-      "Check the project, build record, dependencies and main JAR without running Gradle or changing files.",
-    promptSnippet: "Check the main JAR against the current project",
-    promptGuidelines: ["Run validate_mod before testing the main JAR."],
+      "Check the project, build record, dependencies and main JAR. This check is read-only.",
+    promptSnippet:
+      "Check the main JAR against the current project.",
+    promptGuidelines: [
+      "`validate_mod` reports `PASS` or `FAIL` without running Gradle or the game.",
+    ],
     parameters: Type.Object({
       modDir: Type.String({
         description:

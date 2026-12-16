@@ -24,8 +24,11 @@ assert.match(page, /controls\[name\].+string array.+\[\]/);
 assert.match(page, /single checkbox.+empty string/);
 assert.match(page, /forward slashes.+Windows/);
 assert.match(page, /zh-CN.+en-US.+zh-TW/);
-assert.match(page, /result feedback.+return to the proposal/);
-assert.match(page, /Feedback alone never authorizes implementation/);
+assert.match(page, /^(?=.*result)(?=.*mod-creator)(?=.*\bimplement\b)(?=.*\bdirectly\b)/im);
+assert.match(page, /proposal.+only.+proposal/i);
+assert.match(page, /changed.+(reread|read again).+feedback/i);
+assert.doesNotMatch(page, /confirm|authoriz|result.+return to the proposal/i);
+assert.doesNotMatch(readFileSync("AGENTS.md", "utf8"), /^## Rules|proposal|confirm|^\d+\./im);
 assert.match(page, /## Read feedback and revise[\s\S]+pi-page-feedback[\s\S]+same page/);
 assert.match(page, /\.preview\/.+\.modpage\.html/);
 const installer = skill("mod-installer");
@@ -35,15 +38,19 @@ assert.match(installer, /update the result page.+only if.+permits page edits.+wr
 assert.doesNotMatch(installer, /Update the result page through `mod-page` when writable/i);
 assert.match(skill("how-to-speak"), /multiplayer/);
 for (const body of [creator, installer]) {
-  assert.doesNotMatch(body, /^\d+\.|pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
+  assert.doesNotMatch(body, /pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
   assert.match(body, /validate_mod/);
   assert.match(body, /main JAR digest/);
-  assert.match(body, /confirmed proposal/);
+  assert.doesNotMatch(body, /confirmed proposal/i);
+  assert.match(body, /request.+(preserve|retain|keep)/i);
 }
-for (const term of ["create_mod_folder", "only the proposal", "explicit confirmation", "docs/INDEX.md",
+for (const term of ["create_mod_folder", "docs/INDEX.md",
   "behavior-checks.md", "player edits", "source file", "your_mods/", "existing project"]) {
   assert.ok(creator.includes(term), term);
 }
+assert.match(creator, /first version.+proposal.+confirm/i);
+assert.match(creator, /^(?=.*existing mod)(?=.*\bimplement\b)(?=.*\bdirectly\b)/im);
+assert.doesNotMatch(creator, /each revision.+proposal|every change.+confirm/i);
 const index = readFileSync("docs/INDEX.md", "utf8");
 for (const topic of ["minecraft/items-blocks", "minecraft/resources", "minecraft/recipes", "minecraft/loot",
   "neoforge/events", "neoforge/registries", "tools/moddevgradle"]) {

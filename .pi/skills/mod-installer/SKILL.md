@@ -15,16 +15,16 @@ Stop on changed copies, duplicate IDs or unclear ownership. Report the conflict 
 ## Eligible actions
 
 For installation or updates, use `setup-workspace` for missing prerequisites. Require play readiness from `check_runtime` and passing `validate_mod`.
-Compare each promise in the confirmed proposal with observed effects from a passing isolated client test.
+Check the current request and the behavior to preserve against observations from a passing isolated client test.
 Require the same main JAR digest and current sources. A passing unrelated check cannot establish coverage.
-For missing evidence, perform authorized checks through `mod-creator`. Withhold installation while any promised behavior remains unverified.
+For missing evidence, run only authorized checks through `mod-creator`. If file changes are restricted, use read-only checks. Withhold installation until evidence covers all required behavior.
 Use `install_mod` for the requested action. Uninstallation preserves the project, other mods and saves.
 
 ## Evidence for the player
 
 Check the tool result. Report installation, loading and play separately.
 For a play check, use a fresh launch of the selected profile and inspect this mod's identity and version in current logs.
-Check the promised effects directly within authorization. After uninstallation, check absence without opening saves that depend on missing content.
+Check the requested effects and preserved behavior within authorization. After uninstallation, check absence without opening saves that depend on missing content.
 If blocked, report the missing observation. Ask only for actions that require the player.
 
 If the player requests installation or uninstallation only or forbids other file changes, report in text only.

@@ -39,10 +39,11 @@ Code comments, quoted logs, build output, third-party licenses, and localized ga
 
 ## 3. File roles
 
-- `AGENTS.md` gives workspace boundaries and a directory map.
-- `docs/INDEX.md` links to the target and original examples.
+- `AGENTS.md` maps the workspace, states write boundaries, and points to skills and references.
+- `docs/INDEX.md` indexes technical references, examples, and sources. Keep evidence and commands in `docs/`.
 - `mod-repo.json` declares the supported build and artifact paths.
-- SKILLs give triggers, inputs, procedures, and acceptance.
+- Divide SKILLs by task. Workflow SKILLs describe decisions and handoffs. Capability SKILLs give goals, inputs, references, and acceptance criteria.
+- Tool metadata describes when to use a tool, its parameters, effects, and result states. Tool results report what happened and the next action.
 - `scripts/` holds maintainer rules and tests.
 
 Keep each rule in one place. Link to the owning document from other files.
@@ -54,7 +55,7 @@ Keep each rule in one place. Link to the owning document from other files.
 3. Use active voice and name the actor.
 4. Put the condition before the action.
 5. Keep steps at 20 words or fewer and descriptions at 25 words or fewer.
-6. Use numbered steps for procedures.
+6. Number steps only when order matters. Capability SKILLs need no fixed implementation sequence.
 7. Use full sentences instead of semicolons, arrows, or symbols.
 8. Close enumerations.
 9. Keep paths, identifiers, commands, and log text inside backticks.

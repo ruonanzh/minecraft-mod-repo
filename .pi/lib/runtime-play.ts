@@ -3,9 +3,19 @@ import { prepare, recovery, profileBytes } from "./runtime-recovery.ts";
 import { join, dirname, delimiter } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { checkGamePaths, activateBinding, type Binding } from "./game-paths.ts";
+import {
+  activateBinding,
+  assertGameBinding,
+  checkGamePaths,
+  checkGamePathsWithVersion,
+  type Binding,
+} from "./game-paths.ts";
 import { digest, safe, download, valid, type Pin } from "./runtime-files.ts";
-import { checkLauncherGameFiles, LauncherGameIssue } from "./launcher-game.ts";
+import {
+  assertLauncherClientUnchanged,
+  assertVanillaClientPin,
+  developmentDownload,
+} from "./launcher-game.ts";
 import { layout, resolveJava } from "./runtime-java.ts";
 import { openZip } from "./zip.ts";
 import { runProcess } from "./proc.ts";
@@ -188,16 +198,6 @@ function libraries(items: Library[]) {
   }
   return files;
 }
-async function vanilla(root: string, signal?: AbortSignal) {
-  const { manifest: v } = await checkLauncherGameFiles(root, signal);
-  for (const [rel, f] of libraries(v.libraries)) {
-    const file = pathFor(root, rel);
-    if (!(await valid(file, f, signal)))
-      throw new LauncherGameIssue(file, safe(file) ? "mismatch" : "missing");
-  }
-  return v;
-}
-
 async function idle(cwd: string, signal?: AbortSignal) {
   const command = win
     ? join(
@@ -225,7 +225,7 @@ export function launcherBusy(list: string) {
   );
 }
 const generated = [nf + "client.jar", client + "srg.jar", client + "extra.jar"];
-async function present(b: Binding, v: any, signal?: AbortSignal) {
+async function present(b: Binding, clientPin: Pin, signal?: AbortSignal) {
   const root = b.launcherRoot;
   if (b.phase === "planned" || !safe(b.modInstallDir)?.isDirectory())
     return false;
@@ -236,7 +236,7 @@ async function present(b: Binding, v: any, signal?: AbortSignal) {
   )
     throw Error("VERSION_CONFLICT");
   const required = libraries(parse(bytes).libraries);
-  required.set(version + ".jar", v.downloads.client);
+  required.set(version + ".jar", clientPin);
   required.set(nf + "universal.jar", {
     url: "",
     size: 3565563,
@@ -276,20 +276,14 @@ export async function play(
   install: boolean,
   signal?: AbortSignal,
 ) {
-  const b = checkGamePaths(cwd),
-    root = b.launcherRoot;
-  const v = await vanilla(root, signal).catch((error) => {
-    signal?.throwIfAborted();
-    if (
-      error instanceof LauncherGameIssue ||
-      error?.message === "REDIRECTED_RUNTIME_PATH"
-    )
-      throw error;
-    throw Error("VANILLA_REQUIRED", { cause: error });
-  });
+  signal?.throwIfAborted();
+  const { binding: b, launcherVersion } = checkGamePathsWithVersion(cwd);
+  assertVanillaClientPin(launcherVersion);
+  const root = b.launcherRoot;
+  const clientPin = { ...launcherVersion.client, url: "" };
   const java = await resolveJava(root, false, install, signal);
-  const ready = await present(b, v, signal);
-  assert.deepEqual(checkGamePaths(cwd), b);
+  const ready = await present(b, clientPin, signal);
+  assertGameBinding(cwd, b);
   if (ready) return;
   if (!install) throw Error("PLAY_MISSING");
   await idle(root, signal);
@@ -304,7 +298,7 @@ export async function play(
             ? join(interrupted.stage, "mods")
             : b.modInstallDir,
         },
-        v,
+        clientPin,
         signal,
       ),
     );
@@ -321,8 +315,7 @@ export async function play(
     profile = parse(zip.read("install_profile.json")),
     ver = parse(zip.read("version.json"));
   const inputs = libraries([...profile.libraries, ...ver.libraries]);
-  inputs.set(client + "mappings.txt", v.downloads.client_mappings);
-  inputs.set(base + ".jar", v.downloads.client);
+  inputs.set(client + "mappings.txt", developmentDownload("client_mappings"));
   const stage = fs.mkdtempSync(join(bootstrap, "play-"));
   try {
     const materialize = async (rel: string, f: Pin) => {
@@ -331,11 +324,6 @@ export async function play(
       fs.mkdirSync(dirname(temp), { recursive: true });
       let src = local;
       if (!(await valid(local, f, signal))) {
-        if (rel === base + ".jar")
-          throw new LauncherGameIssue(
-            local,
-            safe(local) ? "mismatch" : "missing",
-          );
         src = pathFor(bootstrap, "cache/" + rel);
         await download(src, f, signal);
       }
@@ -349,7 +337,19 @@ export async function play(
       }),
     );
     for (const job of jobs) if (job.status === "rejected") throw job.reason;
-    fs.copyFileSync(join(root, base + ".json"), join(stage, base + ".json"));
+    assertLauncherClientUnchanged(launcherVersion);
+    const stagedClient = pathFor(stage, base + ".jar");
+    fs.mkdirSync(dirname(stagedClient), { recursive: true });
+    await fs.promises.copyFile(
+      launcherVersion.clientJar,
+      stagedClient,
+      fs.constants.COPYFILE_EXCL,
+    );
+    assert(await valid(stagedClient, clientPin, signal));
+    fs.copyFileSync(
+      pathFor(root, base + ".json"),
+      pathFor(stage, base + ".json"),
+    );
     fs.writeFileSync(
       join(stage, "launcher_profiles.json"),
       JSON.stringify({ profiles: {}, settings: {}, version: 6 }),
@@ -392,7 +392,7 @@ export async function play(
     const runtime = libraries(ver.libraries);
     runtime.set(nf + "universal.jar", inputs.get(nf + "universal.jar")!);
     fs.copyFileSync(join(stage, base + ".jar"), join(stage, version + ".jar"));
-    runtime.set(version + ".jar", v.downloads.client);
+    runtime.set(version + ".jar", clientPin);
     const hashes = new Map<string, string>();
     for (const [rel, f] of runtime) {
       const src = pathFor(stage, rel);
@@ -424,7 +424,7 @@ export async function play(
       hashes,
       review,
       async () => {
-        assert(await present({ ...b, phase: "actual" }, v, signal));
+        assert(await present({ ...b, phase: "actual" }, clientPin, signal));
         signal?.throwIfAborted();
         if (b.phase === "planned") activateBinding(cwd, b);
         else assert.deepEqual(checkGamePaths(cwd), b);

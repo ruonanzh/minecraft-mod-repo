@@ -2,11 +2,10 @@ import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { safe, valid, type Pin } from "./runtime-files.ts";
+import { PathIssue, type LauncherVersion } from "./game-paths.ts";
+import { safe, valid } from "./runtime-files.ts";
 
 const minecraft = "1.21.1";
-const sha1 = /^[a-f0-9]{40}$/;
-type ContentPin = { size: number; sha1: string };
 const clientPin = {
   size: 26836906,
   sha1: "30c73b1c5da787909b2f73340419fdf13b9def88",
@@ -39,129 +38,22 @@ const binaryPatcher = {
   sha256: "9d73d565b775c8ec9da83da6d2a25454c7aad95eba22f64def9261f214cc49ba",
 };
 
-export class LauncherGameIssue extends Error {
-  file: string;
-  reason: "missing" | "mismatch";
-
-  constructor(file: string, reason: "missing" | "mismatch") {
-    super("VANILLA_REQUIRED");
-    this.file = file;
-    this.reason = reason;
-  }
-}
-
-function reject(file: string): never {
-  throw new LauncherGameIssue(file, safe(file) ? "mismatch" : "missing");
-}
-
-function jsonBytes(file: string, limit: number) {
-  const stats = safe(file);
-  if (!stats?.isFile() || stats.size > limit) reject(file);
-  return fs.readFileSync(file);
-}
-
-function parse(file: string, bytes: Buffer) {
-  try {
-    return JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, ""));
-  } catch {
-    return reject(file);
-  }
-}
-
-function matches(pin: ContentPin, data: unknown) {
-  const actual = data as Partial<ContentPin> | undefined;
-  return actual?.size === pin.size && actual?.sha1 === pin.sha1;
-}
-
-export async function checkLauncherGameFiles(
+export function launcherGameInputs(
   launcherRoot: string,
-  signal?: AbortSignal,
-  expectedClient: ContentPin = clientPin,
+  version: LauncherVersion,
 ) {
-  signal?.throwIfAborted();
-  const version = join(launcherRoot, "versions", minecraft, minecraft);
-  const versionManifest = version + ".json";
-  const versionBytes = jsonBytes(versionManifest, 1024 * 1024);
-  const manifest = parse(versionManifest, versionBytes);
-  if (
-    manifest?.id !== minecraft ||
-    manifest.inheritsFrom !== undefined ||
-    (manifest.jar !== undefined && manifest.jar !== minecraft) ||
-    !matches(expectedClient, manifest.downloads?.client) ||
-    manifest.downloads?.client_mappings?.sha1 !==
-      developmentDownloads.client_mappings.sha1 ||
-    !Array.isArray(manifest.libraries) ||
-    typeof manifest.assetIndex?.id !== "string" ||
-    !/^\d{1,10}$/.test(manifest.assetIndex.id) ||
-    typeof manifest.assetIndex.sha1 !== "string" ||
-    !sha1.test(manifest.assetIndex.sha1) ||
-    !Number.isSafeInteger(manifest.assetIndex.size) ||
-    manifest.assetIndex.size < 1 ||
-    manifest.assetIndex.size > 8 * 1024 * 1024
-  )
-    reject(versionManifest);
-
-  const clientJar = version + ".jar";
-  if (!(await valid(clientJar, { url: "", ...expectedClient }, signal)))
-    reject(clientJar);
-  const assetsRoot = join(launcherRoot, "assets");
-  const index = manifest.assetIndex as ContentPin & { id: string };
-  const assetIndex = join(assetsRoot, "indexes", index.id + ".json");
-  const indexBytes = jsonBytes(assetIndex, index.size);
-  const assetIndexSha1 = createHash("sha1").update(indexBytes).digest("hex");
-  if (indexBytes.length !== index.size || assetIndexSha1 !== index.sha1)
-    reject(assetIndex);
-  const objects = parse(assetIndex, indexBytes)?.objects;
-  if (!objects || typeof objects !== "object" || Array.isArray(objects))
-    reject(assetIndex);
-  const pins = new Map<string, Pin>();
-  for (const item of Object.values(objects)) {
-    const data = item as { hash?: string; size?: number } | undefined;
-    if (
-      typeof data?.hash !== "string" ||
-      !sha1.test(data.hash) ||
-      typeof data.size !== "number" ||
-      !Number.isSafeInteger(data.size) ||
-      data.size < 0
-    )
-      reject(assetIndex);
-    const previous = pins.get(data.hash);
-    if (previous && previous.size !== data.size) reject(assetIndex);
-    pins.set(data.hash, { url: "", size: data.size, sha1: data.hash });
-  }
-  if (!pins.size) reject(assetIndex);
-  const queue = [...pins.values()];
-  let cursor = 0;
-  let failed = false;
-  const checks = await Promise.allSettled(
-    Array.from({ length: 8 }, async () => {
-      try {
-        while (!failed && cursor < queue.length) {
-          const pin = queue[cursor++];
-          const hash = pin.sha1!;
-          const file = join(assetsRoot, "objects", hash.slice(0, 2), hash);
-          if (!(await valid(file, pin, signal))) reject(file);
-        }
-      } catch (error) {
-        failed = true;
-        throw error;
-      }
-    }),
-  );
-  for (const result of checks)
-    if (result.status === "rejected") throw result.reason;
-
+  const index = version.manifest.assetIndex as
+    | { id?: unknown; sha1?: unknown }
+    | undefined;
+  if (typeof index?.id !== "string" || !/^\d{1,10}$/.test(index.id))
+    throw new PathIssue("INVALID_VERSION", version.versionManifest);
   return {
+    ...version,
     launcherRoot,
-    versionManifest,
-    clientJar,
-    assetsRoot,
-    assetIndex,
+    assetsRoot: join(launcherRoot, "assets"),
     indexId: index.id,
-    versionSha1: createHash("sha1").update(versionBytes).digest("hex"),
-    clientSha1: expectedClient.sha1,
-    assetIndexSha1,
-    manifest,
+    clientSha1: version.client.sha1,
+    assetIndexSha1: typeof index.sha1 === "string" ? index.sha1 : null,
   };
 }
 
@@ -177,28 +69,50 @@ function writeOwned(file: string, bytes: string) {
   }
 }
 
-type LauncherGame = Awaited<ReturnType<typeof checkLauncherGameFiles>>;
+type LauncherGame = ReturnType<typeof launcherGameInputs>;
+
+export function assertVanillaClientPin(version: LauncherVersion) {
+  const { size, sha1 } = version.client;
+  if (size !== clientPin.size || sha1 !== clientPin.sha1)
+    throw new PathIssue("INVALID_CLIENT", version.clientJar);
+}
+
+export function assertLauncherClientUnchanged(version: LauncherVersion) {
+  const { client, clientJar, clientStat } = version;
+  const stat = safe(clientJar);
+  if (
+    !stat?.isFile() ||
+    stat.size !== client.size ||
+    stat.mtimeMs !== clientStat.mtimeMs ||
+    stat.ctimeMs !== clientStat.ctimeMs
+  )
+    throw new PathIssue("INVALID_CLIENT", clientJar);
+}
+
+export function developmentDownload(
+  name: keyof typeof developmentDownloads,
+) {
+  const { size, sha1, extension } = developmentDownloads[name];
+  const label = name.replace(/_mappings$/, "");
+  return {
+    size,
+    sha1,
+    url: `https://piston-data.mojang.com/v1/objects/${sha1}/${label}.${extension}`,
+  };
+}
 
 function localManifest(game: LauncherGame) {
   const downloads = Object.fromEntries(
-    Object.entries(developmentDownloads).map(([name, pin]) => {
-      const label = name.replace(/_mappings$/, "");
-      return [
-        name,
-        {
-          size: pin.size,
-          sha1: pin.sha1,
-          url: `https://piston-data.mojang.com/v1/objects/${pin.sha1}/${label}.${pin.extension}`,
-        },
-      ];
-    }),
+    (
+      Object.keys(developmentDownloads) as (keyof typeof developmentDownloads)[]
+    ).map((name) => [name, developmentDownload(name)]),
   );
   return JSON.stringify({
     ...game.manifest,
     downloads: {
       ...downloads,
       client: {
-        ...game.manifest.downloads.client,
+        ...game.client,
         url: pathToFileURL(game.clientJar).href,
       },
     },
@@ -270,16 +184,9 @@ export async function configureLauncherGradle(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const client = { ...game.manifest.downloads.client, url: "" };
-  if (!(await valid(game.clientJar, client, signal))) reject(game.clientJar);
-  if (
-    !(await valid(
-      game.assetIndex,
-      { ...game.manifest.assetIndex, url: "" },
-      signal,
-    ))
-  )
-    reject(game.assetIndex);
+  const client = { ...game.client, url: "" };
+  assertLauncherClientUnchanged(game);
+  safe(game.assetsRoot);
   const home = launcherNeoFormHome(game, gradleHome);
   const manifest = localManifest(game);
   const cachedClient = join(home, "artifacts", cachedClientFile);
@@ -308,6 +215,8 @@ export async function configureLauncherGradle(
     `${pathToFileURL(launcher).href}\n--launcher-dir=${JSON.stringify(inputs)}\n`,
   );
   await reuseDevelopmentDownloads(home, signal);
+  // Forward asset metadata only. Keep the init script's original bytes,
+  // including its outdated comment, so existing GameTest records stay valid.
   return {
     PI_NFRT_HOME: home,
     PI_NFRT_LAUNCHER_ARGS: "@" + args,

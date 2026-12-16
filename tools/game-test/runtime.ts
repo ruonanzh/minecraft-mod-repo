@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { checkGamePaths, PathIssue } from "../../.pi/lib/game-paths.ts";
+import { assertGameBinding } from "../../.pi/lib/game-paths.ts";
 import { gameTestNeoFormArtifacts } from "../../.pi/lib/launcher-game.ts";
 import {
   inputSha256,
@@ -230,8 +230,7 @@ export async function prepareGameTest(
 ) {
   signal?.throwIfAborted();
   if (!(await gameTestReadinessMissing(cwd, paths, signal)).length) return;
-  if (!isDeepStrictEqual(checkGamePaths(cwd), paths.binding))
-    throw new PathIssue("BINDING_CHANGED");
+  assertGameBinding(cwd, paths.binding);
   const identity = preparationIdentity(paths);
   fs.mkdirSync(paths.buildRoot, { recursive: true });
   const project = fs.mkdtempSync(join(paths.buildRoot, "prepare-"));
@@ -264,8 +263,7 @@ export async function prepareGameTest(
     fs.rmSync(project, { recursive: true, force: true, maxRetries: 3 });
   }
   signal?.throwIfAborted();
-  if (!isDeepStrictEqual(checkGamePaths(cwd), paths.binding))
-    throw new PathIssue("BINDING_CHANGED");
+  assertGameBinding(cwd, paths.binding);
   const metadata = moduleMetadata(paths.gradleHome);
   if (!metadata.length) throw Error("GAMETEST_PREPARATION_FAILED");
   const file = preparationPath(cwd, paths);

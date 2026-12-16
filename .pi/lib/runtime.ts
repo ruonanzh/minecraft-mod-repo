@@ -1,8 +1,6 @@
-import { isDeepStrictEqual } from "node:util";
 import { developmentPaths } from "./runtime-java.ts";
 import { play } from "./runtime-play.ts";
-import { checkGamePaths, PathIssue } from "./game-paths.ts";
-import { LauncherGameIssue } from "./launcher-game.ts";
+import { assertGameBinding, PathIssue } from "./game-paths.ts";
 export { developmentPaths };
 type Mode = "play" | "development";
 
@@ -53,8 +51,7 @@ export async function runRuntime(
         missing = await gameTestReadinessMissing(cwd, paths, signal);
       }
       signal?.throwIfAborted();
-      if (!isDeepStrictEqual(checkGamePaths(cwd), paths.binding))
-        throw new PathIssue("BINDING_CHANGED");
+      assertGameBinding(cwd, paths.binding);
       if (missing.length)
         return report("FAIL", mode, [
           "Missing or invalid: " + missing.join(", "),
@@ -90,24 +87,15 @@ export async function runRuntime(
           ".",
       ]);
     const launcherGameFile =
-      error instanceof LauncherGameIssue
-        ? error.file
-        : error instanceof PathIssue
-          ? error.launcherGameFile
-          : undefined;
-    if (msg === "VANILLA_REQUIRED" || launcherGameFile)
+      error instanceof PathIssue ? error.launcherGameFile : undefined;
+    if (launcherGameFile)
       return report("FAIL", mode, [
         "Vanilla game files are missing or inconsistent.",
-        ...(launcherGameFile
-          ? [
-              JSON.stringify(launcherGameFile).replace(
-                /[^ -~]/g,
-                (char) =>
-                  "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
-              ),
-            ]
-          : []),
-        "NEXT: Ask the player to confirm the launcher root or run Minecraft 1.21.1 in Minecraft Launcher. Then run check_game_paths and check_runtime again.",
+        JSON.stringify(launcherGameFile).replace(
+          /[^ -~]/g,
+          (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
+        ),
+        "NEXT: Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.",
       ]);
     if (error instanceof PathIssue)
       return report("FAIL", mode, [

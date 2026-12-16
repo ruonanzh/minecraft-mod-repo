@@ -6,9 +6,12 @@ import { dirname, join, relative, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  checkLauncherGameFiles,
+  checkGamePathsWithVersion,
+  setGameDir,
+} from "../.pi/lib/game-paths.ts";
+import {
   configureLauncherGradle,
-  LauncherGameIssue,
+  launcherGameInputs,
   launcherNeoFormHome,
 } from "../.pi/lib/launcher-game.ts";
 import { runGradle } from "../.pi/lib/mod-build.ts";
@@ -19,7 +22,7 @@ const versionCache = "artifacts/minecraft_1.21.1_version_manifest.json";
 const clientCache = "artifacts/minecraft_1.21.1_client.1.jar";
 
 function workspace(t) {
-  const path = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "mc-launcher-")));
+  const path = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "mc-launcher-")));
   t.after(() =>
     fs.rmSync(path, { recursive: true, force: true, maxRetries: 4 }),
   );
@@ -39,19 +42,18 @@ function pin(bytes) {
   };
 }
 
-function fixture(root, jar = "client 1.21.1") {
+function fixture(cwd, root, jar = "client 1.21.1") {
   const bytes = "one original asset";
   const { size, sha1: hash } = pin(bytes);
   const index = JSON.stringify({
     objects: { "minecraft/original": { hash, size } },
   });
-  const expected = { client: pin(jar), index: { id: "17", ...pin(index) } };
   const manifest = JSON.stringify({
     id: "1.21.1",
     libraries: [],
-    assetIndex: expected.index,
+    assetIndex: { id: "17", ...pin(index) },
     downloads: {
-      client: { ...expected.client, url: "https://example.invalid/client.jar" },
+      client: { ...pin(jar), url: "https://example.invalid/client.jar" },
       server: {
         size: 51627615,
         sha1: "59353fb40c36d304f2035d51e7d6e6baa98dc05c",
@@ -66,45 +68,42 @@ function fixture(root, jar = "client 1.21.1") {
       },
     },
   });
-  return {
+  const files = {
     root,
-    expected,
     client: write(join(root, versionRel + ".jar"), jar),
     version: write(join(root, versionRel + ".json"), manifest),
     index: write(join(root, "assets/indexes/17.json"), index),
     object: write(join(root, "assets/objects", hash.slice(0, 2), hash), bytes),
   };
+  write(join(root, "launcher_profiles.json"), '{"profiles":{}}');
+  setGameDir(cwd, { path: root });
+  const game = () => {
+    const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
+    return launcherGameInputs(binding.launcherRoot, launcherVersion);
+  };
+  return { ...files, game };
 }
 
-test("Missing or same-size damaged launcher files fail locally", async (t) => {
-  const f = fixture(workspace(t));
+test("Gradle uses local launcher assets without checking the index or objects", async (t) => {
+  const temp = workspace(t);
+  const f = fixture(join(temp, "workspace"), join(temp, "launcher"));
   t.mock.method(globalThis, "fetch", () =>
     assert.fail("Launcher content requested over the network"),
   );
-  const check = () =>
-    checkLauncherGameFiles(f.root, undefined, f.expected.client);
-  assert.equal((await check()).assetIndex, f.index);
-  for (const file of [f.client, f.index, f.object]) {
-    const valid = fs.readFileSync(file);
-    fs.unlinkSync(file);
-    const issue = (reason) => (err) =>
-      err instanceof LauncherGameIssue &&
-      err.file === file &&
-      err.reason === reason;
-    await assert.rejects(check, issue("missing"));
-    const corrupt = Buffer.from(valid);
-    corrupt[0] ^= 1;
-    fs.writeFileSync(file, corrupt);
-    await assert.rejects(check, issue("mismatch"));
-    fs.writeFileSync(file, valid);
-    assert.equal((await check()).clientJar, f.client);
-  }
+  const configure = () => configureLauncherGradle(f.game(), join(temp, "gradle"));
+  const expected = await configure();
+  fs.unlinkSync(f.object);
+  assert.deepEqual(await configure(), expected);
+  fs.unlinkSync(f.index);
+  assert.deepEqual(await configure(), expected);
+  assert.equal(fs.existsSync(f.object), false);
+  assert.equal(fs.existsSync(f.index), false);
 });
 
 test("Same Gradle home isolates bindings and ignores an old network version manifest", async (t) => {
   const temp = workspace(t);
-  const a = fixture(join(temp, "launcher A"));
-  const b = fixture(join(temp, "官方 启动器 B"));
+  const a = fixture(join(temp, "workspace A"), join(temp, "launcher A"));
+  const b = fixture(join(temp, "workspace B"), join(temp, "官方 启动器 B"));
   const gradle = join(temp, "gradle");
   const legacy = write(
     join(gradle, "caches/neoformruntime", versionCache),
@@ -122,11 +121,7 @@ test("Same Gradle home isolates bindings and ignores an old network version mani
     b.object,
   ].map((file) => [file, fs.readFileSync(file), fs.statSync(file).mtimeMs]);
   const prepare = async (f) => {
-    const game = await checkLauncherGameFiles(
-      f.root,
-      undefined,
-      f.expected.client,
-    );
+    const game = f.game();
     const env = await configureLauncherGradle(game, gradle);
     const cachedManifest = JSON.parse(
       fs.readFileSync(join(env.PI_NFRT_HOME, versionCache), "utf8"),
@@ -172,23 +167,21 @@ test("Same Gradle home isolates bindings and ignores an old network version mani
   );
   await configureLauncherGradle(first.game, gradle);
   assert.ok(!fs.existsSync(cacheFile));
+  fs.copyFileSync(a.client, cacheFile);
   fs.unlinkSync(a.client);
   await assert.rejects(configureLauncherGradle(first.game, gradle), {
-    file: a.client,
-    reason: "missing",
+    message: "INVALID_CLIENT",
+    launcherGameFile: a.client,
   });
 });
 
 test(
-  "ModDevGradle prepares a client with paths from the selected launcher",
+  "ModDevGradle prepares a client when the selected launcher has no assets",
   {
     skip: !process.env.MC_REUSE_LAUNCHER,
   },
   async (t) => {
     const temp = workspace(t);
-    const selected = await checkLauncherGameFiles(
-      process.env.MC_REUSE_LAUNCHER,
-    );
     const project = join(temp, "project");
     fs.cpSync(
       join(import.meta.dirname, "../tools/client-check/acceptance"),
@@ -196,14 +189,12 @@ test(
       { recursive: true },
     );
     const alias = fixture(
+      join(temp, "workspace"),
       join(temp, "官方 启动器"),
-      fs.readFileSync(selected.clientJar),
+      fs.readFileSync(join(process.env.MC_REUSE_LAUNCHER, versionRel + ".jar")),
     );
-    const launcherGame = await checkLauncherGameFiles(
-      alias.root,
-      undefined,
-      alias.expected.client,
-    );
+    fs.rmSync(join(alias.root, "assets"), { recursive: true });
+    const launcherGame = alias.game();
     const paths = {
       ...layout(),
       ...candidates()
@@ -268,6 +259,7 @@ gradle.projectsEvaluated {
     assert.match(properties, /^asset_index=17$/m);
     assert.match(properties, /\\u5B98/);
     assert.ok(log.includes("prepareClientRun"));
+    assert.ok(!fs.existsSync(launcherGame.assetsRoot));
     assert.ok(!fs.existsSync(join(home, "assets")));
     assert.deepEqual(
       fs.readFileSync(join(home, clientCache)),

@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { join, isAbsolute, dirname } from "node:path";
 import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
-import { checkGamePaths, PathIssue } from "./game-paths.ts";
-import { checkLauncherGameFiles } from "./launcher-game.ts";
+import { assertGameBinding, checkGamePathsWithVersion } from "./game-paths.ts";
+import { assertVanillaClientPin, launcherGameInputs } from "./launcher-game.ts";
 import { download, safe, valid } from "./runtime-files.ts";
 import { runProcess } from "./proc.ts";
 import { openZip } from "./zip.ts";
@@ -306,11 +305,10 @@ export async function developmentPaths(
   signal?: AbortSignal,
   install = false,
 ) {
-  const binding = checkGamePaths(cwd);
-  const launcherGame = await checkLauncherGameFiles(
-    binding.launcherRoot,
-    signal,
-  );
+  signal?.throwIfAborted();
+  const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
+  assertVanillaClientPin(launcherVersion);
+  const launcherGame = launcherGameInputs(binding.launcherRoot, launcherVersion);
   const paths = layout();
   const tools = await resolveJava(binding.launcherRoot, true, install, signal);
   const legacy = process.env.MINECRAFT_BOOTSTRAP;
@@ -354,7 +352,6 @@ export async function developmentPaths(
     "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
   )
     throw Error("WRAPPER_DIGEST");
-  if (!isDeepStrictEqual(checkGamePaths(cwd), binding))
-    throw new PathIssue("BINDING_CHANGED");
+  assertGameBinding(cwd, binding);
   return { ...paths, ...tools, binding, launcherGame };
 }

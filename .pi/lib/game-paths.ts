@@ -138,9 +138,17 @@ function requirePath(ok: unknown, code: string, launcherGameFile?: string): asse
   if (!ok) throw new PathIssue(code, launcherGameFile);
 }
 function readObject(file: string, code: string, launcherGameFile?: string) {
+  return readObjectSource(file, code, launcherGameFile).data;
+}
+function readObjectSource(
+  file: string,
+  code: string,
+  launcherGameFile?: string,
+) {
   try {
-    const data = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
-    if (object(data)) return data;
+    const bytes = readFileSync(file);
+    const data: unknown = JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, ""));
+    if (object(data)) return { data, bytes };
   } catch {
     /* Do not forward launcher content or parser excerpts. */
   }
@@ -171,60 +179,84 @@ function resolveId(root: string, id: string) {
 function validateVersion(root: string, actual: boolean) {
   const versions = join(root, "versions");
   direct(versions);
-  for (const id of actual ? [target, base] : [base]) {
-    const dir = join(versions, id);
-    direct(dir);
-    const file = join(dir, id + ".json");
+  if (actual) {
+    const targetDir = join(versions, target);
+    direct(targetDir);
+    const file = join(targetDir, target + ".json");
     direct(file);
-    const launcherGameFile = id === base ? file : undefined;
-    const v = readObject(file, "INVALID_VERSION", launcherGameFile);
-    requirePath(v.id === id, "VERSION_CONFLICT", launcherGameFile);
-    if (id === target) {
-      // This release has exactly one inheritance edge. Reject other parents and cycles.
+    const v = readObject(file, "INVALID_VERSION");
+    requirePath(v.id === target, "VERSION_CONFLICT");
+    // This release has exactly one inheritance edge. Reject other parents and cycles.
+    requirePath(
+      v.inheritsFrom === base &&
+        (v.jar === undefined || v.jar === base) &&
+        (v.downloads === undefined ||
+          (object(v.downloads) && !v.downloads.client)),
+      "INVALID_PARENT",
+    );
+    const args = object(v.arguments) && v.arguments.game;
+    requirePath(Array.isArray(args), "MISSING_ARGUMENTS");
+    for (const [flag, value] of [
+      ["--fml.mcVersion", base],
+      ["--fml.neoForgeVersion", loader],
+    ]) {
+      const index = args.indexOf(flag);
       requirePath(
-        v.inheritsFrom === base &&
-          (v.jar === undefined || v.jar === base) &&
-          (v.downloads === undefined ||
-            (object(v.downloads) && !v.downloads.client)),
-        "INVALID_PARENT",
-      );
-      const args = object(v.arguments) && v.arguments.game;
-      requirePath(Array.isArray(args), "MISSING_ARGUMENTS");
-      for (const [flag, value] of [
-        ["--fml.mcVersion", base],
-        ["--fml.neoForgeVersion", loader],
-      ]) {
-        const index = args.indexOf(flag);
-        requirePath(
-          index >= 0 &&
-            args.lastIndexOf(flag) === index &&
-            args[index + 1] === value,
-          "VERSION_CONFLICT",
-        );
-      }
-    } else {
-      requirePath(
-        v.inheritsFrom === undefined && (v.jar === undefined || v.jar === base),
-        "INVALID_BASE",
-        file,
-      );
-      const client = object(v.downloads) && v.downloads.client;
-      const jar = join(dir, id + ".jar");
-      const stat = direct(jar);
-      requirePath(
-        object(client) &&
-          stat?.isFile() &&
-          stat.size > 0 &&
-          stat.size <= 128 * 1024 * 1024 &&
-          client.size === stat.size &&
-          createHash("sha1").update(readFileSync(jar)).digest("hex") ===
-            client.sha1,
-        "INVALID_CLIENT",
-        jar,
+        index >= 0 &&
+          args.lastIndexOf(flag) === index &&
+          args[index + 1] === value,
+        "VERSION_CONFLICT",
       );
     }
   }
+  const dir = join(versions, base);
+  direct(dir);
+  const file = join(dir, base + ".json");
+  const manifestStat = direct(file);
+  requirePath(
+    manifestStat?.isFile() && manifestStat.size <= 1024 * 1024,
+    "INVALID_VERSION",
+    file,
+  );
+  const { data: manifest, bytes } = readObjectSource(
+    file,
+    "INVALID_VERSION",
+    file,
+  );
+  requirePath(manifest.id === base, "VERSION_CONFLICT", file);
+  requirePath(
+    manifest.inheritsFrom === undefined &&
+      (manifest.jar === undefined || manifest.jar === base),
+    "INVALID_BASE",
+    file,
+  );
+  const client = object(manifest.downloads) && manifest.downloads.client;
+  const clientJar = join(dir, base + ".jar");
+  const stat = direct(clientJar);
+  requirePath(
+    object(client) &&
+      stat &&
+      stat.isFile() &&
+      stat.size > 0 &&
+      stat.size <= 128 * 1024 * 1024 &&
+      client.size === stat.size,
+    "INVALID_CLIENT",
+    clientJar,
+  );
+  const clientSha1 = createHash("sha1")
+    .update(readFileSync(clientJar))
+    .digest("hex");
+  requirePath(clientSha1 === client.sha1, "INVALID_CLIENT", clientJar);
+  return {
+    versionManifest: file,
+    versionSha1: createHash("sha1").update(bytes).digest("hex"),
+    clientJar,
+    client: { ...client, size: stat.size, sha1: clientSha1 },
+    clientStat: { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs },
+    manifest,
+  };
 }
+export type LauncherVersion = ReturnType<typeof validateVersion>;
 function same(left: string, right: string) {
   return relative(left, right) === "";
 }
@@ -286,7 +318,7 @@ function inspect(
   managed: boolean,
   planned: boolean,
   recovering = false,
-): Binding {
+) {
   const path = resolveUserPath(cwd, choice.path);
   const source = sources.includes(basename(path)) ? basename(path) : undefined;
   const root = directory(source ? dirname(path) : path);
@@ -332,8 +364,8 @@ function inspect(
     const modInstallDir = join(gameDir, "mods");
     const mods = direct(modInstallDir);
     requirePath(!mods || mods.isDirectory(), "INVALID_MODS");
-    validateVersion(root, !planned);
-    return {
+    const launcherVersion = validateVersion(root, !planned);
+    const binding: Binding = {
       launcherRoot: root,
       profileFile,
       profileKey,
@@ -345,6 +377,7 @@ function inspect(
       phase: planned ? "planned" : "actual",
       managed,
     };
+    return { binding, launcherVersion };
   } catch (error) {
     if (error instanceof PathIssue) error.profiles = profiles;
     throw error;
@@ -378,6 +411,9 @@ function recorded(cwd: string) {
   );
   return b;
 }
+export function assertGameBinding(cwd: string, expected: Binding) {
+  requirePath(isDeepStrictEqual(recorded(cwd), expected), "BINDING_CHANGED");
+}
 function review(cwd: string, b: Binding, recovering = false) {
   const next = inspect(
     cwd,
@@ -390,27 +426,30 @@ function review(cwd: string, b: Binding, recovering = false) {
     b.phase === "planned",
     recovering,
   );
-  requirePath(isDeepStrictEqual(next, b), "BINDING_CHANGED");
+  requirePath(isDeepStrictEqual(next.binding, b), "BINDING_CHANGED");
   return next;
 }
-export function checkGamePaths(cwd: string) {
+export function checkGamePathsWithVersion(cwd: string) {
   const b = recorded(cwd);
   const pending = recovery(cwd, b);
   if (pending?.phase === "after") {
-    review(cwd, { ...b, phase: "actual" });
-    return b;
+    const { launcherVersion } = review(cwd, { ...b, phase: "actual" });
+    return { binding: b, launcherVersion };
   }
   return review(cwd, b, !!pending);
+}
+export function checkGamePaths(cwd: string) {
+  return checkGamePathsWithVersion(cwd).binding;
 }
 export function activateBinding(cwd: string, expected: Binding) {
   const b = recorded(cwd);
   requirePath(isDeepStrictEqual(b, expected), "BINDING_CHANGED");
   requirePath(b.managed && b.phase === "planned", "NOT_PLANNED");
-  return record(cwd, review(cwd, { ...b, phase: "actual" }));
+  return record(cwd, review(cwd, { ...b, phase: "actual" }).binding);
 }
 export function setGameDir(cwd: string, choice: Choice) {
   const planned = choice.profileKey === undefined;
-  return record(cwd, inspect(cwd, choice, planned, planned));
+  return record(cwd, inspect(cwd, choice, planned, planned).binding);
 }
 export function ensureGameDir(cwd: string) {
   const state = readState(cwd);
@@ -467,8 +506,8 @@ export function pathResult(run: () => Binding) {
     const next =
       reason === "PROFILE_KEY_TAKEN" || reason === "PROFILE_CONFLICT"
         ? "Ask the player to select an existing launcher profile by file and key or choose another launcher root. Use set_game_dir."
-        : reason === "INVALID_CLIENT" || reason === "INVALID_VERSION"
-          ? "Check Minecraft Java Edition 1.21.1 in Minecraft Launcher. Retry the path check after restoring the version files."
+        : error.launcherGameFile
+          ? "Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check."
           : "Check the launcher root and launcher profiles. Use set_game_dir with the player's selection.";
     const text = ["FAIL: " + reason, summarize(error.profiles), "NEXT: " + next]
       .filter(Boolean)

@@ -19,6 +19,8 @@ import {
 } from "node:fs";
 import {
   checkGamePaths,
+  checkGamePathsWithVersion,
+  pathResult,
   setGameDir,
   ensureGameDir,
   activateBinding,
@@ -45,6 +47,7 @@ function fixture(t) {
     json(join(dir, id + ".json"), { id, ...fields });
   }
   version(base, {
+    assetIndex: { id: "17" },
     downloads: {
       client: { size: 3, sha1: createHash("sha1").update("jar").digest("hex") },
     },
@@ -76,15 +79,23 @@ test("platform defaults", () => {
     join("app", ".minecraft"),
   );
 });
-test("runtime check and install name the missing vanilla file in either mode", async (t) => {
+test("path and runtime checks direct the player to repair missing game files", async (t) => {
   const { cwd, root, choose, jar } = fixture(t);
   const { runRuntime } = await import("../.pi/lib/runtime.ts");
   const binding = choose();
   const state = readFileSync(statePath(cwd));
   const manifest = join(root, "versions", base, base + ".json");
+  const next =
+    "NEXT: Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
+  const fetch = t.mock.method(globalThis, "fetch", () =>
+    assert.fail("Runtime requested a download with a missing launcher file"),
+  );
   for (const file of [jar, manifest]) {
     const data = readFileSync(file);
     rmSync(file);
+    const path = pathResult(() => checkGamePaths(cwd));
+    assert.equal(path.details.ok, false);
+    assert.equal(path.content[0].text.split("\n").at(-1), next);
     for (const mode of ["play", "development"]) {
       for (const install of [false, true]) {
         const result = await runRuntime(cwd, install, mode);
@@ -95,19 +106,18 @@ test("runtime check and install name the missing vanilla file in either mode", a
           JSON.parse(lines[1]),
           join(binding.launcherRoot, relative(root, file)),
         );
-        assert.match(
-          lines[2],
-          /^NEXT: .*player.*launcher root.*Minecraft Launcher/,
-        );
+        assert.equal(lines[2], next);
       }
     }
     writeFileSync(file, data);
   }
+  assert.equal(fetch.mock.callCount(), 0);
   assert.deepEqual(readFileSync(statePath(cwd)), state);
 });
 test("GameTest preparation records only completed work for the bound instance", async (t) => {
-  const { cwd, root, choose, jar } = fixture(t);
-  const { gameTestNeoFormArtifacts } = await import("../.pi/lib/launcher-game.ts");
+  const { cwd, root, choose } = fixture(t);
+  const { gameTestNeoFormArtifacts, launcherGameInputs } =
+    await import("../.pi/lib/launcher-game.ts");
   const gameTest = new URL(
     "../tools/game-test/runtime.ts?fixture",
     import.meta.url,
@@ -135,18 +145,14 @@ test("GameTest preparation records only completed work for the bound instance", 
   ).finally(() => hooks.deregister());
   const buildRoot = join(cwd, "cache"),
     gradleHome = join(buildRoot, "gradle-home");
+  choose();
+  const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
   const paths = {
     buildRoot,
     gradleHome,
-    binding: choose(),
+    binding,
     javaHome: cwd,
-    launcherGame: {
-      clientJar: jar,
-      versionSha1: "version",
-      clientSha1: "client",
-      assetIndexSha1: "index",
-      manifest: { downloads: { client: {} } },
-    },
+    launcherGame: launcherGameInputs(binding.launcherRoot, launcherVersion),
   };
   const dependency = join(gradleHome, "test-runtime.jar");
   const metadata = join(

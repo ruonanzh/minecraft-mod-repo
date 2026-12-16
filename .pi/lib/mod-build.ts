@@ -8,6 +8,7 @@ import { safe } from "./runtime-files.ts";
 import { runProcess } from "./proc.ts";
 import { checkResources } from "./mod-resources.ts";
 import { openZip } from "./zip.ts";
+import { configureLauncherGradle } from "./launcher-game.ts";
 import { parse } from "../../vendor/smol-toml/index.cjs";
 
 const repo = resolve(import.meta.dirname, "../..");
@@ -229,6 +230,7 @@ export async function runGradle(
     TMP: temp,
     TMPDIR: temp,
     ...env,
+    ...(await configureLauncherGradle(p.launcherGame, p.gradleHome, signal)),
     JAVA_TOOL_OPTIONS:
       "-Duser.language=en -Dfile.encoding=UTF-8" +
       (win
@@ -254,6 +256,9 @@ export async function runGradle(
         "--no-daemon",
         "--console=plain",
         "--max-workers=4",
+        "--init-script",
+        join(import.meta.dirname, "launcher-game.init.gradle"),
+        "-PneoForge.neoFormRuntime.version=2.0.31",
         ...args,
       ],
       { cwd: project, env: vars, signal, timeoutMs: 1200000 },

@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import { developmentPaths } from "./runtime-java.ts";
 import { play } from "./runtime-play.ts";
-import { PathIssue } from "./game-paths.ts";
+import { checkGamePaths, PathIssue } from "./game-paths.ts";
+import { LauncherGameIssue } from "./launcher-game.ts";
 export { developmentPaths };
 type Mode = "play" | "development";
 
@@ -45,11 +47,14 @@ export async function runRuntime(
         if (install) await prepareModLens(paths.buildRoot, signal);
         missing = modLensMissing(paths.buildRoot);
       } else {
-        const { gameTestMissing, prepareGameTest } =
+        const { gameTestReadinessMissing, prepareGameTest } =
           await import("../../tools/game-test/runtime.ts");
-        if (install) await prepareGameTest(paths, signal);
-        missing = gameTestMissing(paths.gradleHome);
+        if (install) await prepareGameTest(cwd, paths, signal);
+        missing = await gameTestReadinessMissing(cwd, paths, signal);
       }
+      signal?.throwIfAborted();
+      if (!isDeepStrictEqual(checkGamePaths(cwd), paths.binding))
+        throw new PathIssue("BINDING_CHANGED");
       if (missing.length)
         return report("FAIL", mode, [
           "Missing or invalid: " + missing.join(", "),
@@ -58,13 +63,14 @@ export async function runRuntime(
             ".",
         ]);
     }
+    signal?.throwIfAborted();
     return report("PASS", mode, [
       mode === "play"
         ? "Minecraft 1.21.1, Java 21 and NeoForge 21.1.268 files are ready."
         : "JDK 21, the MDK, Wrapper and Gradle 9.2.1 distribution are ready. " +
           (target === "client"
             ? "ModLens archives passed checks. The client needs a graphical desktop."
-            : "GameTest loader and Netty files passed checks.") +
+            : "GameTest development preparation passed.") +
           " Gradle may download other dependencies.",
     ]);
   } catch (error) {
@@ -83,15 +89,30 @@ export async function runRuntime(
           (target ? " and target " + target : "") +
           ".",
       ]);
+    const launcherGameFile =
+      error instanceof LauncherGameIssue
+        ? error.file
+        : error instanceof PathIssue
+          ? error.launcherGameFile
+          : undefined;
+    if (msg === "VANILLA_REQUIRED" || launcherGameFile)
+      return report("FAIL", mode, [
+        "Vanilla game files are missing or inconsistent.",
+        ...(launcherGameFile
+          ? [
+              JSON.stringify(launcherGameFile).replace(
+                /[^ -~]/g,
+                (char) =>
+                  "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
+              ),
+            ]
+          : []),
+        "NEXT: Ask the player to confirm the launcher root or run Minecraft 1.21.1 in Minecraft Launcher. Then run check_game_paths and check_runtime again.",
+      ]);
     if (error instanceof PathIssue)
       return report("FAIL", mode, [
         "Invalid instance binding.",
         "NEXT: Run check_game_paths and resolve the reported issue.",
-      ]);
-    if (msg === "VANILLA_REQUIRED")
-      return report("FAIL", mode, [
-        "Vanilla game files are missing or inconsistent.",
-        "NEXT: Run Minecraft 1.21.1 once in the official launcher and check again.",
       ]);
     if (msg === "LAUNCHER_BUSY")
       return report("FAIL", mode, [

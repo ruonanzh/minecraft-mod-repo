@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
+import { registerHooks } from "node:module";
 import {
   realpathSync,
   mkdirSync,
@@ -13,6 +14,8 @@ import {
   existsSync,
   symlinkSync,
   statSync,
+  utimesSync,
+  readdirSync,
 } from "node:fs";
 import {
   checkGamePaths,
@@ -72,6 +75,192 @@ test("platform defaults", () => {
     defaultLauncherRoot("win32", "home", "app"),
     join("app", ".minecraft"),
   );
+});
+test("runtime check and install name the missing vanilla file in either mode", async (t) => {
+  const { cwd, root, choose, jar } = fixture(t);
+  const { runRuntime } = await import("../.pi/lib/runtime.ts");
+  const binding = choose();
+  const state = readFileSync(statePath(cwd));
+  const manifest = join(root, "versions", base, base + ".json");
+  for (const file of [jar, manifest]) {
+    const data = readFileSync(file);
+    rmSync(file);
+    for (const mode of ["play", "development"]) {
+      for (const install of [false, true]) {
+        const result = await runRuntime(cwd, install, mode);
+        assert.equal(result.details.ok, false);
+        const lines = result.content[0].text.split("\n");
+        assert.match(lines[0], /^FAIL: Vanilla game files/);
+        assert.equal(
+          JSON.parse(lines[1]),
+          join(binding.launcherRoot, relative(root, file)),
+        );
+        assert.match(
+          lines[2],
+          /^NEXT: .*player.*launcher root.*Minecraft Launcher/,
+        );
+      }
+    }
+    writeFileSync(file, data);
+  }
+  assert.deepEqual(readFileSync(statePath(cwd)), state);
+});
+test("GameTest preparation records only completed work for the bound instance", async (t) => {
+  const { cwd, root, choose, jar } = fixture(t);
+  const { gameTestNeoFormArtifacts } = await import("../.pi/lib/launcher-game.ts");
+  const gameTest = new URL(
+    "../tools/game-test/runtime.ts?fixture",
+    import.meta.url,
+  );
+  const modBuild = new URL("../.pi/lib/mod-build.ts", import.meta.url);
+  const mockKey = "game-test-fixture-gradle";
+  const shim =
+    "data:text/javascript," +
+    encodeURIComponent(`
+    export { inputSha256, toolchainSha256 } from ${JSON.stringify(modBuild.href)};
+    export const runGradle = (...args) => globalThis[Symbol.for(${JSON.stringify(mockKey)})](...args);
+  `);
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (
+        context.parentURL === gameTest.href &&
+        specifier.endsWith("/mod-build.ts")
+      )
+        return { url: shim, shortCircuit: true };
+      return next(specifier, context);
+    },
+  });
+  const { gameTestReadinessMissing, prepareGameTest } = await import(
+    gameTest.href
+  ).finally(() => hooks.deregister());
+  const buildRoot = join(cwd, "cache"),
+    gradleHome = join(buildRoot, "gradle-home");
+  const paths = {
+    buildRoot,
+    gradleHome,
+    binding: choose(),
+    javaHome: cwd,
+    launcherGame: {
+      clientJar: jar,
+      versionSha1: "version",
+      clientSha1: "client",
+      assetIndexSha1: "index",
+      manifest: { downloads: { client: {} } },
+    },
+  };
+  const dependency = join(gradleHome, "test-runtime.jar");
+  const metadata = join(
+    gradleHome,
+    "caches/modules-2/metadata-2.107/module-metadata.bin",
+  );
+  const artifacts = gameTestNeoFormArtifacts(paths.launcherGame, gradleHome);
+  const artifact = artifacts.find((file) => file.endsWith("_server.jar"));
+  const partial = artifact + ".0.123.dltmp";
+  const receiptCount = () =>
+    readdirSync(buildRoot).filter((name) =>
+      name.startsWith("gametest-prepared-"),
+    ).length;
+  const hasPreparation = async (current = paths) =>
+    !(await gameTestReadinessMissing(cwd, current)).includes("GameTest preparation");
+  const write = (file, bytes) => {
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, bytes);
+  };
+  const controller = new AbortController();
+  let code = 1,
+    abort = false,
+    leavePartial = false;
+  const key = Symbol.for(mockKey);
+  t.after(() => delete globalThis[key]);
+  globalThis[key] = async (_paths, project, tasks) => {
+    assert.deepEqual(tasks, [
+      "--no-build-cache",
+      "classes",
+      "writeGameTestServerLegacyClasspath",
+      "prepareGameTestServerRun",
+    ]);
+    write(dependency, "valid");
+    write(metadata, "metadata");
+    for (const file of artifacts)
+      if (!leavePartial || file !== artifact) write(file, "artifact");
+    write(partial, "partial");
+    write(
+      join(project, "build/moddev/gameTestServerLegacyClasspath.txt"),
+      dependency + "\n",
+    );
+    if (abort) controller.abort();
+    return { code };
+  };
+  assert.equal(await hasPreparation(), false);
+  await assert.rejects(
+    prepareGameTest(cwd, paths),
+    /GAMETEST_PREPARATION_FAILED/,
+  );
+  assert.equal(receiptCount(), 0);
+  code = 0;
+  abort = true;
+  await assert.rejects(prepareGameTest(cwd, paths, controller.signal), {
+    name: "AbortError",
+  });
+  assert.equal(await hasPreparation(), false);
+  assert.equal(receiptCount(), 0);
+
+  abort = false;
+  leavePartial = true;
+  rmSync(artifact);
+  await assert.rejects(prepareGameTest(cwd, paths), /GAMETEST_PREPARATION_FAILED/);
+  assert.equal(await hasPreparation(), false);
+  assert.equal(receiptCount(), 0);
+  leavePartial = false;
+  await prepareGameTest(cwd, paths);
+  assert.equal(receiptCount(), 1);
+  assert.equal(await hasPreparation(), true);
+  rmSync(partial);
+  assert.equal(await hasPreparation(), true);
+  const beforeTouch = statSync(artifact);
+  utimesSync(artifact, beforeTouch.atime, new Date(beforeTouch.mtimeMs + 1_000));
+  assert.notEqual(statSync(artifact).mtimeMs, beforeTouch.mtimeMs);
+  assert.equal(await hasPreparation(), true);
+  write(artifact, "modified");
+  assert.equal(statSync(artifact).size, beforeTouch.size);
+  assert.equal(await hasPreparation(), false);
+  write(artifact, "artifact");
+  assert.equal(await hasPreparation(), true);
+  const receipt = join(
+    buildRoot,
+    readdirSync(buildRoot).find((name) =>
+      name.startsWith("gametest-prepared-"),
+    ),
+  );
+  const recorded = readFileSync(receipt);
+  const forged = JSON.parse(recorded);
+  const outside = join(buildRoot, "outside.jar");
+  write(outside, "outside");
+  const { size, mtimeMs, ctimeMs } = statSync(outside);
+  forged.dependencies[0] = {
+    path: ["caches", "..", "..", "outside.jar"].join(sep),
+    size,
+    mtimeMs,
+    ctimeMs,
+  };
+  json(receipt, forged);
+  assert.equal(await hasPreparation(), false);
+  writeFileSync(receipt, recorded);
+  assert.equal(
+    await hasPreparation({ ...paths, binding: setGameDir(cwd, { path: root }) }),
+    false,
+  );
+  choose();
+  write(dependency, "wrong");
+  assert.equal(await hasPreparation(), false);
+  await prepareGameTest(cwd, paths);
+  assert.equal(receiptCount(), 1);
+  assert.equal(await hasPreparation(), true);
+  rmSync(artifact);
+  assert.equal(await hasPreparation(), false);
+  await prepareGameTest(cwd, paths);
+  rmSync(metadata);
+  assert.equal(await hasPreparation(), false);
 });
 test("plan before creation, activate once and invalidate changed targets", (t) => {
   const { cwd, root, profiles, profile } = fixture(t);

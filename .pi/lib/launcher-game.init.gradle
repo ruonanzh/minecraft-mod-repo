@@ -1,0 +1,39 @@
+import groovy.json.JsonOutput
+
+def nfrtHome = System.getenv('PI_NFRT_HOME')
+def launcherArgs = System.getenv('PI_NFRT_LAUNCHER_ARGS')
+def assetsRoot = System.getenv('PI_NFRT_ASSETS_ROOT')
+def assetIndex = System.getenv('PI_NFRT_ASSET_INDEX')
+
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('net.neoforged.moddev') {
+        project.tasks.configureEach { task ->
+            if (task.name == 'createMinecraftArtifacts') {
+                task.getHomeDirectory().set(new File(nfrtHome))
+                task.getLauncherManifestUrl().set(launcherArgs)
+            }
+            if (task.name == 'downloadAssets') {
+                // Keep ModDevGradle's task outputs and downstream providers. The
+                // Node entry point already validated all files under this root.
+                task.inputs.property('launcherAssetsRoot', assetsRoot)
+                task.inputs.property('launcherAssetIndex', assetIndex)
+                task.actions.clear()
+                task.doLast { assetTask ->
+                    if (assetTask.assetPropertiesFile.isPresent()) {
+                        def output = assetTask.assetPropertiesFile.get().asFile
+                        output.parentFile.mkdirs()
+                        def properties = new Properties()
+                        properties.setProperty('assets_root', assetsRoot)
+                        properties.setProperty('asset_index', assetIndex)
+                        output.withOutputStream { properties.store(it, null) }
+                    }
+                    if (assetTask.assetJsonFile.isPresent()) {
+                        def output = assetTask.assetJsonFile.get().asFile
+                        output.parentFile.mkdirs()
+                        output.setText(JsonOutput.toJson([assets: assetsRoot, asset_index: assetIndex]), 'UTF-8')
+                    }
+                }
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { checkGamePaths, activateBinding, type Binding } from "./game-paths.ts";
 import { digest, safe, download, valid, type Pin } from "./runtime-files.ts";
+import { checkLauncherGameFiles, LauncherGameIssue } from "./launcher-game.ts";
 import { layout, resolveJava } from "./runtime-java.ts";
 import { openZip } from "./zip.ts";
 import { runProcess } from "./proc.ts";
@@ -188,29 +189,11 @@ function libraries(items: Library[]) {
   return files;
 }
 async function vanilla(root: string, signal?: AbortSignal) {
-  const v = parse(raw(join(root, base + ".json")));
-  assert(
-    v.downloads.client.sha1 === "30c73b1c5da787909b2f73340419fdf13b9def88" &&
-      v.downloads.client_mappings.sha1 ===
-        "2244b6f072256667bcd9a73df124d6c58de77992",
-    "VANILLA_REQUIRED",
-  );
-  for (const [rel, f] of libraries(v.libraries))
-    assert(await valid(pathFor(root, rel), f, signal), "VANILLA_REQUIRED");
-  const index = pathFor(root, "assets/indexes/" + v.assetIndex.id + ".json");
-  assert(await valid(index, v.assetIndex, signal), "VANILLA_REQUIRED");
-  const assets = Object.values(parse(raw(index)).objects) as {
-    hash: string;
-    size: number;
-  }[];
-  assert(assets.length > 0, "VANILLA_REQUIRED");
-  for (let i = 0; i < assets.length; i++) {
-    if (i % 128 === 0) await new Promise((resolve) => setImmediate(resolve));
-    signal?.throwIfAborted();
-    const { hash, size } = assets[i];
-    assert(/^[a-f0-9]{40}$/.test(hash));
-    const s = safe(join(root, "assets", "objects", hash.slice(0, 2), hash));
-    assert(s?.isFile() && s.size === size, "VANILLA_REQUIRED");
+  const { manifest: v } = await checkLauncherGameFiles(root, signal);
+  for (const [rel, f] of libraries(v.libraries)) {
+    const file = pathFor(root, rel);
+    if (!(await valid(file, f, signal)))
+      throw new LauncherGameIssue(file, safe(file) ? "mismatch" : "missing");
   }
   return v;
 }
@@ -297,7 +280,11 @@ export async function play(
     root = b.launcherRoot;
   const v = await vanilla(root, signal).catch((error) => {
     signal?.throwIfAborted();
-    if (error?.message === "REDIRECTED_RUNTIME_PATH") throw error;
+    if (
+      error instanceof LauncherGameIssue ||
+      error?.message === "REDIRECTED_RUNTIME_PATH"
+    )
+      throw error;
     throw Error("VANILLA_REQUIRED", { cause: error });
   });
   const java = await resolveJava(root, false, install, signal);
@@ -344,6 +331,11 @@ export async function play(
       fs.mkdirSync(dirname(temp), { recursive: true });
       let src = local;
       if (!(await valid(local, f, signal))) {
+        if (rel === base + ".jar")
+          throw new LauncherGameIssue(
+            local,
+            safe(local) ? "mismatch" : "missing",
+          );
         src = pathFor(bootstrap, "cache/" + rel);
         await download(src, f, signal);
       }

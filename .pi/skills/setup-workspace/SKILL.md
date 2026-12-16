@@ -21,8 +21,8 @@ Run each step separately. Wait for its result before starting the next step.
 1. If the player supplied a launcher root, pass it as `path` to `set_game_dir`. Otherwise run `try_set_game_dir` without arguments.
 2. If discovery fails, ask the player for the launcher root. Pass it as `path` to `set_game_dir`.
 3. If the player selects an existing launcher profile, pass its `profileFile` and `profileKey` with `path`. Never choose by display name.
-4. Run `check_game_paths` without arguments. Stop on failure. A planned instance has no game directory yet.
-5. Run `check_runtime` with `mode="play"` or `mode="development"`. On failure, follow `NEXT:`.
+4. Run `check_game_paths` without arguments. On failure, follow `NEXT:`. A planned instance has no game directory yet.
+5. Run `check_runtime` with `mode="play"` or `mode="development"`. On failure, follow `NEXT:`. If game files are missing, ask the player to confirm the launcher root or run Minecraft 1.21.1 in Minecraft Launcher.
 6. Explain any downloads. For play setup, explain profile changes and check that the game and Minecraft Launcher are closed.
 7. For requested setup, run `install_runtime` automatically with the same mode and target. Repeat `check_game_paths` and `check_runtime`.
 
@@ -30,6 +30,7 @@ Run each step separately. Wait for its result before starting the next step.
 
 - For play, require an actual instance and PASS from both checks.
 - For development, require PASS from the path check and each selected development check.
+- GameTest development PASS confirms preparation.
 - Report launch evidence separately. A successful installation alone does not prove that the game loaded a mod.
 
 ## 4. Common errors

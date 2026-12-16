@@ -128,18 +128,23 @@ interface Profile {
 }
 export class PathIssue extends Error {
   profiles: Profile[] = [];
+  readonly launcherGameFile?: string;
+  constructor(code: string, launcherGameFile?: string) {
+    super(code);
+    this.launcherGameFile = launcherGameFile;
+  }
 }
-function requirePath(ok: unknown, code: string): asserts ok {
-  if (!ok) throw new PathIssue(code);
+function requirePath(ok: unknown, code: string, launcherGameFile?: string): asserts ok {
+  if (!ok) throw new PathIssue(code, launcherGameFile);
 }
-function readObject(file: string, code: string) {
+function readObject(file: string, code: string, launcherGameFile?: string) {
   try {
     const data = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
     if (object(data)) return data;
   } catch {
     /* Do not forward launcher content or parser excerpts. */
   }
-  throw new PathIssue(code);
+  throw new PathIssue(code, launcherGameFile);
 }
 function directory(path: string) {
   requirePath(
@@ -171,8 +176,9 @@ function validateVersion(root: string, actual: boolean) {
     direct(dir);
     const file = join(dir, id + ".json");
     direct(file);
-    const v = readObject(file, "INVALID_VERSION");
-    requirePath(v.id === id, "VERSION_CONFLICT");
+    const launcherGameFile = id === base ? file : undefined;
+    const v = readObject(file, "INVALID_VERSION", launcherGameFile);
+    requirePath(v.id === id, "VERSION_CONFLICT", launcherGameFile);
     if (id === target) {
       // This release has exactly one inheritance edge. Reject other parents and cycles.
       requirePath(
@@ -200,6 +206,7 @@ function validateVersion(root: string, actual: boolean) {
       requirePath(
         v.inheritsFrom === undefined && (v.jar === undefined || v.jar === base),
         "INVALID_BASE",
+        file,
       );
       const client = object(v.downloads) && v.downloads.client;
       const jar = join(dir, id + ".jar");
@@ -213,6 +220,7 @@ function validateVersion(root: string, actual: boolean) {
           createHash("sha1").update(readFileSync(jar)).digest("hex") ===
             client.sha1,
         "INVALID_CLIENT",
+        jar,
       );
     }
   }

@@ -34,4 +34,8 @@ description: "Use when the player requests installation, an update, a play check
 3. For Hello Pi, check the title button twice. Look for `[Hello Pi] Client initialized` in this launch.
 4. For Waystation Lamp, use a fresh world. Craft and place the lamp, then toggle it twice empty-handed.
 5. After uninstallation, check that the feature is absent in a fresh session. Avoid opening worlds that require missing content.
-6. Report missing launch or gameplay evidence explicitly. Update the result page through `mod-page` when writable. Otherwise summarize in text.
+6. Report missing launch or gameplay evidence explicitly.
+7. If the player requests installation or uninstallation only or forbids other file changes, report in text only.
+   Let `install_mod` manage the main JAR and its receipt. Leave all other files unchanged, including the result page.
+8. Otherwise, update the result page through `mod-page` only if the request permits page edits and the page is writable.
+   If either condition fails, report in text only.

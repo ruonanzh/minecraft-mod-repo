@@ -8,11 +8,25 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   const hash = (data) => createHash("sha256").update(data).digest("hex");
   assert.equal(context.exit, 0, "CLIENT_PROCESS_FAILED");
   assert.equal(input.id, "behavior");
-  assert.equal(path.basename(folder), input.runId);
+  assert.equal(path.basename(folder) === "client" ? path.basename(path.dirname(folder)) : path.basename(folder), input.runId);
   const report = JSON.parse(read("report.json"));
   for (const key of ["control", "runId", "sha256"])
     assert.equal(context[key], input[key]);
   assert.equal(report.runId, input.runId, "STALE_REPORT");
+  if (input.hidden) {
+    assert.equal(report.hidden, true, "NO_HIDDEN_SESSION");
+    assert(Array.isArray(report.inputs), "NO_INPUT_RECORD");
+    const commands = new Set();
+    for (const row of report.inputs) {
+      assert.match(row.commandId, /^[a-f0-9-]{36}$/);
+      assert(!commands.has(row.commandId), "DUPLICATE_INPUT");
+      commands.add(row.commandId);
+      assert(Number.isInteger(row.holdMs) && row.holdMs > 0 && row.holdMs <= 10000);
+      assert(row.pressed === true && row.released === true, "INPUT_NOT_OBSERVED");
+    }
+    if (/\bholdUse\s*\(/.test(read("Behavior.java")))
+      assert(commands.size, "NO_INPUT_OBSERVED");
+  }
   const log = read("logs/latest.log");
   assert(
     log.includes(

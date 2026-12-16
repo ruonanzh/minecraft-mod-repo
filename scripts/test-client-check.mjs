@@ -169,8 +169,12 @@ test("installation binds the current behavior, required checks and latest run", 
     "--check",
     "right",
   ];
-  function make(runId, params, source = "class Behavior {}") {
-    const folder = path.join(parent, runId);
+  function make(
+    runId,
+    params,
+    source = "class Behavior {}",
+    folder = path.join(parent, runId),
+  ) {
     const save = (file, data) => {
       const p = path.join(folder, file);
       fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -279,6 +283,61 @@ test("installation binds the current behavior, required checks and latest run", 
   const corrected = "20261215T171532774Z-5a0a10fe";
   make(corrected, args, "class Behavior { /* corrected */ }");
   assert.equal(await verifiedRun(root, sha256), corrected);
+  const evidence = await import("../.pi/lib/test-evidence.ts");
+  assert.equal(await evidence.verifiedRun(root, sha256), corrected);
+  const runs = path.join(preview, "test-runs");
+  fs.mkdirSync(path.join(runs, "20261215T171532776Z-00000000"), {
+    recursive: true,
+  });
+  await assert.rejects(evidence.verifiedRun(root, sha256), /TEST_INCOMPLETE/);
+  const id = "20261215T171532777Z-00000000",
+    dir = path.join(runs, id);
+  make(id, args, source, path.join(dir, "client"));
+  const request = await evidence.testPlan(root, id, args);
+  const save = (file, data) =>
+    fs.writeFileSync(path.join(dir, file + ".json"), JSON.stringify(data));
+  save("plan", request);
+  save("verdict", await evidence.summarize(root, request));
+  assert.equal(await evidence.verifiedRun(root, sha256), id);
+  await assert.rejects(
+    evidence.verifiedRun(root, "0".repeat(64)),
+    /JAR_CHANGED/,
+  );
+  save("plan", { ...request, toolsSha256: "changed" });
+  await assert.rejects(evidence.verifiedRun(root, sha256), /STALE_TEST_PLAN/);
+  save("plan", request);
+  const nextId = "20261215T171532778Z-00000000";
+  const hidden = await evidence.testPlan(root, nextId, [
+    "--client",
+    "--offline",
+    ...args.slice(2),
+    "--check",
+    "extra",
+  ]);
+  const nextDir = path.join(runs, nextId);
+  fs.mkdirSync(nextDir);
+  fs.writeFileSync(path.join(nextDir, "plan.json"), JSON.stringify(hidden));
+  fs.writeFileSync(
+    path.join(nextDir, "verdict.json"),
+    JSON.stringify({ status: "FAIL" }),
+  );
+  await assert.rejects(evidence.verifiedRun(root, sha256), /TEST_FAILED/);
+  assert.throws(() => evidence.requireHistory(root, request), /client\/extra/);
+  assert.doesNotThrow(() =>
+    evidence.requireHistory(root, { ...hidden, runId: "another" }),
+  );
+  await assert.rejects(
+    runTest(cwd, path.basename(root), args, AbortSignal.abort()),
+    /abort/i,
+  );
+  for (const bad of [
+    ["--check", "a"],
+    ["--both", "--client", "--check", "a"],
+    ["--client"],
+    ["--both"],
+  ])
+    await assert.rejects(evidence.testPlan(root, id, bad));
+
   fs.mkdirSync(path.join(parent, "20261215T171532775Z-3a0a10fe"));
   await assert.rejects(verifiedRun(root, sha256), /UNVERIFIED/);
 });

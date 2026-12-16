@@ -103,10 +103,17 @@ test("setup describes play and development checks before installation", async ()
     new URL("../.pi/skills/setup-workspace/SKILL.md", import.meta.url),
     "utf8",
   );
-  assert.match(
-    skill,
-    /try_set_game_dir[\s\S]*set_game_dir[\s\S]*check_game_paths[\s\S]*check_runtime[\s\S]*install_runtime[\s\S]*check_runtime/,
-  );
+  for (const tool of [
+    "try_set_game_dir",
+    "set_game_dir",
+    "check_game_paths",
+    "check_runtime",
+    "install_runtime",
+  ])
+    assert.ok(skill.includes("`" + tool + "`"), tool);
+  assert.match(skill, /status requests.+read-only.+only .+check_game_paths.+check_runtime/i);
+  assert.match(skill, /install_runtime.+same mode and target/i);
+  assert.match(skill, /repeat (?=[^.]*check_game_paths)(?=[^.]*check_runtime)/i);
   for (const value of [
     "play",
     "development",

@@ -8,7 +8,7 @@ import { parse } from "../../vendor/smol-toml/index.cjs";
 import { hash, manifest, readFile, validateMod } from "./mod-artifacts.ts";
 import { openZip } from "./zip.ts";
 import { safe } from "./runtime-files.ts";
-import { verifiedRun } from "./client-check-evidence.ts";
+import { verifiedRun } from "./test-evidence.ts";
 import { checkGamePaths } from "./game-paths.ts";
 import { boundModDirectory } from "./bound-mod.ts";
 import { resolveModDir } from "./mod-identity.ts";
@@ -227,8 +227,18 @@ export function applyInstallation(
     next &&
     filename(old) === filename(next) &&
     old.jarSha256 === next.jarSha256
-  )
+  ) {
+    if (old.runId !== next.runId) {
+      const temp = receipt + "." + randomUUID();
+      try {
+        writeComplete(temp, JSON.stringify({ ...old, runId: next.runId }));
+        fs.renameSync(temp, receipt);
+      } finally {
+        if (safe(temp)) fs.unlinkSync(temp);
+      }
+    }
     return { modId: id, runId: next.runId };
+  }
   const after = JSON.stringify(info, null, 2) + "\n";
   const change = { before, afterHash: hash(after) };
   fs.mkdirSync(dir, { recursive: true });
@@ -292,7 +302,7 @@ export async function changeInstallation(
   if (action === "install") {
     const a = await validateMod(workspace, mod);
     const runId = await verifiedRun(mod, a.jarSha256).catch((error) => {
-      throw Error("CLIENT_TEST_REQUIRED: " + error.message);
+      throw Error("TEST_REQUIRED: " + error.message);
     });
     if ((await validateMod(workspace, mod)).jarSha256 !== a.jarSha256)
       throw Error("BUILD_CHANGED");

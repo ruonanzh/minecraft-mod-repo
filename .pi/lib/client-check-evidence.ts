@@ -104,7 +104,9 @@ export function evaluate(folder: string, sha256: string) {
   const input = json("scenario"),
     context = json("process");
   assert.equal(input.sha256, sha256, "JAR_CHANGED");
-  assert.equal(input.runId, path.basename(folder));
+  const runDir =
+    path.basename(folder) === "client" ? path.dirname(folder) : folder;
+  assert.equal(input.runId, path.basename(runDir));
   assert.equal(input.id, context.scenario);
   assert.equal(input.minecraft, "1.21.1");
   assert.equal(input.neoforge, "21.1.268");
@@ -118,7 +120,7 @@ export function evaluate(folder: string, sha256: string) {
     "JAR_CHANGED",
   );
   if (input.id === "behavior") {
-    const artifact = inspectArtifact(path.resolve(folder, "../../.."));
+    const artifact = inspectArtifact(path.resolve(runDir, "../../.."));
     assert.equal(artifact.jarSha256, sha256, "JAR_CHANGED");
     assert.equal(path.basename(artifact.jar), input.jar, "JAR_CHANGED");
     for (const [key, value] of Object.entries(artifact.binding))
@@ -129,7 +131,7 @@ export function evaluate(folder: string, sha256: string) {
       "EVIDENCE_CHANGED",
     );
     const current = safePath(
-      path.dirname(path.dirname(folder)),
+      path.dirname(path.dirname(runDir)),
       "Behavior.java",
     );
     for (const file of [current, safePath(folder, "Behavior.java")])
@@ -161,7 +163,7 @@ export function evaluate(folder: string, sha256: string) {
   };
 }
 
-function runIds(root: string) {
+export function runIds(root: string) {
   return fs
     .readdirSync(root)
     .filter((s) => /^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(s))

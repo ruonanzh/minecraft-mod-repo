@@ -83,7 +83,7 @@ function create(root: string, file: string, data: string | Buffer) {
 }
 const wrapper = "gradle/wrapper/gradle-wrapper.jar";
 const props = "gradle/wrapper/gradle-wrapper.properties";
-function wrapperFiles(p: Paths, local = false) {
+export function wrapperFiles(p: Paths, local = false) {
   const zip = openZip(p.mdk);
   const prefix = c.mdk.repository.split("/")[1] + "-" + c.mdk.revision + "/";
   const read = (file: string) => zip.read(prefix + file);

@@ -23,8 +23,43 @@ node tools/mod-dev/run.ts init NAME blank
 node tools/mod-dev/run.ts build NAME --offline
 ```
 
-[Custom checks](behavior-checks.md) cover project-specific behavior.
-For a failed run, `.preview/client-check/` contains run evidence including `verdict.json` and `gradle.log`.
+## Test the current main JAR
+
+Use [behavior checks](behavior-checks.md) to declare the observations before launch. Review trusted Java test code under the mod directory's `.preview/`.
+Run from the workspace root. Choose one command for the required environments.
+
+| Environment | Source | Development target |
+|---|---|---|
+| GameTest server, the default | `ServerChecks.java` | `gametest` |
+| Hidden client with local ModLens input | `Behavior.java` | `client` |
+| Server followed by hidden client | Both files | Check each target separately |
+
+```sh
+node tools/mod-dev/run.ts test NAME
+node tools/mod-dev/run.ts test NAME --client --check ID
+node tools/mod-dev/run.ts test NAME --both --check ID --check SECOND_ID
+```
+
+Replace each client ID with a distinct assertion name. Supply one `--check` per client observation.
+The server derives case names and assertion IDs from the source. It needs no client flags or graphics.
+Use `--both` only for independent server and client requirements. Both use the same main JAR.
+
+For read-only readiness checks, pass `mode="development"` and the selected `target` to `check_runtime`.
+For missing dependencies, `install_runtime` accepts the same parameters. Development setup leaves launcher profiles unchanged.
+The default target checks GameTest loader and Netty files. The client target checks ModLens archives.
+The hidden client needs a graphical desktop. The runner manages local MCP connections.
+Append `--offline` only with a populated cache. Gradle may need additional dependencies on the first run.
+
+Inspect `.preview/test-runs/<runId>/plan.json` for the requested checks and `verdict.json` for the combined result.
+For a failed launch, inspect the affected environment's `gradle.log` when present.
+
+## Compatibility
+
+Existing client scenarios use the original probe without ModLens. They cover only the observations they record.
+
+```sh
+node tools/mod-dev/run.ts test NAME --scenario behavior --check ID
+```
 
 ## Optional example commands
 

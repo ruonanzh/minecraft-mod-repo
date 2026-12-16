@@ -9,7 +9,9 @@ Check Minecraft Java Edition 1.21.1 and NeoForge 21.1.268. Setup requires no bou
 
 ## 1. Required input
 
-Use play mode by default. Choose development mode before building a mod.
+Use play mode for the player instance. Choose development mode for builds and isolated tests.
+Development defaults to `target="gametest"`. Only hidden client checks need `target="client"` and a graphical desktop.
+For mixed runs, check both targets. The workspace manages ModLens for the hidden client.
 For status requests and read-only helper sessions, run only `check_game_paths` and `check_runtime`. Report missing prerequisites and stop.
 
 ## 2. Steps
@@ -21,13 +23,13 @@ Run each step separately. Wait for its result before starting the next step.
 3. If the player selects an existing launcher profile, pass its `profileFile` and `profileKey` with `path`. Never choose by display name.
 4. Run `check_game_paths` without arguments. Stop on failure. A planned instance has no game directory yet.
 5. Run `check_runtime` with `mode="play"` or `mode="development"`. On failure, follow `NEXT:`.
-6. If setup requires installation, explain the downloads and profile changes. Check that the game and Minecraft Launcher are closed.
-7. For requested setup, run `install_runtime` automatically in the same mode to create the instance or download missing dependencies. Repeat `check_game_paths` and `check_runtime` for that mode.
+6. Explain any downloads. For play setup, explain profile changes and check that the game and Minecraft Launcher are closed.
+7. For requested setup, run `install_runtime` automatically with the same mode and target. Repeat `check_game_paths` and `check_runtime`.
 
 ## 3. Acceptance
 
 - For play, require an actual instance and PASS from both checks.
-- For development, require PASS from the path check and the development check.
+- For development, require PASS from the path check and each selected development check.
 - Report launch evidence separately. A successful installation alone does not prove that the game loaded a mod.
 
 ## 4. Common errors

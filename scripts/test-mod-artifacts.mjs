@@ -57,6 +57,14 @@ test("Upgrade, duplicate, external edits and uninstall", async (t) => {
   apply(a);
   assert.equal(installed().ino, original.ino);
   assert.equal(installed().mtimeNs, original.mtimeNs);
+  apply({ ...a, runId: "newer" });
+  const receipt = join(
+    cwd,
+    ".gamer-agent-" + createHash("sha256").update(mod).digest("hex") + ".json",
+  );
+  assert.equal(JSON.parse(fs.readFileSync(receipt)).runId, "newer");
+  assert.equal(installed().ino, original.ino);
+  assert.equal(installed().mtimeNs, original.mtimeNs);
   assert.deepEqual(info(), {
     keep: 123,
     name: "pi_lamp",
@@ -183,11 +191,11 @@ test("Extensions load, validation leaves files intact, installation requires bin
   const { choose, profile, profiles } = fixture(cwd);
   choose();
   const failed = await install();
-  assert.equal(failed.details.reason, "CLIENT_TEST_REQUIRED");
+  assert.equal(failed.details.reason, "TEST_REQUIRED");
 
   assert(!fs.existsSync(join(profile.gameDir, "mods")));
   profiles({});
-  assert.notEqual((await install()).details.reason, "CLIENT_TEST_REQUIRED");
+  assert.notEqual((await install()).details.reason, "TEST_REQUIRED");
   entries.push({ type: "custom", customType: "game-helper" });
   await assert.rejects(install(), /READ_ONLY/);
 });

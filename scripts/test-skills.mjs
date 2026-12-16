@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { initMod } from "../.pi/lib/mod-build.ts";
-import { scenario } from "../.pi/lib/client-check-evidence.ts";
+import { after } from "node:test";
+import { testPlan } from "../.pi/lib/test-evidence.ts";
+import { project as fixture } from "./mod-artifact-fixture.mjs";
 
 function skill(name) {
   const body = readFileSync(`.pi/skills/${name}/SKILL.md`, "utf8");
@@ -36,7 +38,12 @@ assert.match(installer, /installation or uninstallation only.+other file changes
 assert.match(installer, /install_mod.+receipt.+other files unchanged/);
 assert.match(installer, /update the result page.+only if.+permits page edits.+writable/);
 assert.doesNotMatch(installer, /Update the result page through `mod-page` when writable/i);
-assert.match(skill("how-to-speak"), /multiplayer/);
+assert.match(skill("how-to-speak"), /Test server[\s\S]+Hidden client[\s\S]+multiplayer/);
+assert.match(creator, /GameTest by default.+hidden client/);
+assert.match(installer, /both environments.+same run/i);
+const setup = skill("setup-workspace");
+assert.match(setup, /target="gametest".+target="client"/);
+assert.match(setup, /read-only.+check_game_paths.+check_runtime/);
 for (const body of [creator, installer]) {
   assert.doesNotMatch(body, /pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
   assert.match(body, /validate_mod/);
@@ -63,6 +70,11 @@ assert.match(reference, /\d{4}-\d{2}-\d{2}/);
 assert.match(reference, /https:\/\//);
 const docs = [reference, readFileSync("docs/behavior-checks.md", "utf8")];
 const actions = new Set();
+const modes = new Set();
+const sample = fixture({ after });
+sample.build();
+sample.put(".preview/ServerChecks.java", 'class ServerChecks { public static void demo(Probe p){ p.check("active",true,true); } }');
+sample.put(".preview/Behavior.java", "class Behavior {}");
 const cwd = mkdtempSync(join(tmpdir(), "skill-commands-"));
 const project = join(cwd, "your_mods", "sample");
 mkdirSync(join(project, "src"), { recursive: true });
@@ -79,11 +91,16 @@ try {
     } else if (action === "build") {
       parseArgs({ args, options: { offline: { type: "boolean" } } });
     } else if (action === "test") {
-      const plan = scenario(args.filter(arg => arg !== "--offline"));
-      assert.ok(plan.id);
+      const plan = await testPlan(sample.mod, "sample", args);
+      if (args.includes("--scenario")) modes.add(plan.client.scenario.id);
+      else if (plan.server && plan.client) modes.add("both");
+      else if (plan.server) modes.add("server");
+      else if (plan.client) modes.add("client");
+      else assert.fail(line);
     } else assert.fail(line);
   }
   assert.deepEqual(actions, new Set(["init", "build", "test"]));
+  assert.deepEqual(modes, new Set(["server", "client", "both", "behavior", "title-clock", "waystation-lamp"]));
 } finally {
   rmdirSync(join(project, "src"));
   rmdirSync(project);

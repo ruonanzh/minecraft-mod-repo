@@ -51,7 +51,9 @@ export default function (pi: ExtensionAPI) {
           content: [
             {
               type: "text" as const,
-              text: `FAIL: ${reason}\nNEXT: Check the selected instance and installed JAR. For installation, check the build and client test.`,
+              text: reason === "TEST_REQUIRED"
+                ? `FAIL: ${message.slice(0, 500)}\nNEXT: Run all required checks on the current main JAR.`
+                : `FAIL: ${reason}\nNEXT: Check the selected instance, build and installed JAR.`,
             },
           ],
           details: { ok: false, reason, detail: message.slice(0, 500) },

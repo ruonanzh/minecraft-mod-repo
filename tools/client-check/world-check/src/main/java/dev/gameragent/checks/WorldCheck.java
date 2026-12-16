@@ -77,7 +77,7 @@ public final class WorldCheck {
     public WorldCheck() throws IOException {
         dir = Path.of("").toRealPath();
         plan = gson.fromJson(Files.readString(dir.resolve("scenario.json")),Plan.class);
-        require(dir.getFileName().toString().equals(plan.runId()),"WRONG_RUN_ID");
+        require((dir.getFileName().toString().equals("client") ? dir.getParent() : dir).getFileName().toString().equals(plan.runId()),"WRONG_RUN_ID");
         if("behavior".equals(plan.id())){
             ID=recipe=null;
             evidence=Files.createDirectory(dir.resolve("evidence"));
@@ -115,13 +115,13 @@ public final class WorldCheck {
         return !finished && Minecraft.getInstance().level!=null && Minecraft.getInstance().screen==null;
     }
     private void ignoreMouse(InputEvent.MouseButton.Pre event){
-        if(testing())event.setCanceled(true);
+        if(testing() && !(scenario!=null && scenario.acceptUse() && event.getButton()==1))event.setCanceled(true);
     }
     private void ignoreWheel(InputEvent.MouseScrollingEvent event){
         if(testing())event.setCanceled(true);
     }
     private void ignoreManualUse(InputEvent.InteractionKeyMappingTriggered event){
-        if(testing()){event.setSwingHand(false);event.setCanceled(true);}
+        if(testing() && !(scenario!=null && scenario.acceptUse() && event.isUseItem())){event.setSwingHand(false);event.setCanceled(true);}
     }
     private void ignoreMovement(MovementInputUpdateEvent event){
         if(!testing())return;
@@ -333,7 +333,7 @@ public final class WorldCheck {
                 return;
             }
             if(mc.screen!=null||mc.level==null||mc.player==null||mc.gameMode==null)return;
-            if(mc.mouseHandler.isMouseGrabbed())mc.mouseHandler.releaseMouse();
+            if(!(scenario!=null && scenario.connected()) && mc.mouseHandler.isMouseGrabbed())mc.mouseHandler.releaseMouse();
             if(phase.equals("joining")){
                 server=mc.getSingleplayerServer();
                 require(server!=null && server.getWorldData().getLevelName().equals(worldId),"NOT_TEST_WORLD");

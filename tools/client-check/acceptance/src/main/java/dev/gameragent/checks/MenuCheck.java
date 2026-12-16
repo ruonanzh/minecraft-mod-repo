@@ -52,7 +52,7 @@ public final class MenuCheck {
         game = Path.of("").toRealPath();
         evidence = game.resolve("evidence");
         plan = gson.fromJson(Files.readString(game.resolve("scenario.json")), Plan.class);
-        require(game.getFileName().toString().equals(plan.runId()), "BAD_RUN_ID");
+        require((game.getFileName().toString().equals("client") ? game.getParent() : game).getFileName().toString().equals(plan.runId()), "BAD_RUN_ID");
         require(!plan.steps().isEmpty(), "EMPTY_PLAN");
         Files.createDirectory(evidence);
         result.put("runId", plan.runId());

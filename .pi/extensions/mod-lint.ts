@@ -27,7 +27,7 @@ export default function (pi: ExtensionAPI) {
           content: [
             {
               type: "text" as const,
-              text: `PASS: Checked the project, build record, dependencies and main JAR for ${result.modId} ${result.version}. Run the client test next.`,
+              text: `PASS: Checked the project, build record, dependencies and main JAR for ${result.modId} ${result.version}.`,
             },
           ],
           details: { ok: true, ...result },

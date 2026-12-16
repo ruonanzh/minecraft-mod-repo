@@ -1,16 +1,16 @@
 # Minecraft mod workspace
 
-This repository contains the initial workspace for Minecraft Java Edition 1.21.1 with NeoForge 21.1.268.
+This workspace targets Minecraft Java Edition 1.21.1 with NeoForge 21.1.268.
+Eight tools cover instance discovery, runtime setup, source inspection, package validation and installation.
 
-**Current scope.** The repository includes the target manifest, shared utilities, source examples, and maintainer checks.
-Game discovery, setup, building, installation, and editor integration are pending. No player tools are registered yet.
-
-- [Workspace references](docs/INDEX.md) explain the installation target and the two sample mods.
+- [Workspace references](docs/INDEX.md) index the official documentation and two sample mods.
+- [Project commands](docs/project-commands.md) initialize, build and test mods.
+- [Behavior checks](docs/behavior-checks.md) cover GameTest, the hidden client and installation evidence.
 - [Writing standard](scripts/prompt-standard.md) covers terminology and tool text.
 
 ## Maintainer checks
 
-Run these commands from the repository root with Node.js 24.
+Run these commands from the workspace root with Node.js 24.
 
 ```sh
 node scripts/check-doc-refs.mjs
@@ -19,6 +19,11 @@ node --test scripts/test-shared.mjs scripts/test-asset-download.mjs scripts/test
 ```
 
 The pre-commit configuration in `lefthook.yml` uses those same checks.
+Run the complete local test suite separately. The recipe editor UI check needs Chrome and the sibling `pi-desktop` development dependencies.
+
+```sh
+node --test "scripts/test-*.mjs" "tools/client-check/*/verify.test.mjs"
+```
 The separate type check uses the installed dependencies of a sibling `pi-desktop` checkout.
 
 ```sh

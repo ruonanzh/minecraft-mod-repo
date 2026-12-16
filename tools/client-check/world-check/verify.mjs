@@ -43,7 +43,7 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   assert.equal(input.control, context.control, "CONTROL_MISMATCH");
   assert.equal(input.id, "waystation-lamp");
   assert([10, 15].includes(input.light));
-  assert.equal(path.basename(folder), input.runId);
+  assert.equal(path.basename(folder) === "client" ? path.basename(path.dirname(folder)) : path.basename(folder), input.runId);
   assert.equal(input.sha256, context.sha256);
   const report = JSON.parse(read("report.json"));
   assert.equal(report.runId, input.runId, "STALE_REPORT");

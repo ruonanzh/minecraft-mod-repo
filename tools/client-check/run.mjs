@@ -11,6 +11,7 @@ export async function runProbe(
   signal,
   compileOnly = false,
   offline = false,
+  hidden = false,
 ) {
   const kind =
     id === "waystation-lamp" || id === "behavior"
@@ -41,16 +42,21 @@ export async function runProbe(
       TMPDIR: temp,
     };
     const limit = AbortSignal.timeout(900000);
-    return await runGradle(
+    const abort = signal ? AbortSignal.any([signal, limit]) : limit;
+    const launch = (control, input) => runGradle(
       paths,
       project,
       [
         ...(offline ? ["--offline"] : []),
+        ...(input ? ["--init-script", ".modlens/runtime/init.gradle"] : []),
         compileOnly ? "classes" : "runClient",
       ],
-      signal ? AbortSignal.any([signal, limit]) : limit,
-      env,
+      control,
+      { ...env, PI_CHECK_INPUT: input ?? "" },
     );
+    if (!hidden || compileOnly) return await launch(abort);
+    const { withModLens } = await import("./modlens.mjs");
+    return await withModLens(paths, project, temp, offline, abort, launch);
   } finally {
     for (const dir of [project, temp])
       fs.rmSync(dir, {

@@ -19,20 +19,53 @@ export async function runRuntime(
   install: boolean,
   mode: Mode = "play",
   signal?: AbortSignal,
+  target?: "gametest" | "client",
 ) {
   if (!["play", "development"].includes(mode))
     throw Error("INVALID_MODE: Use play or development.");
+  if (
+    target !== undefined &&
+    (mode !== "development" || !["gametest", "client"].includes(target))
+  )
+    throw Error(
+      "INVALID_TARGET: Use gametest or client with development mode.",
+    );
   if (install && installing)
     throw Error("RUNTIME_BUSY: Wait for the current installation.");
   if (install) installing = true;
   try {
     signal?.throwIfAborted();
     if (mode === "play") await play(cwd, install, signal);
-    else await developmentPaths(cwd, signal, install);
+    else {
+      const paths = await developmentPaths(cwd, signal, install);
+      const client = target === "client";
+      let missing: string[];
+      if (client) {
+        const { modLensMissing, prepareModLens } = await import("./modlens.ts");
+        if (install) await prepareModLens(paths.buildRoot, signal);
+        missing = modLensMissing(paths.buildRoot);
+      } else {
+        const { gameTestMissing, prepareGameTest } =
+          await import("../../tools/game-test/runtime.ts");
+        if (install) await prepareGameTest(paths, signal);
+        missing = gameTestMissing(paths.gradleHome);
+      }
+      if (missing.length)
+        return report("FAIL", mode, [
+          "Missing or invalid: " + missing.join(", "),
+          "NEXT: Run install_runtime with mode development and target " +
+            (target ?? "gametest") +
+            ".",
+        ]);
+    }
     return report("PASS", mode, [
       mode === "play"
         ? "Minecraft 1.21.1, Java 21 and NeoForge 21.1.268 files are ready."
-        : "JDK 21, the MDK, Wrapper and Gradle 9.2.1 distribution are ready. The first build may download dependencies.",
+        : "JDK 21, the MDK, Wrapper and Gradle 9.2.1 distribution are ready. " +
+          (target === "client"
+            ? "ModLens archives passed checks. The client needs a graphical desktop."
+            : "GameTest loader and Netty files passed checks.") +
+          " Gradle may download other dependencies.",
     ]);
   } catch (error) {
     signal?.throwIfAborted();
@@ -47,6 +80,7 @@ export async function runRuntime(
         msg,
         "NEXT: For requested setup, run install_runtime with mode " +
           mode +
+          (target ? " and target " + target : "") +
           ".",
       ]);
     if (error instanceof PathIssue)

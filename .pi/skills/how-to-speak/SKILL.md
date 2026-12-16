@@ -21,7 +21,8 @@ description: "Use before every player reply or mod page, including questions, de
 |---|---|
 | Build | The package was created. |
 | Validation | The package passed file checks. |
-| Isolated client | Only the observed interactions passed in a separate game session. |
+| Test server | Describe what changed in the test world. A simulated player cannot show how the controls or graphics worked. |
+| Hidden client | Describe the input the game received and its effect in a separate session. Report only visuals you inspected. |
 | Installation | The game copy is in place. Restart to check loading. |
 | Loading | The current player session loaded this mod. |
 | Play | Describe the observed effect and any untested conditions. |

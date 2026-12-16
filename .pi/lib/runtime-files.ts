@@ -42,6 +42,7 @@ export async function download(file: string, pin: Pin, signal?: AbortSignal) {
       [
         "maven.neoforged.net",
         "libraries.minecraft.net",
+        "registry.npmjs.org",
         "piston-data.mojang.com",
         "services.gradle.org",
         "downloads.gradle.org",

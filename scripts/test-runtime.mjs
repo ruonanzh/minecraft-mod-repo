@@ -375,3 +375,24 @@ test("launcher selection and PATH do not add executable Java candidates", async 
     ),
   );
 });
+test("development targets reject play mode and list uncached GameTest dependencies without writing", async (t) => {
+  const { runRuntime } = await import("../.pi/lib/runtime.ts");
+  const { gameTestMissing } = await import("../tools/game-test/runtime.ts");
+  const dir = fs.mkdtempSync(join(tmpdir(), "mc-dev-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const target of ["client", "gametest"])
+    await assert.rejects(
+      runRuntime(dir, false, "play", undefined, target),
+      /INVALID_TARGET/,
+    );
+  await assert.rejects(
+    runRuntime(dir, false, "development", undefined, "unknown"),
+    /INVALID_TARGET/,
+  );
+  assert(
+    gameTestMissing(dir).some((s) =>
+      s.includes("netty-transport-native-epoll"),
+    ),
+  );
+  assert.deepEqual(fs.readdirSync(dir), []);
+});

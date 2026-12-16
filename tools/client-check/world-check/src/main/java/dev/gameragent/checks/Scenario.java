@@ -1,6 +1,7 @@
 package dev.gameragent.checks;
 
 import java.util.*;
+import java.nio.file.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -40,6 +41,8 @@ public abstract class Scenario {
         this.world=world;
         this.capture=capture;
         report.put("checks",results);
+        report.put("hidden",connected());
+        report.put("inputs",inputs);
         joined=new CompletableFuture<>();
         pump(mc,report);
         return CompletableFuture.runAsync(()->{
@@ -72,6 +75,55 @@ public abstract class Scenario {
             catch(Throwable e){done.completeExceptionally(e);}
         });
         done.get(90,TimeUnit.SECONDS);
+    }
+
+    private final String channel=System.getenv("PI_CHECK_INPUT");
+    private final List<Map<String,Object>> inputs=new ArrayList<>();
+    private volatile boolean holding;
+    private volatile boolean inputFailed;
+    final boolean connected(){
+        if(channel==null || channel.isBlank())return false;
+        try {
+            return Files.readString(Path.of(channel,"connected")).equals(Long.toString(ProcessHandle.current().pid()));
+        } catch(java.io.IOException e){return false;}
+    }
+    final boolean acceptUse(){return holding && connected();}
+
+    public final boolean holdUse(int ms) throws Exception {
+        boolean ok=false;
+        try {
+            if(ms<1 || ms>10000 || !connected())throw new IllegalStateException("MODLENS_NOT_READY");
+            client(mc->{
+                if(mc.screen!=null || mc.player==null || mc.options.keyUse.isDown())
+                    throw new IllegalStateException("INPUT_NOT_READY");
+            });
+            int seq=inputs.size()+1;
+            Path tmp=Path.of(channel,seq+".tmp"), ack=Path.of(channel,seq+".sent");
+            holding=true;
+            Files.writeString(tmp,Integer.toString(ms));
+            Files.move(tmp,Path.of(channel,seq+".go"));
+            boolean[] seen=new boolean[3];
+            long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(ms+15000);
+            while(System.nanoTime()<deadline){
+                client(mc->{
+                    boolean down=mc.options.keyUse.isDown();
+                    seen[0]|=down;
+                    seen[1]|=seen[0] && !down;
+                    seen[2]|=down && mc.player.isUsingItem();
+                });
+                if(seen[1] && Files.exists(ack)){
+                    String id=UUID.fromString(Files.readString(ack)).toString();
+                    inputs.add(Map.of("commandId",id,"holdMs",ms,"pressed",seen[0],"released",seen[1],"using",seen[2]));
+                    ok=true;
+                    return seen[2];
+                }
+                Thread.sleep(15);
+            }
+            throw new IllegalStateException("INPUT_NOT_OBSERVED");
+        } finally {
+            holding=false;
+            if(!ok)inputFailed=true;
+        }
     }
 
     public final void server(Step step) throws Exception {
@@ -119,6 +171,7 @@ public abstract class Scenario {
     }
     // Evaluate after the script finishes so a failed observation does not hide later evidence.
     final String failure(){
+        if(inputFailed)return "INPUT_NOT_OBSERVED";
         var limit=java.math.BigDecimal.valueOf(9007199254740991L);
         for(var row:results){
             Object actual=row.get("actual"), expected=row.get("expected");

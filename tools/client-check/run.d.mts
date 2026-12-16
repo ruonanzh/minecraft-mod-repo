@@ -6,4 +6,5 @@ export function runProbe(
   signal?: AbortSignal,
   compileOnly?: boolean,
   offline?: boolean,
+  hidden?: boolean,
 ): Promise<{ code: number; stdout: string; stderr: string }>;

@@ -17,7 +17,9 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Workspace
 
-- [Project commands](project-commands.md) · [Behavior checks](behavior-checks.md) · [Page workflow](../.pi/skills/mod-page/SKILL.md)
+- [Project commands](project-commands.md) — Initialize, build and test a project. Choose GameTest, a hidden client or both.
+- [Behavior checks](behavior-checks.md) — Write `ServerChecks.java` or `Behavior.java`. Check crafting remainders, simulated players, ModLens input limits, timing, screenshots and installation evidence.
+- [Page workflow](../.pi/skills/mod-page/SKILL.md)
 - [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) — Toggle a clock from the title screen.
 - [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) — Toggle a lamp with an empty hand.
 - [Lamp manifest](../reference/pi-lamp/src/main/resources/META-INF/neoforge.mods.toml) · [Block states](../reference/pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json) · [Crafting recipe](../reference/pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json)

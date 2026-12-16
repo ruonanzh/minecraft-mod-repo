@@ -9,7 +9,7 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   assert.equal(context.control, input.control, "CONTROL_MISMATCH");
   assert.equal(context.sha256, input.sha256, "INPUT_HASH");
   assert.equal(input.runId, context.runId, "STALE_INPUT");
-  assert.equal(path.basename(folder), input.runId, "STALE_FOLDER");
+  assert.equal(path.basename(folder) === "client" ? path.basename(path.dirname(folder)) : path.basename(folder), input.runId, "STALE_FOLDER");
   const report = JSON.parse(read("report.json"));
   assert.equal(report.runId, input.runId, "STALE_REPORT");
   assert.equal(report.scenario, input.id, "WRONG_SCENARIO");

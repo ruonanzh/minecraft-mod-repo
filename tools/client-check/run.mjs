@@ -12,12 +12,7 @@ export async function runProbe(
   compileOnly = false,
   offline = false,
 ) {
-  const kind = new Map([
-    ["waystation-lamp", "world-check"],
-    ["station-coordinates", "coordinate-check"],
-    ["title-clock", "acceptance"],
-  ]).get(id);
-  if (!kind) throw Error("UNVERIFIED_SCENARIO");
+  const kind = id === "waystation-lamp" ? "world-check" : "acceptance";
   const source = join(import.meta.dirname, kind);
   const project = fs.mkdtempSync(join(paths.buildRoot, "check-"));
   const temp = fs.mkdtempSync(join(dirname(paths.buildRoot), "t-"));

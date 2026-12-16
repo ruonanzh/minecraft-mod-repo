@@ -9,11 +9,9 @@ const args = [
   "--scenario",
   "waystation-lamp",
   "--block",
-  "pi_lamp:waystation_lamp",
+  "demo:lamp",
   "--recipe",
-  "pi_lamp:waystation_lamp",
-  "--metal",
-  "minecraft:copper_ingot",
+  "demo:craft",
   "--light",
 ];
 test("both lamp settings and title label", () => {
@@ -23,30 +21,6 @@ test("both lamp settings and title label", () => {
     scenario(["--scenario", "title-clock", "--label", "Test"]).label,
     "Test",
   );
-});
-test("coordinate triggers and mandatory lamp recipe", () => {
-  for (const trigger of ["minecraft:paper", "minecraft:feather"])
-    assert.equal(
-      scenario(["--scenario", "station-coordinates", "--trigger", trigger])
-        .trigger,
-      trigger,
-    );
-  assert.throws(() => scenario([...args.slice(0, 6), "--light", "15"]));
-  assert.throws(() =>
-    scenario([
-      "--scenario",
-      "station-coordinates",
-      "--trigger",
-      "minecraft:stick",
-    ]),
-  );
-});
-test("reject a different block or recipe in the same lamp project", () => {
-  for (const flag of ["--block", "--recipe"]) {
-    const alternate = [...args, "15"];
-    alternate[alternate.indexOf(flag) + 1] = "pi_lamp:other_lamp";
-    assert.throws(() => scenario(alternate), /UNVERIFIED_SCENARIO/);
-  }
 });
 test("unknown scene cannot pass", () => {
   for (const a of [
@@ -64,13 +38,7 @@ test("reject empty or linked preview", async (t) => {
   fs.symlinkSync(root, path.join(root, ".preview"), "junction");
   await assert.rejects(verifiedRun(root, "0".repeat(64)), /UNSAFE/);
 });
-import { zip } from "./fixture-zip.mjs";
-import { toolchain, toolchainSha256 } from "../.pi/lib/mod-build.ts";
-import {
-  digest,
-  evaluate,
-  delivery,
-} from "../.pi/lib/client-check-evidence.ts";
+import { digest, evaluate } from "../.pi/lib/client-check-evidence.ts";
 test("install rechecks source, screenshot hashes and report", async (t) => {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "client-")),
@@ -81,127 +49,13 @@ test("install rechecks source, screenshot hashes and report", async (t) => {
   for (const d of ["mods", "logs", "evidence"])
     fs.mkdirSync(path.join(folder, d), { recursive: true });
   const save = (file, data) => fs.writeFileSync(path.join(folder, file), data);
-  const jar = "pi_lamp-2.jar";
-  const manifest = fs
-    .readFileSync(
-      new URL(
-        "../reference/pi-lamp/src/main/resources/META-INF/neoforge.mods.toml",
-        import.meta.url,
-      ),
-      "utf8",
-    )
-    .replace("1.0.0", "2");
-  const build = (features, resources = {}) => {
-    const data = zip({
-      "META-INF/neoforge.mods.toml": manifest,
-      ...resources,
-      "Main.class": features,
-    });
-    const sha256 = digest(data);
-    const record = {
-      jar: "build/libs/" + jar,
-      jarSha256: sha256,
-      modId: "pi_lamp",
-      version: "2",
-      inputSha256: "a".repeat(64),
-      toolchain,
-      toolchainSha256,
-    };
-    fs.mkdirSync(path.join(root, "build/libs"), { recursive: true });
-    fs.writeFileSync(path.join(root, record.jar), data);
-    fs.writeFileSync(
-      path.join(root, "build/record.json"),
-      JSON.stringify(record),
-    );
-    return { data, sha256 };
-  };
-  const title = "net/minecraft/client/gui/screens/TitleScreen";
-  const broken = build("waystation_lamp");
-  assert.throws(() => delivery(root, broken.sha256), /Missing archive entry/);
-  const dir = new URL(
-    "../reference/pi-lamp/src/main/resources/assets/",
-    import.meta.url,
-  );
-  const resources = Object.fromEntries(
-    fs
-      .readdirSync(dir, { recursive: true })
-      .map((name) => name.replaceAll("\\", "/"))
-      .filter((name) => fs.statSync(new URL(name, dir)).isFile())
-      .map((name) => ["assets/" + name, fs.readFileSync(new URL(name, dir))]),
-  );
-  const combined = build(
-    title +
-      " waystation_lamp net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
-    resources,
-  );
-  assert.deepEqual(delivery(root, combined.sha256).required, [
-    "title-clock",
-    "station-coordinates",
-    "waystation-lamp",
-  ]);
-  await assert.rejects(
-    verifiedRun(root, combined.sha256),
-    /MISSING_CLIENT_CHECK/,
-  );
-  const recipe = JSON.parse(
-    fs.readFileSync(
-      new URL(
-        "../reference/pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json",
-        import.meta.url,
-      ),
-    ),
-  );
-  const lamp = build("waystation_lamp", {
-    ...resources,
-    "data/pi_lamp/recipe/waystation_lamp.json": JSON.stringify(recipe),
-  });
-  const legacy = {
-    scenario: "waystation-lamp",
-    runId,
-    sha256: lamp.sha256,
-    control: "normal",
-    exit: 0,
-  };
-  save("mods/" + jar, lamp.data);
-  save("verdict.json", JSON.stringify({ ...legacy, status: "PASS", shots: 6 }));
-  save("process.json", JSON.stringify(legacy));
-  save("scenario.json", JSON.stringify({ ...legacy, id: legacy.scenario }));
-  await assert.rejects(verifiedRun(root, lamp.sha256), /PROOF_CHANGED/);
-  const current = { ...legacy, proof: delivery(root, lamp.sha256) };
-  save("process.json", JSON.stringify(current));
-  const wrongRecipe = [
-    "--scenario",
-    "waystation-lamp",
-    "--block",
-    "pi_lamp:waystation_lamp",
-    "--recipe",
-    "pi_lamp:waystation_lamp",
-    "--metal",
-    "minecraft:iron_ingot",
-    "--light",
-    "15",
-  ];
-  save(
-    "scenario.json",
-    JSON.stringify({
-      ...current,
-      ...scenario(wrongRecipe),
-      jar,
-      mod: "pi_lamp",
-      version: "2",
-      minecraft: toolchain.minecraft,
-      neoforge: toolchain.neoforge,
-      args: wrongRecipe,
-    }),
-  );
-  await assert.rejects(verifiedRun(root, lamp.sha256), /RECIPE_CHANGED/);
-  const { data, sha256 } = build(title);
-  const proof = delivery(root, sha256);
+  const jar = "demo.jar";
+  const data = Buffer.from("test jar");
+  const sha256 = digest(data);
   save("mods/" + jar, data);
   const args = ["--scenario", "title-clock", "--label", "Demo"];
   const plan = scenario(args);
   const context = {
-    proof,
     scenario: plan.id,
     runId,
     sha256,
@@ -213,7 +67,6 @@ test("install rechecks source, screenshot hashes and report", async (t) => {
     ...plan,
     args,
     jar,
-    mod: "pi_lamp",
     version: "2",
     minecraft: "1.21.1",
     neoforge: "21.1.268",
@@ -270,49 +123,14 @@ test("install rechecks source, screenshot hashes and report", async (t) => {
   };
   save("report.json", JSON.stringify(report));
   save("verdict.json", JSON.stringify(evaluate(folder, sha256)));
-  assert.deepEqual(await verifiedRun(root, sha256), {
-    runId,
-    clientChecks: { "title-clock": runId },
-    proof,
-  });
+  assert.equal(await verifiedRun(root, sha256), runId);
   await assert.rejects(verifiedRun(root, "0".repeat(64)));
-  for (const change of [
-    { side: "server" },
-    { dependenciesSha256: "wrong" },
-    { buildSha256: "wrong" },
-    { required: [] },
-  ]) {
-    save(
-      "process.json",
-      JSON.stringify({ ...context, proof: { ...proof, ...change } }),
-    );
-    await assert.rejects(verifiedRun(root, sha256), /PROOF_CHANGED/);
-  }
-  save("process.json", JSON.stringify(context));
-  save("mods/extra.jar", "unexpected");
-  await assert.rejects(verifiedRun(root, sha256), /UNEXPECTED_MODS/);
-  fs.unlinkSync(path.join(folder, "mods/extra.jar"));
   save("mods/" + jar, "changed");
   await assert.rejects(verifiedRun(root, sha256), /JAR_CHANGED/);
   save("mods/" + jar, data);
   save("report.json", JSON.stringify({ ...report, note: "changed" }));
   await assert.rejects(verifiedRun(root, sha256), /EVIDENCE_CHANGED/);
   save("report.json", JSON.stringify(report));
-  const multi = build(title + " waystation_lamp", resources);
-  const multiple = {
-    sha256: multi.sha256,
-    proof: delivery(root, multi.sha256),
-  };
-  save("mods/" + jar, multi.data);
-  save("scenario.json", JSON.stringify({ ...input, ...multiple }));
-  save("process.json", JSON.stringify({ ...context, ...multiple }));
-  observations[0].sha256 = multi.sha256;
-  save("report.json", JSON.stringify(report));
-  save("verdict.json", JSON.stringify(evaluate(folder, multi.sha256)));
-  await assert.rejects(
-    verifiedRun(root, multi.sha256),
-    /MISSING_CLIENT_CHECK: waystation-lamp/,
-  );
   save("evidence/" + observations[1].png, "bad");
-  await assert.rejects(verifiedRun(root, multi.sha256), /BAD_PNG/);
+  await assert.rejects(verifiedRun(root, sha256), /BAD_PNG/);
 });

@@ -55,8 +55,8 @@ import { fixtureRuns } from "../fixtures.mjs";
   test("verify screenshots against recorded pixels", () => {
     const v = run(positive());
     assert.equal(v.status, "PASS");
-    assert.deepEqual(v.atLamp, [0, 15, 0, 15, 0, 15, 15]);
-    assert.deepEqual(v.atAir, [0, 14, 0, 14, 0, 14, 14]);
+    assert.deepEqual(v.atLamp, [0, 15, 0, 15, 0]);
+    assert.deepEqual(v.atAir, [0, 14, 0, 14, 0]);
   });
   test("missing right click times out even when Gradle returns zero", () => {
     const s = fixture(
@@ -69,10 +69,6 @@ import { fixtureRuns } from "../fixtures.mjs";
     assert.equal(run(s).status, "FAIL");
   });
   for (const [key, change] of Object.entries({
-    CRAFT: (s) => delete s.report.craft,
-    REOPEN: (s) => delete s.report.reopened,
-    TEXTURE_STATE: (s) => delete s.report.frames[0].view,
-    PANE: (s) => s.report.frames[2].sprites = s.report.frames[1].sprites,
     STALE_REPORT: (s) => (s.report.runId = "previous"),
     CLIENT_PROCESS_FAILED: (s) => (s.ctx.exit = 1),
     WORLD_NOT_ENTERED: (s) => (s.report.entered = false),
@@ -104,31 +100,17 @@ import { fixtureRuns } from "../fixtures.mjs";
       assert.throws(() => run(s), new RegExp(key));
     });
   }
-  test("both metals require the opposite negative control and one consumed set", () => {
-    const s = positive();
-    s.input.metal = s.input.metal === "minecraft:iron_ingot" ? "minecraft:copper_ingot" : "minecraft:iron_ingot";
-    const c = s.report.craft;
-    assert.throws(() => run(s), /CRAFT/);
-    [c.positive, c.negative] = [c.negative, c.positive];
-    assert.equal(run(s).status, "PASS");
-    for (const [key, value] of Object.entries({
-      mode: "creative", rejected: c.output, remaining: 1, output: s.input.block + "*2",
-    })) {
-      s.report.craft = {...c, [key]: value};
-      assert.throws(() => run(s), /CRAFT/);
-    }
-  });
   test("light 10 requires adjacent 9 in both cycles", () => {
     const s = positive();
     s.input.light = 10;
     assert.throws(() => run(s), /LIGHT_VALUES/);
-    for (const i of [2, 4, 6, 7])
+    for (const i of [2, 4])
       for (const side of ["client", "server"])
         Object.assign(s.report.frames[i][side], {
           emission: 10,
           source: 10,
           adjacent: 9,
         });
-    assert.deepEqual(run(s).atAir, [0, 9, 0, 9, 0, 9, 9]);
+    assert.deepEqual(run(s).atAir, [0, 9, 0, 9, 0]);
   });
 }

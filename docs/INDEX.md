@@ -13,8 +13,6 @@ In the lamp example, `javafml` and `loaderVersion` identify the language loader.
 
 ## Original examples
 
-- [Station Coordinates](../reference/station-coordinates/src/main/java/dev/gameragent/Main.java) reports a gold block's position. Use [interaction](../.pi/skills/interaction/SKILL.md) for paper and feather checks.
-
 - [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a title screen button that toggles a clock.
 - [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) registers a block and item. An empty hand toggles its light.
 - [Lamp manifest](../reference/pi-lamp/src/main/resources/META-INF/neoforge.mods.toml) declares the mod ID and its game and loader dependencies.
@@ -26,6 +24,10 @@ These are source examples. They do not include build projects, launcher profiles
 ## Match a request to a check
 
 - For a title screen clock, use the `hello-pi` template and the `title-clock` scenario.
-- For a switchable lamp, follow [item-block](../.pi/skills/item-block/SKILL.md). Check [crafting](../.pi/skills/recipe-loot/SKILL.md) and [pane appearance](../.pi/skills/texture-model/SKILL.md) with `waystation-lamp`.
+- For a switchable lamp, use the `pi-lamp` template and the `waystation-lamp` scenario. Recipe loading alone does not establish manual crafting.
 - For a second brightness change, keep the same project. See [the creation workflow](../.pi/skills/mod-creator/SKILL.md) for the revised check.
 - For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).
+
+## Maintenance
+
+[Source inventory](sources.md) records the pinned revisions and local adaptations.

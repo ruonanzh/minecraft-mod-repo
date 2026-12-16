@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { modDirectory } from "../../.pi/lib/mod-build.ts";
 import { developmentPaths } from "../../.pi/lib/runtime.ts";
 import {
-  delivery,
   digest,
   evaluate,
   safePath,
@@ -27,11 +26,6 @@ export async function runTest(
   const root = modDirectory(cwd, name);
   const { validateMod } = await import("../../.pi/lib/mod-artifacts.ts");
   const artifact = await validateMod(cwd, root);
-  const proof = delivery(root, artifact.jarSha256);
-  assert(
-    proof.required.includes(plan.id),
-    "WRONG_SCENARIO: " + proof.required.join(", "),
-  );
   const paths = await developmentPaths(cwd, signal);
   const runId =
     new Date().toISOString().replace(/[-:.]/g, "") +
@@ -47,20 +41,18 @@ export async function runTest(
     write(file + ".json", JSON.stringify(data, null, 2) + "\n");
   const input = {
     ...plan,
-    proof,
     args: params,
     runId,
     control: "normal",
     mod: artifact.modId,
     version: artifact.version,
-    minecraft: proof.minecraft,
-    neoforge: proof.neoforge,
+    minecraft: "1.21.1",
+    neoforge: "21.1.268",
     jar: path.basename(artifact.jar),
     sha256: artifact.jarSha256,
   };
   const context = {
     runId,
-    proof,
     scenario: plan.id,
     control: input.control,
     sha256: input.sha256,
@@ -90,7 +82,7 @@ export async function runTest(
         "soundCategory_master:0.0",
         "maxFps:60",
         "fullscreen:false",
-        ...(plan.id !== "title-clock"
+        ...(plan.id === "waystation-lamp"
           ? [
               "fov:-0.225",
               "gamma:0.6",

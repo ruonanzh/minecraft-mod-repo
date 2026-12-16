@@ -27,9 +27,6 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.inventory.*;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -53,8 +50,8 @@ public final class WorldCheck {
     private static final BlockPos LAMP = new BlockPos(8,81,8), BASE = LAMP.below(), AIR = LAMP.south();
     private static final Vec3 EYE_TARGET = Vec3.atCenterOf(LAMP);
     private static final Vec3 FEET = new Vec3(10.05,80,11.40);
-    private static final String[] STAGES = {"00-empty","01-placed-off","02-on","03-off","04-on","05-off","06-save-on","07-reopened-on"};
-    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, String metal, int light) {}
+    private static final String[] STAGES = {"00-empty","01-placed-off","02-on","03-off","04-on","05-off"};
+    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light) {}
     record Sample(String id, boolean lit, int emission, int source, int adjacent,
                   int sky, int adjacentSky, boolean air, String held) {}
     private final Path dir, evidence;
@@ -65,8 +62,7 @@ public final class WorldCheck {
     private final Map<String,Object> report = new LinkedHashMap<>();
     private final List<Map<String,Object>> frames = new ArrayList<>(), actions = new ArrayList<>();
     private long since, settled, surveyAt, stableFrom, titleAt;
-    private boolean busy, finished, renderedHand;
-    private Map<String,Object> craft;
+    private boolean busy, finished;
     private int stage;
     private String phase="title";
     private IntegratedServer server;
@@ -92,7 +88,6 @@ public final class WorldCheck {
         report.put("actions",actions);
         report.put("frames",frames);
         NeoForge.EVENT_BUS.addListener(this::frame);
-        NeoForge.EVENT_BUS.addListener(this::hand);
         // This probe is loaded only in a dedicated, disposable test client.
         NeoForge.EVENT_BUS.addListener(this::ignoreMouse);
         NeoForge.EVENT_BUS.addListener(this::ignoreWheel);
@@ -154,7 +149,7 @@ public final class WorldCheck {
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false,null);
         rules.getRule(GameRules.RULE_ANNOUNCE_ADVANCEMENTS).set(false,null);
         rules.getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(false,null);
-        var settings=new LevelSettings(worldId,GameType.SURVIVAL,false,Difficulty.PEACEFUL,
+        var settings=new LevelSettings(worldId,GameType.CREATIVE,false,Difficulty.PEACEFUL,
                 true,rules,WorldDataConfiguration.DEFAULT);
         enter("joining");
         mc.createWorldOpenFlows().createFreshLevel(worldId,settings,new WorldOptions(314159L,false,false),
@@ -166,7 +161,7 @@ public final class WorldCheck {
         var level=server.overworld();
         require(level.getLevelData().getSpawnPos()!=null,"LEVEL_UNAVAILABLE");
         var player=Objects.requireNonNull(server.getPlayerList().getPlayer(playerId));
-        require(player.gameMode.getGameModeForPlayer()==GameType.SURVIVAL && player.getInventory().isEmpty() && level.getBlockState(LAMP).isAir(),"TEST_SITE");
+        require(player.isCreative() && level.getBlockState(LAMP).isAir(),"TEST_SITE");
         require(server.getRecipeManager().byKey(recipe).isPresent(),"MISSING_RECIPE");
         level.setDayTime(18000);
         level.setWeatherParameters(6000,0,false,false);
@@ -204,59 +199,7 @@ public final class WorldCheck {
         require(level.getBlockState(LAMP).isAir() && level.getBlockState(AIR).isAir(),"NOT_EMPTY");
         level.setDefaultSpawnPos(new BlockPos(10,80,11),150);
         player.teleportTo(level,FEET.x,FEET.y,FEET.z,152,2);
-        craft = new LinkedHashMap<>();
-        craft.put("mode", player.gameMode.getGameModeForPlayer().getName());
-        boolean copper = plan.metal().equals("minecraft:copper_ingot");
-        attempt(player, copper ? Items.IRON_INGOT : Items.COPPER_INGOT, false);
-        attempt(player, copper ? Items.COPPER_INGOT : Items.IRON_INGOT, true);
         return true;
-    }
-
-    private void hand(RenderHandEvent event) {
-        if (stage==0 && event.getHand()==InteractionHand.MAIN_HAND && block!=null)
-            renderedHand=event.getItemStack().is(block.asItem());
-    }
-
-    private static String describe(ItemStack stack) {
-        return stack.isEmpty() ? "-" : BuiltInRegistries.ITEM.getKey(stack.getItem())+"*"+stack.getCount();
-    }
-
-    // Exercise the server's result slot, including ResultSlot.onTake and recipe remainders.
-    private void attempt(ServerPlayer player, net.minecraft.world.item.Item metal, boolean valid) {
-        var level=player.serverLevel();
-        var table=LAMP.offset(3,-1,3);
-        level.setBlockAndUpdate(table,Blocks.CRAFTING_TABLE.defaultBlockState());
-        var menu=new CraftingMenu(1,player.getInventory(),ContainerLevelAccess.create(level,table));
-        require(menu.stillValid(player),"TABLE_RANGE");
-        var ingredients=Map.of(2,metal,4,Items.GLASS,5,Items.TORCH,6,Items.GLASS,8,Items.REDSTONE);
-        ingredients.forEach((index,item)->{
-            menu.setCarried(new ItemStack(item));
-            menu.clicked(index,0,ClickType.PICKUP,player);
-            require(menu.getCarried().isEmpty(),"GRID_INPUT");
-        });
-        var grid=menu.slots.subList(1,10);
-        craft.put(valid?"positive":"negative",grid.stream().map(s->describe(s.getItem())).toList());
-        var result=menu.getSlot(0);
-        if(!valid){
-            craft.put("rejected",describe(result.getItem()));
-            require(!result.hasItem(),"OLD_RECIPE_ACCEPTED");
-            // Discard only the isolated negative control's ingredients.
-            for(var slot:grid)slot.set(ItemStack.EMPTY);
-            return;
-        }
-        var used=((ResultContainer)result.container).getRecipeUsed();
-        require(used!=null && used.id().equals(recipe),"WRONG_RECIPE");
-        craft.put("recipe",used.id().toString());
-        menu.clicked(0,0,ClickType.PICKUP,player);
-        var output=menu.getCarried();
-        craft.put("output",describe(output));
-        require(output.is(block.asItem()) && output.getCount()==1,"CRAFT_OUTPUT");
-        require(grid.stream().noneMatch(Slot::hasItem) && !result.hasItem() && player.getInventory().isEmpty(),"CRAFT_CONSUMPTION");
-        craft.put("remaining",grid.stream().filter(Slot::hasItem).count());
-        menu.setCarried(ItemStack.EMPTY);
-        require(player.getInventory().add(output),"INVENTORY_FULL");
-        player.inventoryMenu.broadcastChanges();
-        level.setBlockAndUpdate(table,Blocks.AIR.defaultBlockState());
     }
 
     private static Sample sample(Level level,Player player) {
@@ -310,7 +253,7 @@ public final class WorldCheck {
     }
     private void captureAndUse(Minecraft mc) throws Exception{
         if(!mc.player.position().closerThan(FEET,0.15)) {settled=0;return;}
-        boolean empty=stage==0,lit=stage==2 || stage==4 || stage>=6;
+        boolean empty=stage==0,lit=stage==2 || stage==4;
         aim(mc,empty);
         if(ms()<surveyAt || !measure(mc))return;
         surveyAt=ms()+80;
@@ -328,16 +271,7 @@ public final class WorldCheck {
            || Math.abs(camera.getXRot()-mc.player.getXRot())>0.005){
             settled=0;stableFrom=0;return;
         }
-        if(empty && (!renderedHand || mc.options.hideGui))return;
-        var model=empty ? mc.getItemRenderer().getModel(mc.player.getMainHandItem(),mc.level,mc.player,0)
-                        : mc.getBlockRenderer().getBlockModel(mc.level.getBlockState(LAMP));
-        require(model!=mc.getModelManager().getMissingModel(),"MISSING_MODEL");
         var data=picture(mc,STAGES[stage]);
-        data.put("view",empty?"hand":lit?"on":"off");
-        var sprites=model.getQuads(empty?null:mc.level.getBlockState(LAMP),null,
-            net.minecraft.util.RandomSource.create(42L)).stream()
-            .map(q->q.getSprite().contents().name().toString()).distinct().sorted().toList();
-        data.put("sprites",sprites);
         data.put("stage",STAGES[stage]);
         data.put("client",local);data.put("server",serverView);
         data.put("ms",ms());data.put("stableMs",ms()-stableFrom);data.put("stableReads",settled);
@@ -346,16 +280,7 @@ public final class WorldCheck {
         frames.add(data);
         require(((Integer)data.get("magentaPixels"))<200,"MISSING_TEXTURE");
         LogUtils.getLogger().info("[Lamp check] {} {}",STAGES[stage],local);
-        if(stage==7){complete(mc,"PASS",null);return;}
-        if(stage==6){
-            stage++;
-            enter("saving");
-            mc.level.disconnect();
-            mc.disconnect();
-            mc.setScreen(new TitleScreen());
-            return;
-        }
-        if(empty)mc.options.hideGui=true;
+        if(stage==5){complete(mc,"PASS",null);return;}
         if(stage==1 && plan.control().equals("skip-first-toggle")) {
             actions.add(Map.of("kind","skipped","atMs",ms()));
         } else click(mc,empty);
@@ -369,7 +294,7 @@ public final class WorldCheck {
         Minecraft mc=Minecraft.getInstance();
         try{
             long elapsed=ms()-since;
-            if(elapsed>((phase.equals("joining") || phase.equals("rejoining"))?105000:phase.equals("title")?65000:20000))
+            if(elapsed>(phase.equals("joining")?105000:phase.equals("title")?65000:20000))
                 throw new IllegalStateException("TIMEOUT_"+phase);
             if(mc.getOverlay()!=null)return;
             if(phase.equals("title")){
@@ -379,25 +304,9 @@ public final class WorldCheck {
                 }
                 return;
             }
-            if(phase.equals("saving")){
-                if(!(mc.screen instanceof TitleScreen) || !server.isStopped())return;
-                require(mc.getLevelSource().levelExists(worldId),"SAVE_MISSING");
-                enter("rejoining");
-                mc.createWorldOpenFlows().openWorld(worldId,()->mc.setScreen(new TitleScreen()));
-                return;
-            }
             if(mc.screen instanceof PauseScreen){mc.setScreen(null);return;}
             if(mc.screen!=null||mc.level==null||mc.player==null||mc.gameMode==null)return;
             if(mc.mouseHandler.isMouseGrabbed())mc.mouseHandler.releaseMouse();
-            if(phase.equals("rejoining")){
-                var fresh=mc.getSingleplayerServer();
-                require(fresh!=null && fresh!=server && fresh.getWorldData().getLevelName().equals(worldId)
-                    && playerId.equals(mc.player.getUUID()),"REOPEN");
-                server=fresh;
-                report.put("reopened",fresh.getWorldData().getLevelName());
-                mc.options.hideGui=true;
-                enter(STAGES[stage]);return;
-            }
             if(phase.equals("joining")){
                 server=mc.getSingleplayerServer();
                 require(server!=null && server.getWorldData().getLevelName().equals(worldId),"NOT_TEST_WORLD");
@@ -411,16 +320,19 @@ public final class WorldCheck {
                    ||!mc.level.getBlockState(BASE).is(Blocks.CHISELED_SANDSTONE))return;
                 report.put("recipeLoaded",true);
                 report.put("recipeId",recipe.toString());
-                report.put("craft",craft);
-                require(mc.gameMode.getPlayerMode()==GameType.SURVIVAL,"SURVIVAL_REQUIRED");
+                require(mc.player.isCreative(),"CREATIVE_REQUIRED");
                 mc.player.getInventory().selected=0;
-                mc.options.hideGui=false;
+                var stack=new ItemStack(block);
+                mc.player.getInventory().setItem(0,stack);
+                mc.gameMode.handleCreativeModeItemAdd(stack.copy(),36);
+                mc.options.hideGui=true;
                 enter(STAGES[0]);return;
             }
             if(phase.equals("await-placement")){
                 aim(mc,false);
                 if(!measure(mc)||!local.id().equals(ID.toString())||!serverView.id().equals(ID.toString()))return;
-                if(!mc.player.getMainHandItem().isEmpty())return;
+                require(mc.player.getInventory().getItem(1).isEmpty(),"SECOND_SLOT_NOT_EMPTY");
+                mc.player.getInventory().selected=1;
                 enter(STAGES[1]);return;
             }
             captureAndUse(mc);

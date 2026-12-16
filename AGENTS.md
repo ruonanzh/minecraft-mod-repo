@@ -8,7 +8,6 @@ Game Helper is read-only. Never bypass session boundaries with shell commands.
 - `mod-repo.json` records the target build and main JAR layout.
 - [The documentation index](docs/INDEX.md) links to the original examples in `reference/`.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
-- `mod-creator` routes examples to `interaction`, `item-block`, `recipe-loot` and `texture-model`.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.
 - `editors/minecraft_mod_page/` handles player feedback. Keep pages under the bound project's `.preview/`.
 - `scripts/` contains maintainer checks.

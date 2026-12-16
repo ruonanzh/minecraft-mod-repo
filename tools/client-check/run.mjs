@@ -1,0 +1,54 @@
+import fs from "node:fs";
+import { join, dirname } from "node:path";
+import { runGradle } from "../../.pi/lib/mod-build.ts";
+
+// Compile only the independent probe. A fresh project prevents stale classes
+// and concurrent runs sharing the runClient working directory.
+export async function runProbe(
+  paths,
+  id,
+  folder,
+  signal,
+  compileOnly = false,
+  offline = false,
+) {
+  const kind = id === "waystation-lamp" ? "world-check" : "acceptance";
+  const source = join(import.meta.dirname, kind);
+  const project = fs.mkdtempSync(join(paths.buildRoot, "check-"));
+  const temp = fs.mkdtempSync(join(dirname(paths.buildRoot), "t-"));
+  try {
+    for (const file of [
+      "src",
+      "build.gradle",
+      "settings.gradle",
+      "gradle.properties",
+    ])
+      fs.cpSync(join(source, file), join(project, file), { recursive: true });
+    const env = {
+      PI_CHECK_GAME: folder,
+      PI_CHECK_BUILD: join(project, "build"),
+      TEMP: temp,
+      TMP: temp,
+      TMPDIR: temp,
+    };
+    const limit = AbortSignal.timeout(900000);
+    return await runGradle(
+      paths,
+      project,
+      [
+        ...(offline ? ["--offline"] : []),
+        compileOnly ? "classes" : "runClient",
+      ],
+      signal ? AbortSignal.any([signal, limit]) : limit,
+      env,
+    );
+  } finally {
+    for (const dir of [project, temp])
+      fs.rmSync(dir, {
+        force: true,
+        recursive: true,
+        maxRetries: 5,
+        retryDelay: 250,
+      });
+  }
+}

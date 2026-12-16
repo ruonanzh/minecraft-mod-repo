@@ -1,0 +1,91 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { checkGamePaths } from "../lib/game-paths.ts";
+import { layout, resolveJava } from "../lib/runtime-java.ts";
+import { inspectGame } from "../lib/inspect.ts";
+
+export default function (pi: ExtensionAPI) {
+  pi.registerTool({
+    name: "inspect_game_code",
+    label: "Inspect Game Code",
+    description:
+      "Search local Minecraft Java Edition and NeoForge JAR paths. Read resources, recipes or available Java source. Look up translations and Java member signatures.",
+    promptSnippet:
+      "Check exact game resources, localized names and API signatures for the selected build.",
+    promptGuidelines: [
+      "Use search for entry paths. Use read for an exact path. Use members for signatures when source is unavailable.",
+    ],
+    parameters: Type.Object({
+      action: Type.Union([
+        Type.Literal("search"),
+        Type.Literal("read"),
+        Type.Literal("translate"),
+        Type.Literal("members"),
+      ]),
+      query: Type.String({
+        description:
+          "Path fragment, exact entry path, language key or text, or fully qualified Java class name. Use $ for nested classes.",
+      }),
+      locale: Type.Optional(
+        Type.String({
+          description: "Language code for translate. Default en_us.",
+        }),
+      ),
+      offset: Type.Optional(
+        Type.Integer({ minimum: 0, description: "Zero-based result offset." }),
+      ),
+      limit: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: 100,
+          description: "Maximum rows. Default 40.",
+        }),
+      ),
+    }),
+    async execute(_id, q, signal, _u, ctx) {
+      const { launcherRoot, minecraftVersion, loaderVersion } = checkGamePaths(
+        ctx.cwd,
+      );
+      let javap: string | undefined;
+      if (q.action === "members") {
+        try {
+          javap = (await resolveJava(launcherRoot, true, false, signal)).javap;
+        } catch (e) {
+          if (!(e instanceof Error && e.message === "JAVA_21_MISSING")) throw e;
+        }
+      }
+      const r = await inspectGame(
+        { launcherRoot, minecraftVersion, loaderVersion, ...layout(), javap },
+        q,
+        signal,
+        ctx.cwd,
+      );
+      const partial = r.missing.length > 0 || r.next !== null;
+      const text = [
+        (partial ? "PARTIAL" : "PASS") +
+          " Minecraft " +
+          minecraftVersion +
+          " / NeoForge " +
+          loaderVersion +
+          " | " +
+          r.total +
+          " rows",
+        ...r.source.map((path, i) => "[" + (i + 1) + "] " + path),
+        ...(q.action === "members"
+          ? ["Signatures only. No method bodies."]
+          : []),
+        ...r.page,
+        ...r.missing.map((m) => "Missing: " + m),
+        ...(r.next !== null
+          ? ["NEXT: Repeat with offset=" + r.next + "."]
+          : partial
+            ? ["NEXT: Check the exact entry path and matching local files."]
+            : []),
+      ].join("\n");
+      return {
+        content: [{ type: "text", text }],
+        details: { ...r, minecraftVersion, loaderVersion },
+      };
+    },
+  });
+}

@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32 } from "node:zlib";
+function zip(parts) {
+  const members = [];
+  const directory = [];
+  let offset = 0;
+  for (const [path, xml] of Object.entries(parts)) {
+    const name = Buffer.from(path);
+    const data = Buffer.from(xml, "utf8");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(33, 12); // 1980-01-01 in the ZIP date format.
+    local.writeUInt32LE(crc32(data), 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    local.copy(central, 6, 4, 28);
+    central.writeUInt32LE(offset, 42);
+    members.push(local, name, data);
+    directory.push(central, name);
+    offset += local.length + name.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(directory.length / 2, 8);
+  end.writeUInt16LE(directory.length / 2, 10);
+  end.writeUInt32LE(
+    directory.reduce((length, member) => length + member.length, 0),
+    12,
+  );
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...members, ...directory, end]);
+}
+import { inspectGame } from "../.pi/lib/inspect.ts";
+test("local evidence, paging and cancellation", async (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "inspect-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const paths = {
+    launcherRoot: root,
+    minecraftVersion: "1.21.1",
+    loaderVersion: "21.1.268",
+    gradleHome: root,
+  };
+  const put = (file, data) => {
+    const dest = join(root, file);
+    fs.mkdirSync(join(dest, ".."), { recursive: true });
+    fs.writeFileSync(dest, data);
+  };
+  const ask = (action, query, extra = {}, signal) =>
+    inspectGame(paths, { action, query, ...extra }, signal);
+  put(
+    "versions/1.21/1.21.jar",
+    zip({ "data/minecraft/recipe/paper.json": "wrong" }),
+  );
+  assert.ok((await ask("search", "paper")).missing.length);
+  const recipe = "data/minecraft/recipe/paper.json";
+  put(
+    "versions/1.21.1/1.21.1.jar",
+    zip({
+      [recipe]: "{}",
+      "assets/minecraft/lang/en_us.json": JSON.stringify({
+        "item.minecraft.paper": "Paper",
+        "item.example.paper": "Second",
+      }),
+    }),
+  );
+  assert.equal((await ask("search", "paper")).total, 1);
+  assert.match((await ask("read", recipe)).page.join(""), /\{\}/);
+  assert.equal((await ask("translate", "paper", { limit: 1 })).next, 1);
+  assert.match(
+    (await ask("translate", "paper", { offset: 1 })).page.join(""),
+    /Second/,
+  );
+  put(
+    "caches/modules-2/files-2.1/net.neoforged/neoforge/21.1.268/abc/neoforge-21.1.268-sources.jar",
+    zip({ "x/Test.java": "class Test {\n void run(){}\n}" }),
+  );
+  assert.match((await ask("read", "x/Test.java")).page.join(""), /run/);
+  await assert.rejects(ask("read", "../../private"));
+  await assert.rejects(ask("search", "paper", { limit: 0 }));
+  const controller = new AbortController();
+  const pending = ask("search", "paper", {}, controller.signal);
+  controller.abort();
+  await assert.rejects(pending);
+});
+test("registers one read-only query tool", async () => {
+  const { importTestExtension } = await import("./extension-test-stubs.mjs");
+  const ext = await importTestExtension(
+    "../.pi/extensions/inspect-game-code.ts",
+  );
+  const tools = [];
+  ext.default({
+    registerTool(tool) {
+      tools.push(tool.name);
+    },
+  });
+  assert.deepEqual(tools, ["inspect_game_code"]);
+});
+test("mapped and cached game files stay version-specific", async (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "mapped-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const paths = {
+    launcherRoot: root,
+    minecraftVersion: "1.21.1",
+    loaderVersion: "21.1.268",
+    gradleHome: root,
+    buildRoot: root,
+  };
+  const put = (file, parts) => {
+    const dest = join(root, file);
+    fs.mkdirSync(join(dest, ".."), { recursive: true });
+    fs.writeFileSync(dest, zip(parts));
+  };
+  const ask = (action, query) => inspectGame(paths, { action, query });
+  const dir = "mod/build/moddev/artifacts/neoforge-21.1.";
+  put(dir + "267.jar", { "net/Wrong.class": "bad" });
+  put(dir + "268.jar", { "net/Wrong.class": "stale" });
+  const hash = "a".repeat(40);
+  const prefix =
+    "caches/neoformruntime/intermediate_results/binaryWithNeoForge_" + hash;
+  put(prefix + "_output.jar", {
+    "net/Match.class": "mapped",
+    "net/neoforged/Event.class": "neo",
+  });
+  fs.writeFileSync(
+    join(root, prefix + ".txt"),
+    JSON.stringify({
+      type: "binaryWithNeoForge",
+      hashValue: hash,
+      components: {
+        "injectSource[0].cache-key": {
+          annotation:
+            " from /mc-1.21.1-neo-21.1.268-mdg-2.0.150/gradle-home/caches/modules-2/files-2.1/net.neoforged/neoforge/21.1.268/abc/neoforge-21.1.268-universal.jar",
+        },
+      },
+    }),
+  );
+  put(
+    "caches/modules-2/files-2.1/net.neoforged/neoforge/21.1.268/abc/neoforge-21.1.268-sources.jar",
+    { "net/Match.java": "class Match {}" },
+  );
+  put("caches/neoformruntime/artifacts/minecraft_1.21.1_client.jar", {
+    "data/minecraft/recipe/oak_planks.json": "{}",
+  });
+  assert.equal((await ask("search", "Wrong")).total, 0);
+  assert.match((await ask("read", "net/Match.java")).page.join(""), /Match/);
+  assert.deepEqual((await ask("members", "net.Match")).missing, ["JDK javap"]);
+  assert.match(
+    (await ask("members", "net.neoforged.Event")).classFile,
+    /binaryWithNeoForge/,
+  );
+  paths.minecraftVersion = "1.21.2";
+  assert.equal((await ask("members", "net.Match")).classFile, undefined);
+  paths.minecraftVersion = "1.21.1";
+  assert.equal(
+    (await ask("read", "data/minecraft/recipe/oak_planks.json")).total,
+    1,
+  );
+});

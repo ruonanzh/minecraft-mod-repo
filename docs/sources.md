@@ -55,3 +55,19 @@ The runtime checks local Java first. It uses the JDK archive only when required.
 The optional `MINECRAFT_BOOTSTRAP` directory can supply existing MDK and Gradle archives. Both still need the pinned digests.
 The downloader in `.pi/lib/runtime-files.ts` streams to temporary files and checks size and digest before publication.
 The launcher keeps existing files when their digests conflict. Setup checks the published runtime before activating a planned binding.
+
+## A2. Project, inspection and installation
+
+The AOTA and STS2 revisions are the ones in Shared implementation.
+The following files supplied workflow and test patterns. The implementation targets Java and NeoForge.
+
+| Source | Reference paths | Adaptation |
+|---|---|---|
+| AOTA | `.pi/extensions/inspect-game-code.ts`, `scripts/test-inspect-game-code.mjs` | Keep translation, search and bounded reads. Query local archives through `tools/inspect-game/query.mjs`. |
+| STS2 | `sts2-mod-repo/.pi/extensions/inspect-game-api.ts`, `.pi/extensions/mod-lint.ts`, `.pi/lib/mod-deps.ts`, `sts2-mod-repo/scripts/test-mod-install-deps.mjs` | Query Java members. Report build errors separately from artifact validation. Check NeoForge dependency ranges. |
+| AOTA | `.pi/extensions/mod-lint.ts`, `.pi/extensions/mod-install.ts`, `.pi/lib/mod-identity.ts`, `.pi/lib/mod-artifacts.ts`, `.pi/lib/mod-installation.ts`, `aota-mod-repo/scripts/test-mod-install.mjs` | Replace patch directories with a single main JAR. Check ownership against the receipt and digest before replacement or deletion. |
+| AOTA and STS2 | AOTA `aota-mod-repo/tools/headless-test/run.mjs` and `aota-mod-repo/scripts/test-headless-test.mjs`. STS2 `sts2-mod-repo/tools/headless-test/run.ts` | Keep a project argument and isolated runs. Use Node argument parsing and the shared process helper in the development workflow. |
+| Local prototypes, 2026-12-16 | `setup-dev.ps1`, `build.ps1`, `acceptance/`, `world-check/` | Split initialization, Gradle builds and client checks in `tools/mod-dev/run.ts`. Test the release JAR with separate probes in `tools/client-check/`. |
+
+The manifest reader uses [smol-toml](../THIRD_PARTY_LICENSES.md) from AOTA's `vendor/smol-toml/`.
+The checks use the pinned MDK and JDK 21. Test output stays in the mod directory.

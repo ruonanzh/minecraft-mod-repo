@@ -1,0 +1,360 @@
+// Project isolation follows AOTA and STS2 tools/headless-test. Build settings follow the 1.21.1 pilot.
+import fs from "node:fs";
+import { join, dirname, resolve, delimiter } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { developmentPaths } from "./runtime.ts";
+import { safe } from "./runtime-files.ts";
+import { runProcess } from "./proc.ts";
+import { openZip } from "./zip.ts";
+import { parse } from "../../vendor/smol-toml/index.cjs";
+
+const repo = resolve(import.meta.dirname, "../..");
+const config = JSON.parse(fs.readFileSync(join(repo, "mod-repo.json"), "utf8"));
+const c = config.compile;
+export const toolchain = {
+  minecraft: config.game.version,
+  neoforge: config.runtime.version,
+  jdk: c.sdkMajor,
+  gradle: c.gradleVersion,
+  modDevGradle: c.modDevGradleVersion,
+  mdkRevision: c.mdk.revision,
+  wrapperJarSha256: c.wrapperJarSha256,
+  gradleDistributionSha256: c.gradleDistributionSha256,
+  mdkSha256: c.mdk.archiveSha256,
+};
+const hash = (data: string | Buffer) =>
+  createHash("sha256").update(data).digest("hex");
+export const toolchainSha256 = hash(JSON.stringify(toolchain));
+type Paths = Awaited<ReturnType<typeof developmentPaths>>;
+export function modDirectory(cwd: string, name: string) {
+  if (
+    !/^[^<>:"/\\|?*\x00-\x1f]+$/u.test(name) ||
+    /[. ]$/.test(name) ||
+    /^(con|nul|prn|aux|com\d|lpt\d)(\.|$)/i.test(name)
+  )
+    throw Error("INVALID_MOD_DIR: Supply one directory name.");
+  const root = resolve(cwd, "your_mods", name);
+  safe(root);
+  return root;
+}
+function files(root: string, path: string): string[] {
+  const full = join(root, path);
+  const s = safe(full);
+  if (!s) return [];
+  if (s.isDirectory())
+    return fs
+      .readdirSync(full)
+      .sort()
+      .flatMap((child) => files(root, path + "/" + child));
+  if (!s.isFile()) throw Error("INVALID_INPUT: Expected a regular file.");
+  return [path];
+}
+function inputs(root: string) {
+  return [
+    "src",
+    "gradle",
+    "build.gradle",
+    "settings.gradle",
+    "gradle.properties",
+    "gradlew",
+    "gradlew.bat",
+  ].flatMap((path) => files(root, path));
+}
+export function inputSha256(root: string) {
+  return hash(
+    JSON.stringify(
+      inputs(root).map((file) => [
+        file,
+        hash(fs.readFileSync(join(root, file))),
+      ]),
+    ),
+  );
+}
+function create(root: string, file: string, data: string | Buffer) {
+  const path = join(root, file);
+  safe(path);
+  fs.mkdirSync(dirname(path), { recursive: true });
+  fs.writeFileSync(path, data, {
+    flag: "wx",
+    mode: file === "gradlew" ? 0o755 : 0o644,
+  });
+}
+const wrapper = "gradle/wrapper/gradle-wrapper.jar";
+const props = "gradle/wrapper/gradle-wrapper.properties";
+function wrapperFiles(p: Paths, local = false) {
+  const zip = openZip(p.mdk);
+  const prefix = c.mdk.repository.split("/")[1] + "-" + c.mdk.revision + "/";
+  const read = (file: string) => zip.read(prefix + file);
+  const jar = read(wrapper);
+  if (hash(jar) !== c.wrapperJarSha256) throw Error("WRAPPER_DIGEST");
+  return {
+    [wrapper]: jar,
+    [props]: Buffer.from(
+      "distributionUrl=" +
+        (local
+          ? pathToFileURL(p.dist).href
+          : "https://services.gradle.org/distributions/gradle-" +
+            c.gradleVersion +
+            "-bin.zip") +
+        "\ndistributionSha256Sum=" +
+        c.gradleDistributionSha256 +
+        "\n",
+    ),
+  };
+}
+const manifest = "src/main/resources/META-INF/neoforge.mods.toml";
+export async function initMod(
+  cwd: string,
+  name: string,
+  template = "blank",
+  modId?: string,
+  signal?: AbortSignal,
+) {
+  const root = modDirectory(cwd, name);
+  if (!["blank", "hello-pi", "pi-lamp"].includes(template))
+    throw Error("INVALID_TEMPLATE");
+  const id =
+    template === "blank"
+      ? (modId ?? name.replaceAll("-", "_"))
+      : template.replaceAll("-", "_");
+  if ((modId && id !== modId) || !/^[a-z][a-z0-9_]{1,63}$/.test(id))
+    throw Error(
+      "INVALID_MOD_ID: Use a lowercase mod ID. Keep sample IDs unchanged.",
+    );
+  for (const f of [
+    "src",
+    "gradle",
+    "build.gradle",
+    "settings.gradle",
+    "gradle.properties",
+    "gradlew",
+    "gradlew.bat",
+    "build",
+    "TEMPLATE_LICENSE.txt",
+  ]) {
+    if (safe(join(root, f)))
+      throw Error("PROJECT_EXISTS: Keep the existing project.");
+  }
+  const p = await developmentPaths(cwd, signal);
+  const zip = openZip(p.mdk);
+  const prefix = c.mdk.repository.split("/")[1] + "-" + c.mdk.revision + "/";
+  const generated: Record<string, string | Buffer> = {
+    ...wrapperFiles(p),
+    "gradle.properties":
+      "org.gradle.java.installations.auto-download=false\norg.gradle.caching=true\norg.gradle.jvmargs=-Xmx1400m\n",
+    "settings.gradle": `pluginManagement {
+    repositories {
+        maven { url = 'https://maven.neoforged.net/releases' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = '${id}'
+`,
+    "build.gradle": `plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '${c.modDevGradleVersion}'
+}
+version = '1.0.0'
+group = 'dev.gameragent'
+base { archivesName = '${id}' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(${c.sdkMajor})
+neoForge {
+    enable {
+        version = '${toolchain.neoforge}'
+        disableRecompilation = true
+    }
+    mods {
+        create('${id}') { sourceSet(sourceSets.main) }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+`,
+  };
+  for (const file of ["gradlew", "gradlew.bat", "TEMPLATE_LICENSE.txt"])
+    generated[file] = zip.read(prefix + file);
+  if (template === "blank")
+    generated["src/main/java/dev/gameragent/Main.java"] =
+      `package dev.gameragent;
+import net.neoforged.fml.common.Mod;
+@Mod("${id}")
+public final class Main {}
+`;
+  else {
+    const reference = join(repo, "reference", template);
+    for (const f of files(reference, "src"))
+      generated[f] = fs.readFileSync(join(reference, f));
+  }
+  if (!generated[manifest]) {
+    const source = fs.readFileSync(
+      join(repo, "reference/pi-lamp", manifest),
+      "utf8",
+    );
+    generated[manifest] = source
+      .replaceAll("pi_lamp", id)
+      .replace(
+        /^displayName=.*$/m,
+        'displayName="' + (template === "blank" ? id : "Hello Pi") + '"',
+      )
+      .replace(
+        /^description=.*$/m,
+        'description="' +
+          (template === "blank" ? id : "Toggle a clock on the title screen.") +
+          '"',
+      );
+  }
+  for (const [file, data] of Object.entries(generated))
+    create(root, file, data);
+  return root;
+}
+
+export async function runGradle(
+  p: Paths,
+  project: string,
+  args: string[],
+  signal?: AbortSignal,
+  env?: NodeJS.ProcessEnv,
+) {
+  const temp = join(p.buildRoot, "temp");
+  safe(temp);
+  fs.mkdirSync(temp, { recursive: true });
+  const win = process.platform === "win32";
+  const vars = {
+    ...process.env,
+    JAVA_HOME: p.javaHome,
+    GRADLE_USER_HOME: p.gradleHome,
+    TEMP: temp,
+    TMP: temp,
+    TMPDIR: temp,
+    ...env,
+    JAVA_TOOL_OPTIONS:
+      "-Duser.language=en -Dfile.encoding=UTF-8" +
+      (win
+        ? " -Djavax.net.ssl.trustStoreType=Windows-ROOT -Djavax.net.ssl.trustStore=NONE"
+        : ""),
+  };
+  const pathKey =
+    Object.keys(vars).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  Object.assign(vars, {
+    [pathKey]: join(p.javaHome, "bin") + delimiter + (process.env.PATH ?? ""),
+  });
+  // Use the verified local distribution without recording a machine path in the project.
+  const launcher = fs.mkdtempSync(join(p.buildRoot, "w-"));
+  try {
+    for (const [file, data] of Object.entries(wrapperFiles(p, true)))
+      create(launcher, file, data);
+    return await runProcess(
+      p.java,
+      [
+        "-classpath",
+        join(launcher, wrapper),
+        "org.gradle.wrapper.GradleWrapperMain",
+        "--no-daemon",
+        "--console=plain",
+        "--max-workers=4",
+        ...args,
+      ],
+      { cwd: project, env: vars, signal, timeoutMs: 1200000 },
+    );
+  } finally {
+    fs.rmSync(launcher, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+export function firstDiagnostic(output: string) {
+  const lines = output.split(/\r?\n/);
+  let start = lines.findIndex((l) => /\.java:\d+: error:/.test(l));
+  if (start < 0) start = lines.findIndex((l) => l.includes("What went wrong:"));
+  if (start < 0) start = Math.max(0, lines.length - 10);
+  const block = lines.slice(start, start + 10);
+  const next = block.findIndex((l, i) => i > 0 && /\.java:\d+: error:/.test(l));
+  return block
+    .slice(0, next < 0 ? undefined : next)
+    .join("\n")
+    .slice(0, 1800);
+}
+export function readBuildRecord(root: string) {
+  const path = join(root, "build/record.json");
+  safe(path);
+  return JSON.parse(fs.readFileSync(path, "utf8"));
+}
+function publish(root: string, file: string, data: Buffer | string) {
+  const target = join(root, file);
+  safe(target);
+  const tmp = file + "." + randomUUID() + ".tmp";
+  create(root, tmp, data);
+  fs.renameSync(join(root, tmp), target);
+}
+export async function buildMod(
+  cwd: string,
+  name: string,
+  offline = false,
+  signal?: AbortSignal,
+) {
+  const root = modDirectory(cwd, name);
+  const p = await developmentPaths(cwd, signal);
+  const input = inputSha256(root);
+  const project = fs.mkdtempSync(join(p.buildRoot, "b-"));
+  try {
+    for (const file of inputs(root))
+      create(project, file, fs.readFileSync(join(root, file)));
+    if (input !== inputSha256(project)) throw Error("INPUT_CHANGED");
+    for (const [file, data] of Object.entries(wrapperFiles(p))) {
+      const path = join(project, file);
+      if (!safe(path)?.isFile() || !fs.readFileSync(path).equals(data))
+        throw Error("WRAPPER_MISMATCH: Check the pinned Gradle Wrapper.");
+    }
+    const result = await runGradle(
+      p,
+      project,
+      [...(offline ? ["--offline"] : []), "build"],
+      signal,
+    );
+    if (result.code !== 0)
+      throw Error(
+        "BUILD_FAILED: " +
+          firstDiagnostic(result.stderr + "\n" + result.stdout).replaceAll(
+            project,
+            root,
+          ),
+      );
+    const jars = files(project, "build/libs").filter(
+      (f) =>
+        /^build\/libs\/[^/]+\.jar$/.test(f) &&
+        !/-((test-)?sources|javadoc|dev)\.jar$/.test(f),
+    );
+    if (jars.length !== 1)
+      throw Error("MAIN_JAR_COUNT: Expected one main JAR.");
+    const jar = jars[0];
+    const data = fs.readFileSync(join(project, jar));
+    const toml = openZip(data).read("META-INF/neoforge.mods.toml").toString();
+    const { mods } = parse(toml) as { mods?: Record<string, unknown>[] };
+    if (!Array.isArray(mods) || mods.length !== 1)
+      throw Error("INVALID_MANIFEST");
+    const { modId, version } = mods[0];
+    if (
+      typeof modId !== "string" ||
+      typeof version !== "string" ||
+      !modId ||
+      !version
+    )
+      throw Error("INVALID_MANIFEST");
+    const record = {
+      modId,
+      version,
+      inputSha256: input,
+      jar,
+      jarSha256: hash(data),
+      toolchain,
+      toolchainSha256,
+    };
+    signal?.throwIfAborted();
+    if (input !== inputSha256(root) || input !== inputSha256(project))
+      throw Error("INPUT_CHANGED: Rebuild after editing.");
+    publish(root, jar, data);
+    publish(root, "build/record.json", JSON.stringify(record, null, 2) + "\n");
+    return record;
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true, maxRetries: 3 });
+  }
+}

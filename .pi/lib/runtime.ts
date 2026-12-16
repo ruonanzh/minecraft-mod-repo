@@ -1,6 +1,12 @@
-import { developmentPaths } from "./runtime-java.ts";
+import { developmentPaths, developmentPrerequisites } from "./runtime-java.ts";
 import { play } from "./runtime-play.ts";
-import { assertGameBinding, PathIssue } from "./game-paths.ts";
+import {
+  assertGameBinding,
+  launcherRepairNext,
+  PathIssue,
+} from "./game-paths.ts";
+import { RuntimeIssue, runtimeFileIssue } from "./runtime-diagnostics.ts";
+
 export { developmentPaths };
 type Mode = "play" | "development";
 
@@ -30,103 +36,146 @@ export async function runRuntime(
     throw Error(
       "INVALID_TARGET: Use gametest or client with development mode.",
     );
+
+  const selection =
+    mode === "play" ? "play" : "development/" + (target ?? "gametest");
+  const action = install ? "Install runtime" : "Check runtime";
+  const fail = (
+    code: string,
+    component: string,
+    diagnostic: string,
+    next: string,
+  ) =>
+    report("FAIL", mode, [
+      `${code} [${component}]. ${action} (${selection}). ${diagnostic}`,
+      "NEXT: " + next,
+    ]);
   if (install && installing)
-    throw Error("RUNTIME_BUSY: Wait for the current installation.");
+    return fail(
+      "RUNTIME_BUSY",
+      "runtime installation",
+      "An installation is already running.",
+      "Wait for the current installation to finish and review its result.",
+    );
   if (install) installing = true;
   try {
     signal?.throwIfAborted();
-    if (mode === "play") await play(cwd, install, signal);
+    let missing: string[];
+    if (mode === "play") missing = await play(cwd, install, signal);
     else {
-      const paths = await developmentPaths(cwd, signal, install);
-      const client = target === "client";
-      let missing: string[];
-      if (client) {
+      const {
+        paths,
+        tools,
+        missing: prerequisites,
+      } = await developmentPrerequisites(cwd, signal, install);
+      missing = prerequisites;
+      if (target === "client") {
         const { modLensMissing, prepareModLens } = await import("./modlens.ts");
-        if (install) await prepareModLens(paths.buildRoot, signal);
-        missing = modLensMissing(paths.buildRoot);
+        if (install && !missing.length)
+          await prepareModLens(paths.buildRoot, signal);
+        missing.push(...modLensMissing(paths.buildRoot));
       } else {
-        const { gameTestReadinessMissing, prepareGameTest } =
+        const { gameTestMissing, gameTestReadinessMissing, prepareGameTest } =
           await import("../../tools/game-test/runtime.ts");
-        if (install) await prepareGameTest(cwd, paths, signal);
-        missing = await gameTestReadinessMissing(cwd, paths, signal);
+        if (tools) {
+          const development = { ...paths, ...tools };
+          if (install && !missing.length)
+            await prepareGameTest(cwd, development, signal);
+          missing.push(
+            ...(await gameTestReadinessMissing(cwd, development, signal)),
+          );
+        } else missing.push(...gameTestMissing(paths.gradleHome));
       }
-      signal?.throwIfAborted();
       assertGameBinding(cwd, paths.binding);
-      if (missing.length)
-        return report("FAIL", mode, [
-          "Missing or invalid: " + missing.join(", "),
-          "NEXT: Run install_runtime with mode development and target " +
-            (target ?? "gametest") +
-            ".",
-        ]);
     }
     signal?.throwIfAborted();
+    if (missing.length) {
+      const names = missing.slice(0, 15).join(", ");
+      const more = missing.length > 15 ? ` (${missing.length - 15} more)` : "";
+      return fail(
+        install ? "RUNTIME_INCOMPLETE" : "RUNTIME_MISSING",
+        mode === "play"
+          ? "play files"
+          : target === "client"
+            ? "client prerequisites"
+            : "GameTest prerequisites",
+        "Missing or invalid: " + names + more + ".",
+        install
+          ? "Inspect the named dependencies before retrying."
+          : "For requested setup, run install_runtime with mode " +
+              mode +
+              (mode === "development"
+                ? " and target " + (target ?? "gametest")
+                : "") +
+              ".",
+      );
+    }
     return report("PASS", mode, [
-      mode === "play"
-        ? "Minecraft 1.21.1, Java 21 and NeoForge 21.1.268 files are ready."
-        : "JDK 21, the MDK, Wrapper and Gradle 9.2.1 distribution are ready. " +
-          (target === "client"
-            ? "ModLens archives passed checks. The client needs a graphical desktop."
-            : "GameTest development preparation passed.") +
-          " Gradle may download other dependencies.",
+      `${action} (${selection}) verified. ` +
+        (mode === "play"
+          ? "Minecraft Java Edition 1.21.1, Java 21 and NeoForge 21.1.268 files are ready for the bound instance."
+          : "Minecraft Java Edition 1.21.1, JDK 21, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle 9.2.1 distribution passed checks. " +
+            (target === "client"
+              ? "ModLens 1.6.30 and Zod 3.25.76 archives passed checks. The client needs a graphical desktop."
+              : "GameTest development preparation for NeoForge 21.1.268 passed.") +
+            " Gradle may download other dependencies."),
     ]);
   } catch (error) {
     signal?.throwIfAborted();
-    const msg = error instanceof Error ? error.message : "";
-    const missing = [
-      "JAVA_21_MISSING",
-      "PLAY_MISSING",
-      "MDK_OR_GRADLE_MISSING",
-    ];
-    if (missing.includes(msg))
-      return report("FAIL", mode, [
-        msg,
-        "NEXT: For requested setup, run install_runtime with mode " +
-          mode +
-          (target ? " and target " + target : "") +
-          ".",
-      ]);
-    const launcherGameFile =
-      error instanceof PathIssue ? error.launcherGameFile : undefined;
-    if (launcherGameFile)
-      return report("FAIL", mode, [
-        "Vanilla game files are missing or inconsistent.",
-        JSON.stringify(launcherGameFile).replace(
-          /[^ -~]/g,
-          (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
-        ),
-        "NEXT: Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.",
-      ]);
-    if (error instanceof PathIssue)
-      return report("FAIL", mode, [
-        "Invalid instance binding.",
-        "NEXT: Run check_game_paths and resolve the reported issue.",
-      ]);
-    if (msg === "LAUNCHER_BUSY")
-      return report("FAIL", mode, [
-        "Minecraft or the launcher may be running.",
-        "NEXT: Close Minecraft and the launcher, then retry.",
-      ]);
-    if (
-      [
-        "REDIRECTED_RUNTIME_PATH",
-        "VERSION_CONFLICT",
-        "EXISTING_FILE_CONFLICT",
-        "PROFILE_CHANGED",
-        "UNVERIFIED_RUNTIME",
-      ].includes(msg)
-    )
-      return report("FAIL", mode, [
-        msg,
-        "NEXT: Review the existing launcher files with the player before retrying.",
-      ]);
-    const code = /^[A-Z][A-Z_0-9]+$/.test(msg)
-      ? msg
-      : (error as NodeJS.ErrnoException)?.code;
+    if (error instanceof RuntimeIssue)
+      return fail(error.code, error.component, error.diagnostic, error.next);
+    if (error instanceof PathIssue) {
+      if (error.launcherGameFile)
+        return fail(
+          error.message,
+          "Minecraft Java Edition 1.21.1",
+          "Vanilla game files are missing or inconsistent. " +
+            JSON.stringify(error.launcherGameFile).replace(
+              /[^ -~]/g,
+              (char) =>
+                "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
+            ),
+          launcherRepairNext,
+        );
+      return fail(
+        error.message,
+        "launcher profile or instance",
+        "The workspace binding could not be verified.",
+        "Run check_game_paths and resolve the reported issue.",
+      );
+    }
+    const fileIssue = runtimeFileIssue(
+      error,
+      mode === "play" ? "launcher files or runtime cache" : "development cache",
+    );
+    if (fileIssue)
+      return fail(
+        fileIssue.code,
+        fileIssue.component,
+        fileIssue.diagnostic,
+        fileIssue.next,
+      );
+
+    const code = error instanceof Error ? error.message : "";
+    const messages: Record<string, [string, string, string]> = {
+      LAUNCHER_BUSY: [
+        "Minecraft Launcher",
+        "Minecraft or Minecraft Launcher may be running.",
+        "Close Minecraft and Minecraft Launcher, then retry.",
+      ],
+      REDIRECTED_RUNTIME_PATH: [
+        "runtime directory",
+        "A required file or directory is redirected.",
+        "Check the runtime directory for links with the player before retrying.",
+      ],
+    };
+    const known = messages[code];
+    if (known) return fail(code, ...known);
+    const internalCode = /^([A-Z][A-Z_0-9]+)(?:$|:)/.exec(code)?.[1];
     throw Error(
-      "RUNTIME_ERROR: " +
-        (code || "Verification failed") +
-        ". Check local files, disk space and network access, then retry.",
+      internalCode
+        ? internalCode + ": Runtime verification failed."
+        : "RUNTIME_ERROR: Runtime verification failed.",
       { cause: error },
     );
   } finally {

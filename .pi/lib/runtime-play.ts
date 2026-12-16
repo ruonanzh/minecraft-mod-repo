@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { prepare, recovery, profileBytes } from "./runtime-recovery.ts";
-import { join, dirname, delimiter } from "node:path";
+import { basename, join, dirname, delimiter } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import {
@@ -19,6 +19,11 @@ import {
 import { layout, resolveJava } from "./runtime-java.ts";
 import { openZip } from "./zip.ts";
 import { runProcess } from "./proc.ts";
+import {
+  processDiagnostic,
+  RuntimeIssue,
+  runtimeFileIssue,
+} from "./runtime-diagnostics.ts";
 
 const win = process.platform === "win32";
 const target = "neoforge-21.1.268",
@@ -47,6 +52,20 @@ const pathFor = (root: string, rel: string) => {
   safe(file);
   return file;
 };
+const existingFileConflict = (relativeFile: string) =>
+  new RuntimeIssue(
+    "EXISTING_FILE_CONFLICT",
+    "NeoForge 21.1.268",
+    `The file ${relativeFile} in the launcher root conflicts with the verified runtime.`,
+    "Review the conflicting launcher file with the player before retrying.",
+  );
+const profileChanged = (profileFile: string) =>
+  new RuntimeIssue(
+    "PROFILE_CHANGED",
+    "launcher profile",
+    `${profileFile} changed during installation.`,
+    "Close Minecraft and Minecraft Launcher. Run check_game_paths before retrying.",
+  );
 
 export async function publish(
   b: Binding,
@@ -73,10 +92,18 @@ export async function publish(
   let published = false;
   const guard = () => {
     signal?.throwIfAborted();
-    if (!raw(profile).equals(before)) throw Error("PROFILE_CHANGED");
+    if (!safe(profile)?.isFile() || !raw(profile).equals(before))
+      throw profileChanged(b.profileFile);
   };
   try {
     if (planned) {
+      if (Object.hasOwn(parse(before).profiles, b.profileKey))
+        throw new RuntimeIssue(
+          "PROFILE_KEY_TAKEN",
+          "launcher profile",
+          `${b.profileFile} already contains the planned profile key.`,
+          "Run check_game_paths and review the existing launcher profile with the player.",
+        );
       after = profileBytes(before, b, created);
       const backup = profile + ".gamer-agent-" + sha(before) + ".bak";
       if (!safe(backup))
@@ -99,8 +126,11 @@ export async function publish(
       guard();
       const to = pathFor(b.launcherRoot, rel);
       if (safe(to)) {
-        if ((await digest(to, "sha256", signal)) !== hash)
-          throw Error("EXISTING_FILE_CONFLICT");
+        if (
+          !safe(to)?.isFile() ||
+          (await digest(to, "sha256", signal)) !== hash
+        )
+          throw existingFileConflict(rel);
         continue;
       }
       fs.mkdirSync(dirname(to), { recursive: true });
@@ -114,7 +144,13 @@ export async function publish(
         assert.equal(await digest(staged, "sha256", signal), hash);
         guard();
         safe(to);
-        fs.linkSync(staged, to);
+        try {
+          fs.linkSync(staged, to);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "EEXIST")
+            throw existingFileConflict(rel);
+          throw error;
+        }
         added.set(to, hash);
       } finally {
         fs.rmSync(staged, { force: true });
@@ -153,11 +189,11 @@ export async function publish(
         fs.renameSync(pending, receipt);
       } else fs.unlinkSync(receipt);
     }
-    if (after && raw(profile).equals(after)) {
+    if (after && safe(profile)?.isFile() && raw(profile).equals(after)) {
       fs.writeFileSync(tmp, before, { flag: "wx", flush: true, mode: 0o600 });
       fs.renameSync(tmp, profile);
     }
-    if (raw(profile).equals(before)) {
+    if (safe(profile)?.isFile() && raw(profile).equals(before)) {
       for (const [file, hash] of added)
         if (safe(file)?.isFile() && (await digest(file)) === hash)
           fs.unlinkSync(file);
@@ -225,16 +261,23 @@ export function launcherBusy(list: string) {
   );
 }
 const generated = [nf + "client.jar", client + "srg.jar", client + "extra.jar"];
-async function present(b: Binding, clientPin: Pin, signal?: AbortSignal) {
+async function playMissing(b: Binding, clientPin: Pin, signal?: AbortSignal) {
   const root = b.launcherRoot;
-  if (b.phase === "planned" || !safe(b.modInstallDir)?.isDirectory())
-    return false;
+  if (b.phase === "planned") return ["NeoForge launcher profile and instance"];
+  const missing: string[] = [];
+  if (!safe(b.modInstallDir)?.isDirectory())
+    missing.push("instance mods/ directory");
   const bytes = raw(pathFor(root, version + ".json"));
   if (
     sha(bytes) !==
     "3d180620c5ece2972053feb3d05500f55bd3d06d46e48ea4fc31e445a2b5663e"
   )
-    throw Error("VERSION_CONFLICT");
+    throw new RuntimeIssue(
+      "VERSION_CONFLICT",
+      "NeoForge 21.1.268",
+      `The file ${version}.json in the launcher root conflicts with the pinned version.`,
+      "Review the existing launcher version with the player before retrying.",
+    );
   const required = libraries(parse(bytes).libraries);
   required.set(version + ".jar", clientPin);
   required.set(nf + "universal.jar", {
@@ -242,8 +285,11 @@ async function present(b: Binding, clientPin: Pin, signal?: AbortSignal) {
     size: 3565563,
     sha1: "f3e3e761291caa64274042cddc3ca65457a1a214",
   });
-  for (const [p, f] of required)
-    if (!(await valid(pathFor(root, p), f, signal))) return false;
+  for (const [p, f] of required) {
+    const file = pathFor(root, p);
+    if (!safe(file)) missing.push(basename(p));
+    else if (!(await valid(file, f, signal))) throw existingFileConflict(p);
+  }
   const receipt = join(
     layout().bootstrap,
     "installed-" + sha(Buffer.from(root)) + ".json",
@@ -251,10 +297,14 @@ async function present(b: Binding, clientPin: Pin, signal?: AbortSignal) {
   const hashes = safe(receipt) ? parse(raw(receipt)) : {};
   for (const p of generated) {
     const file = pathFor(root, p);
-    if (!safe(file)?.isFile()) return false;
+    if (!safe(file)) {
+      missing.push(basename(p));
+      continue;
+    }
+    if (!safe(file)?.isFile()) throw existingFileConflict(p);
     if (hashes[p]) {
       if ((await digest(file, "sha256", signal)) !== hashes[p])
-        throw Error("EXISTING_FILE_CONFLICT");
+        throw existingFileConflict(p);
     } else {
       // Only the locally verified 2026-12-16 pilot has no new receipt.
       const pilot = [
@@ -265,10 +315,15 @@ async function present(b: Binding, clientPin: Pin, signal?: AbortSignal) {
       if (
         (await digest(file, "sha256", signal)) !== pilot[generated.indexOf(p)]
       )
-        throw Error("UNVERIFIED_RUNTIME");
+        throw new RuntimeIssue(
+          "UNVERIFIED_RUNTIME",
+          "NeoForge 21.1.268",
+          `The file ${p} in the launcher root could not be verified.`,
+          "Review the existing launcher file with the player before retrying.",
+        );
     }
   }
-  return true;
+  return missing;
 }
 
 export async function play(
@@ -281,36 +336,40 @@ export async function play(
   assertVanillaClientPin(launcherVersion);
   const root = b.launcherRoot;
   const clientPin = { ...launcherVersion.client, url: "" };
-  const java = await resolveJava(root, false, install, signal);
-  const ready = await present(b, clientPin, signal);
+  const java = await resolveJava(root, false, install, signal).catch(
+    (error: unknown) => {
+      if (!(error instanceof Error && error.message === "JAVA_21_MISSING"))
+        throw error;
+    },
+  );
+  const missing = await playMissing(b, clientPin, signal);
+  if (!java) missing.unshift("Java 21");
   assertGameBinding(cwd, b);
-  if (ready) return;
-  if (!install) throw Error("PLAY_MISSING");
+  if (!missing.length || !install || !java) return missing;
   await idle(root, signal);
   const interrupted = recovery(cwd, b);
   if (interrupted) {
-    assert(
-      await present(
-        {
-          ...b,
-          phase: "actual",
-          modInstallDir: interrupted.staged
-            ? join(interrupted.stage, "mods")
-            : b.modInstallDir,
-        },
-        clientPin,
-        signal,
-      ),
+    const pendingMissing = await playMissing(
+      {
+        ...b,
+        phase: "actual",
+        modInstallDir: interrupted.staged
+          ? join(interrupted.stage, "mods")
+          : b.modInstallDir,
+      },
+      clientPin,
+      signal,
     );
+    if (pendingMissing.length) return pendingMissing;
     await idle(root, signal);
     signal?.throwIfAborted();
     assert.deepEqual(checkGamePaths(cwd), b);
     completeRecovery(cwd, b, () => activateBinding(cwd, b));
-    return;
+    return [];
   }
   const { bootstrap } = layout(),
     file = join(bootstrap, installer);
-  await download(file, pin, signal);
+  await download(file, pin, signal, "NeoForge 21.1.268 installer");
   const zip = openZip(file),
     profile = parse(zip.read("install_profile.json")),
     ver = parse(zip.read("version.json"));
@@ -325,7 +384,7 @@ export async function play(
       let src = local;
       if (!(await valid(local, f, signal))) {
         src = pathFor(bootstrap, "cache/" + rel);
-        await download(src, f, signal);
+        await download(src, f, signal, basename(rel));
       }
       await fs.promises.copyFile(src, temp, fs.constants.COPYFILE_EXCL);
       assert(await valid(temp, f, signal));
@@ -381,14 +440,38 @@ export async function play(
           PATH: join(java.javaHome, "bin") + delimiter + process.env.PATH,
         },
       },
-    );
+    ).catch((error: unknown) => {
+      signal?.throwIfAborted();
+      throw (
+        runtimeFileIssue(error, "NeoForge 21.1.268 installer") ??
+        new RuntimeIssue(
+          "INSTALLER_FAILED",
+          "NeoForge 21.1.268 installer",
+          error instanceof Error && error.message === "Process timeout"
+            ? "The installer timed out."
+            : "Java could not run the installer.",
+          "Check Java 21 and the installer environment before retrying.",
+          error,
+        )
+      );
+    });
     if (
       result.code ||
       !(result.stdout + result.stderr).includes(
         "Successfully installed client into launcher.",
       )
-    )
-      throw Error("INSTALLER_FAILED");
+    ) {
+      const { diagnostic, next } = processDiagnostic(
+        result.stderr + "\n" + result.stdout,
+        result.code,
+      );
+      throw new RuntimeIssue(
+        "INSTALLER_FAILED",
+        "NeoForge 21.1.268 installer",
+        diagnostic,
+        next,
+      );
+    }
     const runtime = libraries(ver.libraries);
     runtime.set(nf + "universal.jar", inputs.get(nf + "universal.jar")!);
     fs.copyFileSync(join(stage, base + ".jar"), join(stage, version + ".jar"));
@@ -418,13 +501,19 @@ export async function play(
       assert.deepEqual(checkGamePaths(cwd), b);
     };
     await review();
+    let remaining: string[] = [];
     await publish(
       b,
       stage,
       hashes,
       review,
       async () => {
-        assert(await present({ ...b, phase: "actual" }, clientPin, signal));
+        remaining = await playMissing(
+          { ...b, phase: "actual" },
+          clientPin,
+          signal,
+        );
+        if (remaining.length) throw Error("PLAY_MISSING");
         signal?.throwIfAborted();
         if (b.phase === "planned") activateBinding(cwd, b);
         else assert.deepEqual(checkGamePaths(cwd), b);
@@ -432,7 +521,11 @@ export async function play(
       signal,
       receipt,
       cwd,
-    );
+    ).catch((error: unknown) => {
+      if (!(error instanceof Error && error.message === "PLAY_MISSING"))
+        throw error;
+    });
+    return remaining;
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }

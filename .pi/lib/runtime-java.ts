@@ -8,6 +8,7 @@ import { assertVanillaClientPin, launcherGameInputs } from "./launcher-game.ts";
 import { download, safe, valid } from "./runtime-files.ts";
 import { runProcess } from "./proc.ts";
 import { openZip } from "./zip.ts";
+import { RuntimeIssue, runtimeFileIssue } from "./runtime-diagnostics.ts";
 
 const rev = "6440947d1b46d8eab8a29258ab3be4d3bbf43caf";
 const template = "MDK-1.21.1-ModDevGradle";
@@ -252,7 +253,13 @@ export async function resolveJava(
       }
   }
   if (!install) throw Error("JAVA_21_MISSING");
-  if (!packages[key]) throw Error("UNSUPPORTED_JDK_PLATFORM");
+  if (!packages[key])
+    throw new RuntimeIssue(
+      "UNSUPPORTED_JDK_PLATFORM",
+      "JDK 21",
+      `Automatic JDK installation is unavailable for ${key}.`,
+      "Set JAVA_HOME to a compatible Java 21 JDK on a supported platform.",
+    );
   const [flavor, size, sha256] = packages[key];
   const filename =
     "OpenJDK21U-jdk_" +
@@ -270,21 +277,47 @@ export async function resolveJava(
         filename,
     },
     signal,
+    "Temurin JDK 21.0.13.1",
   );
   const stage = fs.mkdtempSync(join(bootstrap, "jdk-"));
+  const extractionIssue = (detail: string, cause?: unknown) =>
+    new RuntimeIssue(
+      "JDK_EXTRACTION",
+      "Temurin JDK 21.0.13.1",
+      detail,
+      "Check the system tar utility and runtime cache before retrying.",
+      cause,
+    );
   try {
     // Only unpack an exact, pinned vendor archive.
     const tar = win
       ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")
       : "/usr/bin/tar";
-    const r = await runProcess(
-      tar,
-      ["-xf", archive, "--strip-components", "1"],
-      { cwd: stage, signal },
-    );
-    const tools = java21(privateHome(stage), true);
-    if (r.code || !tools) throw Error("JDK_EXTRACTION");
-    await probeTools(tools, true, true, signal);
+    try {
+      const result = await runProcess(
+        tar,
+        ["-xf", archive, "--strip-components", "1"],
+        { cwd: stage, signal },
+      );
+      if (result.code)
+        throw extractionIssue(`System tar exited with code ${result.code}.`);
+      const tools = java21(privateHome(stage), true);
+      if (!tools)
+        throw extractionIssue(
+          "The extracted archive did not contain usable Java 21 tools.",
+        );
+      await probeTools(tools, true, true, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof RuntimeIssue) throw error;
+      throw (
+        runtimeFileIssue(error, "Temurin JDK 21.0.13.1") ??
+        extractionIssue(
+          "System tar or the extracted Java 21 tools could not run.",
+          error,
+        )
+      );
+    }
     signal?.throwIfAborted();
     const old = dir + "." + randomUUID();
     const existed = !!safe(dir);
@@ -305,12 +338,40 @@ export async function developmentPaths(
   signal?: AbortSignal,
   install = false,
 ) {
+  const { paths, tools, missing } = await developmentPrerequisites(
+    cwd,
+    signal,
+    install,
+  );
+  if (!tools) throw Error("JAVA_21_MISSING");
+  if (missing.length) throw Error("MDK_OR_GRADLE_MISSING");
+  return { ...paths, ...tools };
+}
+
+export async function developmentPrerequisites(
+  cwd: string,
+  signal?: AbortSignal,
+  install = false,
+) {
   signal?.throwIfAborted();
   const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
   assertVanillaClientPin(launcherVersion);
-  const launcherGame = launcherGameInputs(binding.launcherRoot, launcherVersion);
+  const launcherGame = launcherGameInputs(
+    binding.launcherRoot,
+    launcherVersion,
+  );
   const paths = layout();
-  const tools = await resolveJava(binding.launcherRoot, true, install, signal);
+  const tools = await resolveJava(
+    binding.launcherRoot,
+    true,
+    install,
+    signal,
+  ).catch((error: unknown) => {
+    if (!(error instanceof Error && error.message === "JAVA_21_MISSING"))
+      throw error;
+  });
+  const missing: string[] = [];
+  if (!tools) missing.push("JDK 21");
   const legacy = process.env.MINECRAFT_BOOTSTRAP;
   if (legacy)
     for (const [key, pin] of [
@@ -326,32 +387,46 @@ export async function developmentPaths(
     }
   const { mdk, dist } = paths;
   if (install) {
-    if (dirname(mdk) === paths.bootstrap) await download(mdk, mdkPin, signal);
+    if (dirname(mdk) === paths.bootstrap)
+      await download(mdk, mdkPin, signal, template);
     if (dirname(dist) === paths.bootstrap)
       try {
-        await download(dist, distPin, signal);
-      } catch {
+        await download(dist, distPin, signal, "Gradle 9.2.1 distribution");
+      } catch (error) {
         signal?.throwIfAborted();
+        if (!(
+          error instanceof RuntimeIssue &&
+          /^(?:RUNTIME_DOWNLOAD_NETWORK|RUNTIME_DOWNLOAD_5\d\d)$/.test(
+            error.code,
+          )
+        ))
+          throw error;
         await download(
           dist,
           { ...distPin, url: distPin.url.replace("services.", "downloads.") },
           signal,
+          "Gradle 9.2.1 distribution",
         );
       }
   }
-  if (
-    !(await valid(mdk, mdkPin, signal)) ||
-    !(await valid(dist, distPin, signal))
-  )
-    throw Error("MDK_OR_GRADLE_MISSING");
-  const wrapper = openZip(mdk).read(
-    template + "-" + rev + "/gradle/wrapper/gradle-wrapper.jar",
-  );
-  if (
-    createHash("sha256").update(wrapper).digest("hex") !==
-    "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
-  )
-    throw Error("WRAPPER_DIGEST");
+  if (!(await valid(mdk, mdkPin, signal))) missing.push(template);
+  else {
+    const wrapper = openZip(mdk).read(
+      template + "-" + rev + "/gradle/wrapper/gradle-wrapper.jar",
+    );
+    if (
+      createHash("sha256").update(wrapper).digest("hex") !==
+      "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+    )
+      throw new RuntimeIssue(
+        "WRAPPER_DIGEST",
+        "Gradle Wrapper",
+        "The Wrapper JAR failed its pinned digest check.",
+        "Ask the maintainer to check the pinned MDK and Wrapper JAR before retrying.",
+      );
+  }
+  if (!(await valid(dist, distPin, signal)))
+    missing.push("Gradle 9.2.1 distribution");
   assertGameBinding(cwd, binding);
-  return { ...paths, ...tools, binding, launcherGame };
+  return { paths: { ...paths, binding, launcherGame }, tools, missing };
 }

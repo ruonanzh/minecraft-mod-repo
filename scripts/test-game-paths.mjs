@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  rmdirSync,
   writeFileSync,
   readFileSync,
   existsSync,
@@ -79,6 +80,47 @@ test("platform defaults", () => {
     join("app", ".minecraft"),
   );
 });
+test("path results identify the verified paths and the action needed for an unbound or stale instance", (t) => {
+  const { cwd, root, profile, profiles, choose } = fixture(t);
+  const unbound = pathResult(() => checkGamePaths(cwd));
+  assert.equal(unbound.details.reason, "NO_BINDING");
+  assert.match(unbound.content[0].text, /NEXT: Run try_set_game_dir/);
+  const noDefault = pathResult(() => {
+    defaultLauncherRoot("unsupported");
+    assert.fail("Unexpected default launcher root");
+  });
+  assert.equal(noDefault.details.reason, "NO_DEFAULT_ROOT");
+  assert.match(noDefault.content[0].text, /NEXT: Ask the player for the launcher root/);
+
+  const selected = choose();
+  const { text } = pathResult(() => checkGamePaths(cwd)).content[0];
+  assert.match(text, /^PASS: actual instance\./);
+  assert.match(text, /^Minecraft Java Edition 1\.21\.1$/m);
+  assert.equal(
+    JSON.parse(text.match(/^Launcher root (.+)$/m)[1]),
+    selected.launcherRoot,
+  );
+  assert.doesNotMatch(text, /NEXT:/);
+
+  profiles({ player: profile, shared: profile });
+  const shared = pathResult(() => checkGamePaths(cwd));
+  assert.equal(shared.details.reason, "SHARED_INSTANCE");
+  assert.match(
+    shared.content[0].text,
+    /NEXT: Ask the player to choose an independent instance directory/,
+  );
+
+  profiles({ player: profile });
+  rmdirSync(profile.gameDir);
+  const stale = pathResult(() => checkGamePaths(cwd));
+  assert.equal(stale.details.reason, "INVALID_DIRECTORY");
+  assert.match(
+    stale.content[0].text,
+    /NEXT: Confirm the current launcher root and instance/,
+  );
+  assert.equal(readState(cwd).binding.launcherRoot, realpathSync.native(root));
+});
+
 test("path and runtime checks direct the player to repair missing game files", async (t) => {
   const { cwd, root, choose, jar } = fixture(t);
   const { runRuntime } = await import("../.pi/lib/runtime.ts");
@@ -90,23 +132,29 @@ test("path and runtime checks direct the player to repair missing game files", a
   const fetch = t.mock.method(globalThis, "fetch", () =>
     assert.fail("Runtime requested a download with a missing launcher file"),
   );
-  for (const file of [jar, manifest]) {
+  for (const [file, reason] of [
+    [jar, "INVALID_CLIENT"],
+    [manifest, "INVALID_VERSION"],
+  ]) {
     const data = readFileSync(file);
     rmSync(file);
     const path = pathResult(() => checkGamePaths(cwd));
     assert.equal(path.details.ok, false);
-    assert.equal(path.content[0].text.split("\n").at(-1), next);
+    const pathLines = path.content[0].text.split("\n");
+    assert.equal(pathLines[0], "FAIL: " + reason);
+    const reportedFile = join(binding.launcherRoot, relative(root, file));
+    assert.equal(JSON.parse(pathLines[1]), reportedFile);
+    assert.equal(pathLines.at(-1), next);
     for (const mode of ["play", "development"]) {
       for (const install of [false, true]) {
         const result = await runRuntime(cwd, install, mode);
         assert.equal(result.details.ok, false);
         const lines = result.content[0].text.split("\n");
-        assert.match(lines[0], /^FAIL: Vanilla game files/);
-        assert.equal(
-          JSON.parse(lines[1]),
-          join(binding.launcherRoot, relative(root, file)),
-        );
-        assert.equal(lines[2], next);
+        assert.ok(lines[0].startsWith("FAIL: " + reason + " "));
+        assert.match(lines[0], /Vanilla game files are missing or inconsistent/);
+        const reportedPath = lines[0].slice(lines[0].indexOf('"'));
+        assert.equal(JSON.parse(reportedPath), reportedFile);
+        assert.equal(lines.at(-1), next);
       }
     }
     writeFileSync(file, data);
@@ -214,7 +262,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   abort = false;
   leavePartial = true;
   rmSync(artifact);
-  await assert.rejects(prepareGameTest(cwd, paths), /GAMETEST_PREPARATION_FAILED/);
+  await assert.rejects(prepareGameTest(cwd, paths), /RUNTIME_INCOMPLETE/);
   assert.equal(await hasPreparation(), false);
   assert.equal(receiptCount(), 0);
   leavePartial = false;

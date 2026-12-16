@@ -17,6 +17,7 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Workspace
 
+- [Runtime dependencies](runtime-dependencies.md) — Prepare play, GameTest and hidden client prerequisites. Find download sources, local cache paths and recovery actions.
 - [Project commands](project-commands.md) — Initialize, build and test a project. Choose GameTest, a hidden client or both.
 - [Behavior checks](behavior-checks.md) — Write `ServerChecks.java` or `Behavior.java`. Check crafting remainders, simulated players, ModLens input limits, timing, screenshots and installation evidence.
 - [Page workflow](../.pi/skills/mod-page/SKILL.md)

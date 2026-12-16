@@ -42,8 +42,14 @@ assert.match(skill("how-to-speak"), /Test server[\s\S]+Hidden client[\s\S]+multi
 assert.match(creator, /GameTest by default.+hidden client/);
 assert.match(installer, /both environments.+same run/i);
 const setup = skill("setup-workspace");
-assert.match(setup, /target="gametest".+target="client"/);
+assert.match(setup, /mode="play"[\s\S]+target="gametest"[\s\S]+target="client"/);
 assert.match(setup, /read-only.+check_game_paths.+check_runtime/);
+assert.match(setup, /For complete setup.+all three rows/);
+assert.match(setup, /For a targeted request.+requested environment/);
+assert.match(setup, /Require an `actual` instance for play/);
+assert.match(setup, /retrying\..+wait for the player/);
+assert.match(setup, /ModLens and Zod archives without a graphical launch/);
+assert.ok(setup.includes("](../../../docs/runtime-dependencies.md)"));
 for (const body of [creator, installer]) {
   assert.doesNotMatch(body, /pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
   assert.match(body, /validate_mod/);
@@ -63,6 +69,7 @@ assert.match(creator, /^(?=.*existing mod)(?=.*\bimplement\b)(?=.*\bdirectly\b)/
 assert.doesNotMatch(creator, /each revision.+proposal|every change.+confirm/i);
 const index = readFileSync("docs/INDEX.md", "utf8");
 assert.equal(index.match(/\]\(project-commands\.md\)/g)?.length, 1);
+assert.equal(index.match(/\]\(runtime-dependencies\.md\)/g)?.length, 1);
 assert.match(index, /\]\(wiki\/neoforged\/versioned_docs\/version-1\.21\.1\//);
 const reference = readFileSync("docs/project-commands.md", "utf8");
 assert.match(reference, /1\.21\.1/);

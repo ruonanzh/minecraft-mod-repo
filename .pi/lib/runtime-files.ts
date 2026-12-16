@@ -1,8 +1,13 @@
 import fs from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import assert from "node:assert/strict";
+import {
+  downloadIssue,
+  RuntimeIssue,
+  runtimeFileIssue,
+} from "./runtime-diagnostics.ts";
 
 export type Pin = { url: string; size: number; sha1?: string; sha256?: string };
 export function safe(file: string) {
@@ -34,8 +39,12 @@ export async function valid(file: string, pin: Pin, signal?: AbortSignal) {
       (pin.sha256 ?? pin.sha1)
   );
 }
-export async function download(file: string, pin: Pin, signal?: AbortSignal) {
-  if (await valid(file, pin, signal)) return;
+export async function download(
+  file: string,
+  pin: Pin,
+  signal?: AbortSignal,
+  component = basename(file),
+) {
   const url = new URL(pin.url);
   assert(
     url.protocol === "https:" &&
@@ -55,45 +64,74 @@ export async function download(file: string, pin: Pin, signal?: AbortSignal) {
       pin.size > 0 &&
       pin.size <= 300 * 1024 * 1024,
   );
+  const failed = (code: string, cause?: unknown) =>
+    downloadIssue(code, component, url.hostname, cause)!;
   const tmp = file + "." + randomUUID() + ".partial";
-  fs.mkdirSync(dirname(file), { recursive: true });
   const timeout = AbortSignal.timeout(600000);
   const abort = signal ? AbortSignal.any([timeout, signal]) : timeout;
-  const response = await fetch(url, { signal: abort });
-  if (
-    !response.ok ||
-    !response.body ||
-    (response.url && !response.url.startsWith("https:"))
-  ) {
-    await response.body?.cancel();
-    throw Error("RUNTIME_DOWNLOAD_" + response.status);
-  }
-  const hash = createHash(pin.sha256 ? "sha256" : "sha1");
-  let size = 0;
-  const output = fs.createWriteStream(tmp, { flags: "wx" });
-  const closed = new Promise<void>((resolve) => output.once("close", resolve));
   try {
-    await pipeline(
-      response.body as unknown as AsyncIterable<Uint8Array>,
-      async function* (source) {
-        for await (const chunk of source) {
-          size += chunk.byteLength;
-          if (size > pin.size) throw Error("RUNTIME_SIZE");
-          hash.update(chunk);
-          yield chunk;
-        }
+    if (await valid(file, pin, signal)) return;
+    fs.mkdirSync(dirname(file), { recursive: true });
+    const response = await fetch(url, { signal: abort }).catch(
+      (error: unknown) => {
+        signal?.throwIfAborted();
+        throw failed("RUNTIME_DOWNLOAD_NETWORK", error);
       },
-      output,
-      { signal: abort },
     );
-    if (size !== pin.size || hash.digest("hex") !== (pin.sha256 ?? pin.sha1))
-      throw Error("RUNTIME_DIGEST");
-    abort.throwIfAborted();
-    safe(file);
-    fs.renameSync(tmp, file);
-  } finally {
-    output.destroy();
-    await closed;
-    fs.rmSync(tmp, { force: true });
+    if (
+      !response.ok ||
+      !response.body ||
+      (response.url && !response.url.startsWith("https:"))
+    ) {
+      await response.body?.cancel().catch(() => undefined);
+      throw failed(
+        response.status >= 400 && response.status <= 599
+          ? "RUNTIME_DOWNLOAD_" + response.status
+          : "RUNTIME_DOWNLOAD_RESPONSE",
+      );
+    }
+    const hash = createHash(pin.sha256 ? "sha256" : "sha1");
+    let size = 0;
+    const output = fs.createWriteStream(tmp, { flags: "wx" });
+    const closed = new Promise<void>((resolve) =>
+      output.once("close", resolve),
+    );
+    try {
+      await pipeline(
+        response.body as unknown as AsyncIterable<Uint8Array>,
+        async function* (source) {
+          for await (const chunk of source) {
+            size += chunk.byteLength;
+            if (size > pin.size) throw failed("RUNTIME_SIZE");
+            hash.update(chunk);
+            yield chunk;
+          }
+        },
+        output,
+        { signal: abort },
+      ).catch((error: unknown) => {
+        signal?.throwIfAborted();
+        if (error instanceof RuntimeIssue) throw error;
+        const fileIssue = runtimeFileIssue(error, component);
+        if (fileIssue) throw fileIssue;
+        const io = (error as NodeJS.ErrnoException | undefined)?.syscall;
+        if (io === "open" || io === "write") throw error;
+        throw failed("RUNTIME_DOWNLOAD_NETWORK", error);
+      });
+      if (size !== pin.size) throw failed("RUNTIME_SIZE");
+      if (hash.digest("hex") !== (pin.sha256 ?? pin.sha1))
+        throw failed("RUNTIME_DIGEST");
+      if (timeout.aborted)
+        throw failed("RUNTIME_DOWNLOAD_NETWORK", timeout.reason);
+      signal?.throwIfAborted();
+      safe(file);
+      fs.renameSync(tmp, file);
+    } finally {
+      output.destroy();
+      await closed;
+      fs.rmSync(tmp, { force: true });
+    }
+  } catch (error) {
+    throw runtimeFileIssue(error, component) ?? error;
   }
 }

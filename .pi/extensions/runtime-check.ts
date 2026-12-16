@@ -7,12 +7,13 @@ export default function (pi: ExtensionAPI) {
     name: "check_runtime",
     label: "Check Runtime",
     description:
-      "Report runtime readiness as `PASS` or `FAIL`. This check is read-only.",
-    promptSnippet: "Check Minecraft Java Edition runtime files or build tools.",
+      "Check runtime prerequisites for play, GameTest or the hidden client. This read-only check reports `PASS` or `FAIL`.",
+    promptSnippet: "Check play, GameTest or hidden client runtime prerequisites.",
     promptGuidelines: [
-      "In `play` mode, `check_runtime` checks Java 21, Minecraft Java Edition and NeoForge for the bound instance.",
+      "Use `check_runtime` for setup or status requests. In `play` mode it checks Java 21, Minecraft Java Edition and NeoForge for the bound instance.",
       "In `development` mode, `check_runtime` checks JDK 21, the MDK, the Gradle Wrapper and the Gradle distribution.",
-      "In development mode, `check_runtime` defaults to `gametest`. Select `client` for ModLens archives.",
+      "In development mode, `check_runtime` defaults to `gametest` to check the prepared GameTest environment. The `client` target checks the ModLens and Zod archives.",
+      "`check_runtime` checks local prerequisites. See `docs/runtime-dependencies.md` for scope and ownership.",
     ],
     parameters: Type.Object({
       target: Type.Optional(

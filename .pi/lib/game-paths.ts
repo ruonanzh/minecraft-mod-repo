@@ -395,6 +395,10 @@ function record(cwd: string, next: Binding) {
 }
 function recorded(cwd: string) {
   const state = readState(cwd);
+  requirePath(
+    state.binding || state.gameDir || state.launcherRoot,
+    "NO_BINDING",
+  );
   const b = state.binding;
   requirePath(
     object(b) &&
@@ -453,8 +457,15 @@ export function setGameDir(cwd: string, choice: Choice) {
 }
 export function ensureGameDir(cwd: string) {
   const state = readState(cwd);
-  if (!state.binding && !state.gameDir && !state.launcherRoot)
-    return setGameDir(cwd, { path: defaultLauncherRoot() });
+  if (!state.binding && !state.gameDir && !state.launcherRoot) {
+    try {
+      return setGameDir(cwd, { path: defaultLauncherRoot() });
+    } catch (error) {
+      if (error instanceof PathIssue && error.message === "INVALID_DIRECTORY")
+        throw new PathIssue("NO_DEFAULT_ROOT");
+      throw error;
+    }
+  }
   try {
     return checkGamePaths(cwd);
   } catch (error) {
@@ -482,6 +493,45 @@ function summarize(profiles: Profile[]) {
     .join("\n")
     .slice(0, 4000);
 }
+export const launcherRepairNext =
+  "Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check.";
+
+function pathNext(error: PathIssue) {
+  if (error.launcherGameFile) return launcherRepairNext;
+  switch (error.message) {
+    case "NO_DEFAULT_ROOT":
+      return "Ask the player for the launcher root and pass it as path to set_game_dir.";
+    case "NO_BINDING":
+      return "Run try_set_game_dir to discover the launcher root, or use set_game_dir if the player supplied it.";
+    case "INVALID_BINDING":
+    case "BINDING_CHANGED":
+    case "INVALID_DIRECTORY":
+      return "Confirm the current launcher root and instance with the player. Record that selection with set_game_dir.";
+    case "SHARED_INSTANCE":
+      return "Ask the player to choose an independent instance directory. Use set_game_dir with the selected launcher profile.";
+    case "PROFILE_KEY_TAKEN":
+    case "PROFILE_CONFLICT":
+    case "INSTANCE_OCCUPIED":
+      return "Ask the player to select an existing launcher profile by file and key or choose another launcher root. Use set_game_dir.";
+    case "INVALID_SOURCE":
+    case "PROFILE_NOT_FOUND":
+      return "Ask the player to confirm the launcher profile file and key. Pass both to set_game_dir.";
+    case "INVALID_VERSION":
+    case "INVALID_PARENT":
+    case "MISSING_ARGUMENTS":
+    case "VERSION_CONFLICT":
+    case "INCOMPATIBLE_VERSION":
+      return "Ask the player to select or repair a NeoForge 21.1.268 launcher profile for Minecraft Java Edition 1.21.1.";
+    case "NO_PROFILE_FILE":
+      return "Ask the player to open Minecraft Launcher to initialize this launcher root or supply another launcher root to set_game_dir.";
+    case "INVALID_MODS":
+    case "REDIRECTED_PATH":
+      return "Review the directory layout with the player. Use set_game_dir once the player has confirmed a valid instance.";
+    default:
+      return "Ask the player to restore the launcher profiles in Minecraft Launcher, then record the selection with set_game_dir.";
+  }
+}
+
 export function pathResult(run: () => Binding) {
   try {
     const binding = run();
@@ -492,7 +542,11 @@ export function pathResult(run: () => Binding) {
       display(binding.profileKey) +
       " in " +
       binding.profileFile +
-      ".\nInstance directory " +
+      ".\nLauncher root " +
+      display(binding.launcherRoot) +
+      "\nMinecraft Java Edition " +
+      binding.minecraftVersion +
+      "\nInstance directory " +
       display(binding.gameDir) +
       "\nMods directory " +
       display(binding.modInstallDir);
@@ -503,13 +557,12 @@ export function pathResult(run: () => Binding) {
   } catch (error) {
     if (!(error instanceof PathIssue)) throw error;
     const reason = error.message;
-    const next =
-      reason === "PROFILE_KEY_TAKEN" || reason === "PROFILE_CONFLICT"
-        ? "Ask the player to select an existing launcher profile by file and key or choose another launcher root. Use set_game_dir."
-        : error.launcherGameFile
-          ? "Ask the player to install or repair Minecraft Java Edition 1.21.1 in Minecraft Launcher. Wait for the player, then retry the path check."
-          : "Check the launcher root and launcher profiles. Use set_game_dir with the player's selection.";
-    const text = ["FAIL: " + reason, summarize(error.profiles), "NEXT: " + next]
+    const text = [
+      "FAIL: " + reason,
+      error.launcherGameFile ? display(error.launcherGameFile) : "",
+      summarize(error.profiles),
+      "NEXT: " + pathNext(error),
+    ]
       .filter(Boolean)
       .join("\n");
     return {

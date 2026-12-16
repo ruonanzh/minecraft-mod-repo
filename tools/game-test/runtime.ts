@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { assertGameBinding } from "../../.pi/lib/game-paths.ts";
@@ -11,6 +11,11 @@ import {
 } from "../../.pi/lib/mod-build.ts";
 import type { developmentPaths } from "../../.pi/lib/runtime-java.ts";
 import { digest, safe } from "../../.pi/lib/runtime-files.ts";
+import {
+  processDiagnostic,
+  RuntimeIssue,
+  runtimeFileIssue,
+} from "../../.pi/lib/runtime-diagnostics.ts";
 
 type Paths = Awaited<ReturnType<typeof developmentPaths>>;
 const template = join(import.meta.dirname, "project");
@@ -234,13 +239,50 @@ export async function prepareGameTest(
   const identity = preparationIdentity(paths);
   fs.mkdirSync(paths.buildRoot, { recursive: true });
   const project = fs.mkdtempSync(join(paths.buildRoot, "prepare-"));
+  const incomplete = (missing: string) =>
+    new RuntimeIssue(
+      "RUNTIME_INCOMPLETE",
+      "GameTest",
+      "Missing or invalid after preparation: " + missing + ".",
+      "Inspect the named GameTest dependency before retrying.",
+    );
   let dependencies: DependencyFile[];
   let neoFormFiles: Awaited<ReturnType<typeof neoFormEvidence>>;
   try {
     fs.cpSync(template, project, { recursive: true });
     // A restored Gradle task output can mask missing NeoForm inputs.
-    const result = await runGradle(paths, project, prepareArgs, signal);
-    if (result.code !== 0) throw Error("GAMETEST_PREPARATION_FAILED");
+    const tasks = prepareArgs.filter((arg) => !arg.startsWith("--"));
+    const result = await runGradle(paths, project, prepareArgs, signal).catch(
+      (error: unknown) => {
+        signal?.throwIfAborted();
+        const issue = runtimeFileIssue(error, "GameTest Gradle cache");
+        if (issue) throw issue;
+        if (error instanceof Error && error.message === "Process timeout")
+          throw new RuntimeIssue(
+            "GAMETEST_PREPARATION_FAILED",
+            "GameTest",
+            "Gradle timed out while preparing prepareGameTestServerRun.",
+            "Check Gradle and dependency repository access before retrying.",
+            error,
+          );
+        throw error;
+      },
+    );
+    if (result.code !== 0) {
+      const { diagnostic, next } = processDiagnostic(
+        result.stderr + "\n" + result.stdout,
+        result.code,
+        tasks,
+      );
+      throw new RuntimeIssue(
+        "GAMETEST_PREPARATION_FAILED",
+        "GameTest",
+        diagnostic,
+        next,
+      );
+    }
+    if (!safe(join(project, classpath))?.isFile())
+      throw incomplete("GameTest server classpath");
     const entries = fs
       .readFileSync(join(project, classpath), "utf8")
       .split(/\r?\n/)
@@ -251,12 +293,24 @@ export async function prepareGameTest(
         .filter(inGradleHome),
     );
     neoFormFiles = await neoFormEvidence(paths, signal);
-    if (!neoFormFiles) throw Error("GAMETEST_PREPARATION_FAILED");
+    if (!neoFormFiles) {
+      const missing = gameTestNeoFormArtifacts(
+        paths.launcherGame,
+        paths.gradleHome,
+      )
+        .filter(
+          (file) =>
+            !cacheFile(paths.gradleHome, relative(paths.gradleHome, file)),
+        )
+        .map((file) => basename(file));
+      throw incomplete(missing.join(", ") || "GameTest NeoForm cache");
+    }
     for (const { path } of neoFormFiles) cached.delete(path);
-    if (!cached.size) throw Error("GAMETEST_PREPARATION_FAILED");
+    if (!cached.size)
+      throw incomplete("GameTest dependencies in the Gradle cache");
     dependencies = [...cached].sort().map((path) => {
       const file = dependencyFile(paths.gradleHome, path);
-      if (!file) throw Error("GAMETEST_PREPARATION_FAILED");
+      if (!file) throw incomplete(basename(path));
       return file;
     });
   } finally {
@@ -265,7 +319,7 @@ export async function prepareGameTest(
   signal?.throwIfAborted();
   assertGameBinding(cwd, paths.binding);
   const metadata = moduleMetadata(paths.gradleHome);
-  if (!metadata.length) throw Error("GAMETEST_PREPARATION_FAILED");
+  if (!metadata.length) throw incomplete("Gradle module metadata");
   const file = preparationPath(cwd, paths);
   const temporary = file + "." + randomUUID() + ".partial";
   safe(file);

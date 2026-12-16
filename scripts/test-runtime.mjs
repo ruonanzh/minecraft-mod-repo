@@ -4,10 +4,15 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
+import { registerHooks } from "node:module";
 import { openZip } from "../.pi/lib/zip.ts";
 import { assertWritableSession } from "../.pi/lib/session.ts";
 import { runProcess } from "../.pi/lib/proc.ts";
 import { download, digest } from "../.pi/lib/runtime-files.ts";
+import {
+  processDiagnostic,
+  RuntimeIssue,
+} from "../.pi/lib/runtime-diagnostics.ts";
 function zip(parts) {
   const members = [];
   const directory = [];
@@ -95,6 +100,179 @@ test("verified download and reuse", async (t) => {
   await assert.rejects(download(join(root, "bad"), { ...pin, size: 1 }));
   assert.deepEqual(fs.readdirSync(root), ["x"]);
   await assert.rejects(download(file, pin, AbortSignal.abort()));
+});
+test("download failures identify the source and reject unverified files", async (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "mc-download-diagnostic-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const pin = {
+    url: "https://libraries.minecraft.net/file?token=do-not-report",
+    size: 3,
+    sha1: "a9993e364706816aba3e25717850c26c9cd0d89d",
+  };
+  let failure;
+  t.mock.method(globalThis, "fetch", async () => {
+    if (failure instanceof Error) throw failure;
+    return failure;
+  });
+  for (const [response, code, next] of [
+    [
+      new Response("token=do-not-report", { status: 403 }),
+      "RUNTIME_DOWNLOAD_403",
+      /network and proxy/i,
+    ],
+    [
+      new Response("", { status: 404 }),
+      "RUNTIME_DOWNLOAD_404",
+      /stop.*unavailable/i,
+    ],
+    [
+      new Response("", { status: 503 }),
+      "RUNTIME_DOWNLOAD_503",
+      /wait.*recover/i,
+    ],
+    [
+      new Error("https://user:do-not-report@proxy"),
+      "RUNTIME_DOWNLOAD_NETWORK",
+      /network and proxy/i,
+    ],
+    [new Response("x"), "RUNTIME_SIZE", /pinned source/i],
+    [new Response("xxxx"), "RUNTIME_SIZE", /pinned source/i],
+    [new Response("xyz"), "RUNTIME_DIGEST", /pinned source/i],
+  ]) {
+    failure = response;
+    await assert.rejects(download(join(root, "test.jar"), pin), (issue) => {
+      assert.ok(issue instanceof RuntimeIssue);
+      assert.equal(issue.code, code);
+      assert.equal(issue.component, "test.jar");
+      assert.match(issue.diagnostic, /libraries\.minecraft\.net/);
+      assert.doesNotMatch(issue.diagnostic, /do-not-report/);
+      assert.match(issue.next, next);
+      return true;
+    });
+    assert.deepEqual(fs.readdirSync(root), []);
+  }
+});
+
+test("process diagnostics retain recognized Gradle failure facts without copying logs", () => {
+  const output = [
+    "Execution failed for task ':createMinecraftArtifacts'.",
+    "Could not GET 'https://maven.neoforged.net/library?token=hidden'. Received status code 403.",
+    "Authorization: Bearer hidden",
+    "PROXY='" + "hidden".repeat(1000) + "'",
+  ].join("\n");
+  const { diagnostic, next } = processDiagnostic(output, 1, [
+    "prepareGameTestServerRun",
+  ]);
+  assert.match(
+    diagnostic,
+    /Gradle task createMinecraftArtifacts.*HTTP 403 for maven\.neoforged\.net/,
+  );
+  assert.doesNotMatch(diagnostic, /hidden|\n/);
+  assert.ok(diagnostic.length < 180);
+  assert.match(next, /network and proxy/);
+  assert.match(
+    processDiagnostic("java.io.IOException: No space left on device", 1).next,
+    /Free space/,
+  );
+});
+
+test("runtime results distinguish setup gaps, incomplete installs and internal errors", async (t) => {
+  const runtime = new URL("../.pi/lib/runtime.ts?reports", import.meta.url);
+  const state = Symbol.for("runtime-report-test");
+  const key = JSON.stringify(Symbol.keyFor(state));
+  const mock = (body) => ({
+    url: "data:text/javascript," + encodeURIComponent(body),
+    shortCircuit: true,
+  });
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL === runtime.href) {
+        if (specifier === "./runtime-play.ts")
+          return mock(
+            `export const play = (...args) => globalThis[Symbol.for(${key})](...args)`,
+          );
+        if (specifier === "./runtime-java.ts")
+          return mock(`
+            export const developmentPaths = () => {};
+            export const developmentPrerequisites = (...args) => globalThis[Symbol.for(${key})](...args);
+          `);
+        if (specifier === "./game-paths.ts")
+          return mock(`
+            export class PathIssue extends Error {}
+            export const launcherRepairNext = "";
+            export const assertGameBinding = () => {};
+          `);
+        if (specifier === "./modlens.ts")
+          return mock(`
+            export const prepareModLens = () => {};
+            export const modLensMissing = () => ["zod-3.25.76.tgz"];
+          `);
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => {
+    hooks.deregister();
+    delete globalThis[state];
+  });
+  const { runRuntime } = await import(runtime);
+  const check = async (install, mode = "play", target) =>
+    (await runRuntime("", install, mode, undefined, target)).content[0].text;
+  globalThis[state] = () => ["Java 21"];
+  assert.match(
+    await check(false),
+    /^FAIL: RUNTIME_MISSING.*\nNEXT: For requested setup, run install_runtime with mode play\.$/,
+  );
+  assert.match(
+    await check(true),
+    /^FAIL: RUNTIME_INCOMPLETE.*Java 21.*\nNEXT: Inspect the named dependencies before retrying\.$/,
+  );
+  globalThis[state] = () => [];
+  assert.match(
+    await check(false),
+    /^PASS: Check runtime \(play\).*NeoForge 21\.1\.268/,
+  );
+  assert.match(await check(true), /^PASS: Install runtime \(play\)/);
+  globalThis[state] = () => ({ paths: {}, tools: {}, missing: [] });
+  assert.match(
+    await check(false, "development", "client"),
+    /zod-3\.25\.76\.tgz.*\nNEXT:.*mode development and target client/,
+  );
+  assert.match(
+    await check(true, "development", "client"),
+    /^FAIL: RUNTIME_INCOMPLETE.*zod-3\.25\.76\.tgz/,
+  );
+  globalThis[state] = () => {
+    throw Object.assign(Error("secret"), {
+      code: "EPERM",
+      path: join("secret", "bootstrap", "file"),
+    });
+  };
+  assert.match(
+    await check(true),
+    /^FAIL: RUNTIME_PERMISSION.*bootstrap.*\nNEXT: Restore access/,
+  );
+  assert.doesNotMatch(await check(true), /secret/);
+  globalThis[state] = () => {
+    throw Object.assign(Error("private file"), { code: "ENOSPC" });
+  };
+  assert.match(
+    await check(true),
+    /^FAIL: RUNTIME_DISK_SPACE.*\nNEXT: Free space/,
+  );
+  globalThis[state] = () => {
+    throw Error("LAUNCHER_BUSY");
+  };
+  assert.match(
+    await check(true),
+    /^FAIL: LAUNCHER_BUSY.*\nNEXT: Close Minecraft and Minecraft Launcher/,
+  );
+  globalThis[state] = () => {
+    throw Error("secret");
+  };
+  await assert.rejects(check(true), {
+    message: "RUNTIME_ERROR: Runtime verification failed.",
+  });
 });
 test("managed publication rolls back and preserves conflicts", async (t) => {
   const { publish } = await import("../.pi/lib/runtime-play.ts");

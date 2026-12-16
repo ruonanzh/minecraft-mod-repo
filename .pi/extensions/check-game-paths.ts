@@ -7,11 +7,12 @@ export default function (pi: ExtensionAPI) {
     name: "check_game_paths",
     label: "Check Game Paths",
     description:
-      "Check the launcher profile, game version and instance paths without writing files.",
+      "Check recorded launcher and instance paths and the Minecraft Java Edition 1.21.1 manifest and client JAR. This check is read-only.",
     promptSnippet:
-      "Check the bound instance and its `mods/` directory.",
+      "Check the launcher root, game version and bound instance.",
     promptGuidelines: [
-      "`check_game_paths` reports a `planned` or `actual` instance on `PASS`. A plan does not establish runtime readiness.",
+      "Use `check_game_paths` for setup or status requests. It reports `PASS` for a valid `planned` or `actual` instance.",
+      "`check_game_paths` accepts a valid independent instance plan before its instance directory exists.",
     ],
     parameters: Type.Object({}),
     async execute(_id, params, _s, _u, ctx) {

@@ -1,40 +1,51 @@
 ---
 name: setup-workspace
-description: "Use for initial setup, after a launcher profile or machine changes, or when the player asks whether the workspace is ready."
+description: "Prepare Minecraft play and development runtimes on first setup, after a machine or launcher profile change, or when prerequisites are missing. Check readiness on request."
 ---
 
 # Get the workspace ready
 
-Check Minecraft Java Edition 1.21.1 and NeoForge 21.1.268. Setup requires no bound mod directory.
+Prepare Minecraft Java Edition 1.21.1 and NeoForge 21.1.268 for play, GameTest and hidden client testing.
+Setup requires no bound mod directory.
+Read [runtime dependencies](../../../docs/runtime-dependencies.md) for required files, download sources, ownership and recovery.
 
-## 1. Required input
+## Decide whether to make changes
 
-Use play mode for the player instance. Choose development mode for builds and isolated tests.
-Development defaults to `target="gametest"`. Only hidden client checks need `target="client"` and a graphical desktop.
-For mixed runs, check both targets. The workspace manages ModLens for the hidden client.
-For status requests and read-only helper sessions, run only `check_game_paths` and `check_runtime`. Report missing prerequisites and stop.
+For status requests and read-only helper sessions, run only `check_game_paths` and `check_runtime`.
+If the path check passes, check the requested runtimes. Report readiness and missing prerequisites, then stop.
 
-## 2. Steps
+## Resolve the launcher root and instance
 
-Run each step separately. Wait for its result before starting the next step.
+- If the player supplied a launcher root or profile file path, pass it as `path` to `set_game_dir`.
+- Otherwise run `try_set_game_dir` without arguments.
+- If the player selects an existing launcher profile, supply its `profileFile` and `profileKey`. Identify it by key.
+- If discovery or selection fails, follow `NEXT:`. If the launcher root remains unknown, ask the player for it and use `set_game_dir`.
+- Run `check_game_paths` without arguments. Follow `NEXT:` on failure. A valid `planned` instance can pass before its instance directory exists.
 
-1. If the player supplied a launcher root, pass it as `path` to `set_game_dir`. Otherwise run `try_set_game_dir` without arguments.
-2. If the launcher root is unknown, ask the player for it. Pass it as `path` to `set_game_dir`.
-3. If the player selects an existing launcher profile, pass its `profileFile` and `profileKey` with `path`. Never choose by display name.
-4. Run `check_game_paths` without arguments. On failure, follow `NEXT:`. A planned instance has no game directory yet.
-5. Run `check_runtime` with `mode="play"` or `mode="development"`. On failure, follow `NEXT:`. Use `check_game_paths` to confirm the game version and client. Leave game asset management to Minecraft Launcher.
-6. Explain any downloads. For play setup, explain profile changes and check that the game and Minecraft Launcher are closed.
-7. For missing runtime dependencies during requested setup, run `install_runtime` automatically with the same mode and target. Repeat `check_game_paths` and `check_runtime`.
+## Check and prepare each runtime
 
-## 3. Acceptance
+For complete setup or a general readiness check, use all three rows.
+For a targeted request, use each row that matches the requested environment.
+After the path check passes, run `check_runtime` for each selected row. Wait for each result.
 
-- For play, require an actual instance and PASS from both checks.
-- For development, require PASS from the path check and each selected development check.
-- GameTest development PASS confirms preparation.
-- Report launch evidence separately. A successful installation alone does not prove that the game loaded a mod.
+| Runtime | Arguments |
+|---|---|
+| Play in the player instance | `mode="play"` |
+| Development for builds or headless GameTest | `mode="development"`, `target="gametest"` |
+| Development with a hidden client | `mode="development"`, `target="client"` |
 
-## 4. Common errors
+- If a check fails, follow `NEXT:`.
+- If setup needs a download, explain what it will download. Minecraft Launcher supplies the client JAR and game assets.
+- If play setup needs installation, explain the profile changes. Check that Minecraft and Minecraft Launcher are closed.
+- During requested setup, run `install_runtime` automatically for missing dependencies with the same mode and target.
+- If an installation fails, address the reported `NEXT:` before retrying. When Minecraft Launcher needs to repair game files, wait for the player.
+- After installation, repeat `check_game_paths` and every selected `check_runtime` call. For complete setup, repeat all three runtime checks.
 
-- If a profile key is occupied, ask the player to select that existing instance or another launcher root.
-- If profiles share an instance directory, stop. Ask for an independent instance.
-- If the profile file is damaged, preserve it. Ask the player to restore it in Minecraft Launcher.
+## Acceptance
+
+- Require `PASS` from `check_game_paths` and every selected `check_runtime` call. For complete setup, require play and both development targets to pass.
+- Require an `actual` instance for play. Development-only setup accepts a valid `planned` instance.
+- GameTest `PASS` confirms preparation. The client target prepares the ModLens and Zod archives without a graphical launch.
+- Report any actual launch and mod load evidence separately from setup.
+
+For path, download and preparation failures, see [troubleshooting](../../../docs/runtime-dependencies.md#troubleshooting).

@@ -8,10 +8,11 @@ export default function (pi: ExtensionAPI) {
     name: "try_set_game_dir",
     label: "Discover Launcher Root",
     description:
-      "Check the recorded instance. Without a recorded selection, plan an independent instance under the default launcher root.",
+      "Check the recorded instance or discover the default launcher root. Record an independent instance plan in workspace state.",
     promptSnippet:
-      "Discover the default launcher root or check the recorded selection.",
+      "Check the recorded selection or record a plan under the default launcher root.",
     promptGuidelines: [
+      "Use `try_set_game_dir` when setup needs a launcher root and the player supplied no path.",
       "`try_set_game_dir` writes only workspace state. A failed check of recorded paths clears cached runtime state.",
     ],
     parameters: Type.Object({}),

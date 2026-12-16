@@ -1,12 +1,8 @@
 # Minecraft mod workspace
 
-This repository contains the initial workspace for Minecraft Java Edition 1.21.1 with NeoForge 21.1.268.
+Use this workspace to create, test and install NeoForge mods for Minecraft Java Edition.
 
-**Current scope.** The repository includes the target manifest, shared utilities, source examples, and maintainer checks.
-Game discovery, setup, building, installation, and editor integration are pending. No player tools are registered yet.
-
-- [Workspace references](docs/INDEX.md) explain the installation target and the two sample mods.
-- [Source inventory](docs/sources.md) records where the shared code came from.
+- [Workspace references](docs/INDEX.md) link to the target build and sample mods.
 - [Writing standard](scripts/prompt-standard.md) covers terminology and tool text.
 
 ## Maintainer checks

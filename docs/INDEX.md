@@ -29,7 +29,3 @@ These are source examples. They do not include build projects, launcher profiles
 - For a switchable lamp, follow [item-block](../.pi/skills/item-block/SKILL.md). Check [crafting](../.pi/skills/recipe-loot/SKILL.md) and [pane appearance](../.pi/skills/texture-model/SKILL.md) with `waystation-lamp`.
 - For a second brightness change, keep the same project. See [the creation workflow](../.pi/skills/mod-creator/SKILL.md) for the revised check.
 - For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).
-
-## Maintenance
-
-[Source inventory](sources.md) records the pinned revisions and local adaptations.

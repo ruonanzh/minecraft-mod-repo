@@ -21,6 +21,13 @@ In the lamp example, `javafml` and `loaderVersion` identify the language loader.
 
 These are source examples. They do not include build projects, launcher profiles, or test worlds.
 
+## Match a request to a check
+
+- For a title screen clock, use the `hello-pi` template and the `title-clock` scenario.
+- For a switchable lamp, use the `pi-lamp` template and the `waystation-lamp` scenario. Recipe loading alone does not establish manual crafting.
+- For a second brightness change, keep the same project. See [the creation workflow](../.pi/skills/mod-creator/SKILL.md) for the revised check.
+- For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).
+
 ## Maintenance
 
 [Source inventory](sources.md) records the pinned revisions and local adaptations.

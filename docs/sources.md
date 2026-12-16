@@ -71,3 +71,18 @@ The following files supplied workflow and test patterns. The implementation targ
 
 The manifest reader uses [smol-toml](../THIRD_PARTY_LICENSES.md) from AOTA's `vendor/smol-toml/`.
 The checks use the pinned MDK and JDK 21. Test output stays in the mod directory.
+
+## A3. Player workflow
+
+Use the AOTA, STS2 and desktop host revisions listed above.
+
+| Source | Paths | Adaptation |
+|---|---|---|
+| AOTA | `.pi/skills/mod-creator/SKILL.md`, `.pi/skills/mod-page/SKILL.md`, `.pi/skills/mod-installer/SKILL.md`, `.pi/skills/how-to-speak/SKILL.md` | Keep read-only research, proposal approval, same-page revisions, restart checks and evidence reporting. Replace the original loader and examples. |
+| STS2 | Same skill paths | Separate build diagnostics from validation. Deliver a localized result page and invite another change in the same project. |
+| Desktop host | `extensions/mod-guard.ts`, `src/agent-host/desktop-session-tools.ts`, `src/agent-host/toolchain-bash.ts` | Bind before writing. Run Node commands from the workspace root using the session shell. |
+| STS2 | `sts2-mod-repo/editors/sts2_mod_page/`, `scripts/test-mod-page.mjs` | Adapt the offline editor and three interface languages. Protect unsaved drafts on external updates. |
+| AOTA | `aota-mod-repo/editors/aota_mod_page/editor.js`, `.pi/prompts/page-annotated.md`, `scripts/test-mod-page.mjs` | Escape feedback in HTML and scope page selection to the bound project. |
+
+The workflow test uses the same scenario parser as the client runner.
+It checks the documented arguments without launching the game.

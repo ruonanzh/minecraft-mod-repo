@@ -27,7 +27,3 @@ These are source examples. They do not include build projects, launcher profiles
 - For a switchable lamp, use the `pi-lamp` template and the `waystation-lamp` scenario. Recipe loading alone does not establish manual crafting.
 - For a second brightness change, keep the same project. See [the creation workflow](../.pi/skills/mod-creator/SKILL.md) for the revised check.
 - For comments and follow-up requests, see [the page workflow](../.pi/skills/mod-page/SKILL.md).
-
-## Maintenance
-
-[Source inventory](sources.md) records the pinned revisions and local adaptations.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { readRuntimeTargets } from "../../../.pi/lib/runtime-pins.ts";
 
 export function verify(folder, input, context, io = fs.readFileSync) {
   const read = (file, enc = "utf8") => io(path.join(folder, file), enc);
@@ -78,8 +79,9 @@ export function verify(folder, input, context, io = fs.readFileSync) {
     "JAR_CHANGED",
   );
   assert.equal(report.loadedFrom, path.join(folder, "mods", input.jar));
-  assert.equal(report.minecraft, "1.21.1");
-  assert.equal(report.neoforge, "21.1.268");
+  const { minecraft, neoforge } = readRuntimeTargets();
+  assert.equal(report.minecraft, minecraft);
+  assert.equal(report.neoforge, neoforge);
   assert.equal(report.world, "Check-" + input.runId.slice(-8));
   assert(
     read("saves/" + report.world + "/level.dat", null).length > 128,

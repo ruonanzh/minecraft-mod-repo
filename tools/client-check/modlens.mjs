@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { extractModLens, modLensMissing, prepareModLens } from "../../.pi/lib/modlens.ts";
 import { wrapperFiles } from "../../.pi/lib/mod-build.ts";
+import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 
 export function transport(temp) {
   const env = { ...process.env, MODLENS_CACHE_ROOT: join(temp, "cache") };
@@ -75,7 +76,7 @@ export async function withModLens(paths, project, temp, offline, signal, launch)
     await rpc.init();
     const setup = await rpc.call({
       action: "setup", projectDir: project, mode: "hidden",
-      gradleTask: "runClient", mcVersion: "1.21.1",
+      gradleTask: "runClient", mcVersion: readRuntimeTargets().minecraft,
     });
     if (setup.mode !== "hidden") throw Error("MODLENS_MODE");
     abort.throwIfAborted();

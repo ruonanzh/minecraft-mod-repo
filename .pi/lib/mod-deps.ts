@@ -1,4 +1,4 @@
-import { toolchain } from "./mod-build.ts";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 // neoforge-21.1.268.json pins net.neoforged.fancymodloader:loader:4.0.45.
 // Numeric Maven intervals used by the pinned templates.
 function accepts(range: unknown, target: string) {
@@ -39,9 +39,10 @@ export function checkDependencies(meta: Record<string, unknown>, id: string) {
   const rows = deps?.[id];
   if (!Array.isArray(rows) || Object.keys(deps).length !== 1)
     throw Error("MISSING_DEPENDENCIES");
+  const { minecraft, neoforge } = readRuntimeTargets();
   const targets = new Map([
-    ["minecraft", toolchain.minecraft],
-    ["neoforge", toolchain.neoforge],
+    ["minecraft", minecraft],
+    ["neoforge", neoforge],
   ]);
   const seen = new Set([id]);
   for (const row of rows) {

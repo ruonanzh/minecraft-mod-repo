@@ -9,5 +9,7 @@ pre-commit:
       run: node scripts/check-doc-refs.mjs
     prompt-standard-en:
       run: node scripts/check-prompt-standard-en.mjs
+    runtime-deps:
+      run: node scripts/runtime-deps.mjs
     workspace:
       run: node --test scripts/test-shared.mjs scripts/test-asset-download.mjs scripts/test-workspace.mjs

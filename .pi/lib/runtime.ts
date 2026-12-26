@@ -6,6 +6,7 @@ import {
   PathIssue,
 } from "./game-paths.ts";
 import { RuntimeIssue, runtimeFileIssue } from "./runtime-diagnostics.ts";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 
 export { developmentPaths };
 type Mode = "play" | "development";
@@ -110,14 +111,16 @@ export async function runRuntime(
               ".",
       );
     }
+    const { minecraft, neoforge, sdkMajor, gradle, modLens, zod } =
+      readRuntimeTargets();
     return report("PASS", mode, [
       `${action} (${selection}) verified. ` +
         (mode === "play"
-          ? "Minecraft Java Edition 1.21.1, Java 21 and NeoForge 21.1.268 files are ready for the bound instance."
-          : "Minecraft Java Edition 1.21.1, JDK 21, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle 9.2.1 distribution passed checks. " +
+          ? `Minecraft Java Edition ${minecraft}, Java ${sdkMajor} and NeoForge ${neoforge} files are ready for the bound instance.`
+          : `Minecraft Java Edition ${minecraft}, JDK ${sdkMajor}, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle ${gradle} distribution passed checks. ` +
             (target === "client"
-              ? "ModLens 1.6.30 and Zod 3.25.76 archives passed checks. The client needs a graphical desktop."
-              : "GameTest development preparation for NeoForge 21.1.268 passed.") +
+              ? `ModLens ${modLens} and Zod ${zod} archives passed checks. The client needs a graphical desktop.`
+              : `GameTest development preparation for NeoForge ${neoforge} passed.`) +
             " Gradle may download other dependencies."),
     ]);
   } catch (error) {
@@ -128,7 +131,7 @@ export async function runRuntime(
       if (error.launcherGameFile)
         return fail(
           error.message,
-          "Minecraft Java Edition 1.21.1",
+          `Minecraft Java Edition ${readRuntimeTargets().minecraft}`,
           "Vanilla game files are missing or inconsistent. " +
             JSON.stringify(error.launcherGameFile).replace(
               /[^ -~]/g,

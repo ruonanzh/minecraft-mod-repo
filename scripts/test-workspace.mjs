@@ -29,7 +29,10 @@ test("the Java build and installer pins describe a single portable toolchain", (
   assert.equal(compile.sdk, "jdk");
   assert.equal(compile.sdkMajor, 21);
   assert.equal(compile.modDevGradleVersion, "2.0.150");
-  assert.equal(compile.gradleVersion, "9.2.1");
+  const lock = JSON.parse(read("runtime-lock.json"));
+  assert.match(compile.gradleVersion, /^\d+(?:\.\d+){1,3}(?:-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*)?$/);
+  assert.equal(lock.targets.gradle, compile.gradleVersion);
+  assert.equal(lock.artifacts.gradle.name, `gradle-${compile.gradleVersion}-bin.zip`);
   assert.equal(compile.mdk.repository, "NeoForgeMDKs/MDK-1.21.1-ModDevGradle");
   assert.match(compile.mdk.revision, /^[a-f0-9]{40}$/);
   const digests = [runtime.installerSha256, compile.mdk.archiveSha256,

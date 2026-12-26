@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { layout } from "../.pi/lib/runtime-java.ts";
 import { modLensMissing, prepareModLens } from "../.pi/lib/modlens.ts";
+import { readRuntimeTargets } from "../.pi/lib/runtime-pins.ts";
 import { withModLens, transport } from "../tools/client-check/modlens.mjs";
 import { verify } from "../tools/client-check/behavior/verify.mjs";
 
@@ -16,7 +21,11 @@ function temp(t) {
 
 test("offline gaps and pre-cancel leave the cache untouched", async t => {
   const root = temp(t);
-  assert.deepEqual(modLensMissing(root), ["modlens-mcp-1.6.30.tgz", "zod-3.25.76.tgz"]);
+  const { modLens, zod } = readRuntimeTargets();
+  assert.deepEqual(modLensMissing(root), [
+    `modlens-mcp-${modLens}.tgz`,
+    `zod-${zod}.tgz`,
+  ]);
   await assert.rejects(prepareModLens(root, AbortSignal.abort()), /abort/i);
   await assert.rejects(withModLens({ buildRoot: root }, root, root, true,
     new AbortController().signal, assert.fail), /MODLENS_MISSING.*modlens-mcp.*zod/);
@@ -29,6 +38,39 @@ test("missing runtime cannot negotiate a hidden session", async t => {
     await assert.rejects(rpc.init(), /MODLENS_DISCONNECTED/);
   } finally {
     await rpc.close();
+  }
+});
+
+test("the private stdio endpoint reports the pinned ModLens version", async (t) => {
+  const root = temp(t);
+  fs.mkdirSync(join(root, "runtime/dist/tools"), { recursive: true });
+  fs.writeFileSync(
+    join(root, "runtime/dist/tools/runtime.js"),
+    "exports.runtimeAction = async () => {}; exports.runtimeHub = { close() {} };",
+  );
+  const entry = fileURLToPath(
+    new URL("../tools/client-check/runtime-stdio.mjs", import.meta.url),
+  );
+  const child = spawn(process.execPath, [entry], {
+    cwd: root,
+    stdio: ["pipe", "pipe", "inherit"],
+    windowsHide: true,
+  });
+  const closed = once(child, "close");
+  const timer = setTimeout(() => child.kill(), 5000);
+  const lines = createInterface({ input: child.stdout });
+  try {
+    child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize"}\n');
+    const { value } = await lines[Symbol.asyncIterator]().next();
+    assert.deepEqual(JSON.parse(value).result.serverInfo, {
+      name: "modlens-runtime",
+      version: readRuntimeTargets().modLens,
+    });
+  } finally {
+    child.stdin.end();
+    lines.close();
+    await closed;
+    clearTimeout(timer);
   }
 });
 

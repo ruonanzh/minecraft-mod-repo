@@ -6,8 +6,7 @@ import { parse } from "../../vendor/smol-toml/index.cjs";
 import {
   checkPackagedResources,
   inputSha256,
-  toolchain,
-  toolchainSha256,
+  readBuildIdentity,
   readBuildRecord,
 } from "./mod-build.ts";
 import { safe } from "./runtime-files.ts";
@@ -31,6 +30,7 @@ export async function validateMod(cwd: string, modDir: string) {
 }
 export function inspectArtifact(root: string) {
   const record = readBuildRecord(root);
+  const { toolchain, toolchainSha256 } = readBuildIdentity();
   if (
     record.toolchainSha256 !== toolchainSha256 ||
     !isDeepStrictEqual(record.toolchain, toolchain) ||

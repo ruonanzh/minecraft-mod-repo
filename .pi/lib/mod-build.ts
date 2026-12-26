@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { developmentPaths } from "./runtime.ts";
 import { safe } from "./runtime-files.ts";
+import { loadRuntimeLock } from "./runtime-pins.ts";
 import { runProcess } from "./proc.ts";
 import { checkResources } from "./mod-resources.ts";
 import { openZip } from "./zip.ts";
@@ -12,22 +13,23 @@ import { configureLauncherGradle } from "./launcher-game.ts";
 import { parse } from "../../vendor/smol-toml/index.cjs";
 
 const repo = resolve(import.meta.dirname, "../..");
-const config = JSON.parse(fs.readFileSync(join(repo, "mod-repo.json"), "utf8"));
-const c = config.compile;
-export const toolchain = {
-  minecraft: config.game.version,
-  neoforge: config.runtime.version,
-  jdk: c.sdkMajor,
-  gradle: c.gradleVersion,
-  modDevGradle: c.modDevGradleVersion,
-  mdkRevision: c.mdk.revision,
-  wrapperJarSha256: c.wrapperJarSha256,
-  gradleDistributionSha256: c.gradleDistributionSha256,
-  mdkSha256: c.mdk.archiveSha256,
-};
 const hash = (data: string | Buffer) =>
   createHash("sha256").update(data).digest("hex");
-export const toolchainSha256 = hash(JSON.stringify(toolchain));
+export function readBuildIdentity() {
+  const { targets, artifacts } = loadRuntimeLock();
+  const toolchain = {
+    minecraft: targets.minecraft,
+    neoforge: targets.neoforge,
+    jdk: targets.sdkMajor,
+    gradle: targets.gradle,
+    modDevGradle: targets.modDevGradle,
+    mdkRevision: targets.mdkRevision,
+    wrapperJarSha256: artifacts.wrapper.sha256,
+    gradleDistributionSha256: artifacts.gradle.sha256,
+    mdkSha256: artifacts.mdk.sha256,
+  };
+  return { toolchain, toolchainSha256: hash(JSON.stringify(toolchain)) };
+}
 type Paths = Awaited<ReturnType<typeof developmentPaths>>;
 export function modDirectory(cwd: string, name: string) {
   if (
@@ -85,22 +87,17 @@ function create(root: string, file: string, data: string | Buffer) {
 const wrapper = "gradle/wrapper/gradle-wrapper.jar";
 const props = "gradle/wrapper/gradle-wrapper.properties";
 export function wrapperFiles(p: Paths, local = false) {
+  const { wrapper: wrapperPin, gradle } = loadRuntimeLock().artifacts;
   const zip = openZip(p.mdk);
-  const prefix = c.mdk.repository.split("/")[1] + "-" + c.mdk.revision + "/";
-  const read = (file: string) => zip.read(prefix + file);
-  const jar = read(wrapper);
-  if (hash(jar) !== c.wrapperJarSha256) throw Error("WRAPPER_DIGEST");
+  const jar = zip.read(wrapperPin.entry);
+  if (hash(jar) !== wrapperPin.sha256) throw Error("WRAPPER_DIGEST");
   return {
     [wrapper]: jar,
     [props]: Buffer.from(
       "distributionUrl=" +
-        (local
-          ? pathToFileURL(p.dist).href
-          : "https://services.gradle.org/distributions/gradle-" +
-            c.gradleVersion +
-            "-bin.zip") +
+        (local ? pathToFileURL(p.dist).href : gradle.url) +
         "\ndistributionSha256Sum=" +
-        c.gradleDistributionSha256 +
+        gradle.sha256 +
         "\n",
     ),
   };
@@ -139,8 +136,9 @@ export async function initMod(
       throw Error("PROJECT_EXISTS: Keep the existing project.");
   }
   const p = await developmentPaths(cwd, signal);
+  const { targets, artifacts } = loadRuntimeLock();
   const zip = openZip(p.mdk);
-  const prefix = c.mdk.repository.split("/")[1] + "-" + c.mdk.revision + "/";
+  const prefix = artifacts.wrapper.entry.split("/", 1)[0] + "/";
   const generated: Record<string, string | Buffer> = {
     ...wrapperFiles(p),
     "gradle.properties":
@@ -156,15 +154,15 @@ rootProject.name = '${id}'
 `,
     "build.gradle": `plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '${c.modDevGradleVersion}'
+    id 'net.neoforged.moddev' version '${targets.modDevGradle}'
 }
 version = '1.0.0'
 group = 'dev.gameragent'
 base { archivesName = '${id}' }
-java.toolchain.languageVersion = JavaLanguageVersion.of(${c.sdkMajor})
+java.toolchain.languageVersion = JavaLanguageVersion.of(${targets.sdkMajor})
 neoForge {
     enable {
-        version = '${toolchain.neoforge}'
+        version = '${targets.neoforge}'
         disableRecompilation = true
     }
     mods {
@@ -310,6 +308,7 @@ export async function buildMod(
 ) {
   const root = modDirectory(cwd, name);
   const p = await developmentPaths(cwd, signal);
+  const identity = readBuildIdentity();
   const input = inputSha256(root);
   const project = fs.mkdtempSync(join(p.buildRoot, "b-"));
   try {
@@ -364,8 +363,7 @@ export async function buildMod(
       inputSha256: input,
       jar,
       jarSha256: hash(data),
-      toolchain,
-      toolchainSha256,
+      ...identity,
     };
     signal?.throwIfAborted();
     if (input !== inputSha256(root) || input !== inputSha256(project))

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
@@ -8,6 +9,7 @@ import { registerHooks } from "node:module";
 import { openZip } from "../.pi/lib/zip.ts";
 import { assertWritableSession } from "../.pi/lib/session.ts";
 import { runProcess } from "../.pi/lib/proc.ts";
+import { readRuntimeTargets } from "../.pi/lib/runtime-pins.ts";
 import { download, digest } from "../.pi/lib/runtime-files.ts";
 import {
   processDiagnostic,
@@ -101,6 +103,45 @@ test("verified download and reuse", async (t) => {
   assert.deepEqual(fs.readdirSync(root), ["x"]);
   await assert.rejects(download(file, pin, AbortSignal.abort()));
 });
+
+test("concurrent downloads reuse matching cache contents and preserve conflicts", async (t) => {
+  const root = fs.realpathSync(
+    fs.mkdtempSync(join(tmpdir(), "mc-runtime-concurrent-")),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const responses = [];
+  t.mock.method(globalThis, "fetch", () => {
+    const response = Promise.withResolvers();
+    responses.push(response.resolve);
+    return response.promise;
+  });
+  const pin = (text) => ({
+    url: "https://libraries.minecraft.net/a",
+    size: text.length,
+    sha256: createHash("sha256").update(text).digest("hex"),
+  });
+  const options = { replaceInvalid: false };
+  for (const [name, text] of [
+    ["same", "abc"],
+    ["conflict", "xyz"],
+  ]) {
+    const file = join(root, name);
+    const first = download(file, pin("abc"), undefined, name, options);
+    const second = download(file, pin(text), undefined, name, options);
+    assert.equal(responses.length, 2);
+    responses.shift()(new Response("abc"));
+    const verified = await first;
+    responses.shift()(new Response(text));
+    if (name === "same") assert.deepEqual(await second, verified);
+    else
+      await assert.rejects(
+        second,
+        /cache entry already exists with different contents/i,
+      );
+    assert.equal(fs.readFileSync(file, "utf8"), "abc");
+  }
+  assert.deepEqual(fs.readdirSync(root).sort(), ["conflict", "same"]);
+});
 test("download failures identify the source and reject unverified files", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "mc-download-diagnostic-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -180,6 +221,9 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
   const runtime = new URL("../.pi/lib/runtime.ts?reports", import.meta.url);
   const state = Symbol.for("runtime-report-test");
   const key = JSON.stringify(Symbol.keyFor(state));
+  const versions = Symbol.for("runtime-report-targets");
+  const versionKey = JSON.stringify(Symbol.keyFor(versions));
+  const pins = new URL("../.pi/lib/runtime-pins.ts", import.meta.url).href;
   const mock = (body) => ({
     url: "data:text/javascript," + encodeURIComponent(body),
     shortCircuit: true,
@@ -205,7 +249,15 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
         if (specifier === "./modlens.ts")
           return mock(`
             export const prepareModLens = () => {};
-            export const modLensMissing = () => ["zod-3.25.76.tgz"];
+            export const modLensMissing = () => globalThis[Symbol.for(${versionKey})]
+              ? [] : ["zod-fixture.tgz"];
+          `);
+        if (specifier === "./runtime-pins.ts")
+          return mock(`
+            import { readRuntimeTargets as original } from ${JSON.stringify(pins)};
+            export const readRuntimeTargets = () => ({
+              ...original(), ...globalThis[Symbol.for(${versionKey})]
+            });
           `);
       }
       return next(specifier, context);
@@ -214,6 +266,7 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
   t.after(() => {
     hooks.deregister();
     delete globalThis[state];
+    delete globalThis[versions];
   });
   const { runRuntime } = await import(runtime);
   const check = async (install, mode = "play", target) =>
@@ -228,20 +281,32 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
     /^FAIL: RUNTIME_INCOMPLETE.*Java 21.*\nNEXT: Inspect the named dependencies before retrying\.$/,
   );
   globalThis[state] = () => [];
-  assert.match(
+  assert.equal(
     await check(false),
-    /^PASS: Check runtime \(play\).*NeoForge 21\.1\.268/,
+    "PASS: Check runtime (play) verified. Minecraft Java Edition 1.21.1, Java 21 and NeoForge 21.1.268 files are ready for the bound instance.",
   );
   assert.match(await check(true), /^PASS: Install runtime \(play\)/);
   globalThis[state] = () => ({ paths: {}, tools: {}, missing: [] });
   assert.match(
     await check(false, "development", "client"),
-    /zod-3\.25\.76\.tgz.*\nNEXT:.*mode development and target client/,
+    /zod-fixture\.tgz.*\nNEXT:.*mode development and target client/,
   );
   assert.match(
     await check(true, "development", "client"),
-    /^FAIL: RUNTIME_INCOMPLETE.*zod-3\.25\.76\.tgz/,
+    /^FAIL: RUNTIME_INCOMPLETE.*zod-fixture\.tgz/,
   );
+  const { gradle, modLens, zod } = readRuntimeTargets();
+  globalThis[versions] = {};
+  assert.equal(
+    await check(false, "development", "client"),
+    `PASS: Check runtime (development/client) verified. Minecraft Java Edition 1.21.1, JDK 21, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle ${gradle} distribution passed checks. ModLens ${modLens} and Zod ${zod} archives passed checks. The client needs a graphical desktop. Gradle may download other dependencies.`,
+  );
+  globalThis[versions] = { gradle: "test-gradle", modLens: "test-modlens", zod: "test-zod" };
+  assert.match(
+    await check(false, "development", "client"),
+    /Gradle test-gradle .*ModLens test-modlens and Zod test-zod/,
+  );
+  delete globalThis[versions];
   globalThis[state] = () => {
     throw Object.assign(Error("secret"), {
       code: "EPERM",
@@ -400,6 +465,97 @@ test("JRE does not satisfy JDK checks", async (t) => {
   assert.equal(java21(root, true), undefined);
   fs.writeFileSync(join(root, "release"), 'JAVA_VERSION="25"');
   assert.equal(java21(root, true), undefined);
+});
+
+test("private Temurin caches distinguish builds while retaining a matching legacy install", async (t) => {
+  const root = fs.realpathSync(
+    fs.mkdtempSync(join(tmpdir(), "mc-temurin-build-")),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const javaHome = process.env.JAVA_HOME;
+  t.after(() => {
+    if (javaHome === undefined) delete process.env.JAVA_HOME;
+    else process.env.JAVA_HOME = javaHome;
+  });
+  const targets = readRuntimeTargets();
+  const [patch, build] = targets.temurin.split("+");
+  const followingBuild = `${patch}+${Number(build) + 1}`;
+  const bootstrap = join(root, "bootstrap");
+  const key = process.platform + "-" + process.arch;
+  const privateHome = (version) => {
+    const dir = join(bootstrap, `temurin-${version}-${key}`);
+    return process.platform === "win32" ? dir : join(dir, "Contents", "Home");
+  };
+  const makeJava = (home, fullVersion) => {
+    fs.mkdirSync(join(home, "bin"), { recursive: true });
+    const release = [`JAVA_VERSION="${patch}"`];
+    if (fullVersion) release.push(`JAVA_RUNTIME_VERSION="${fullVersion}-LTS"`);
+    fs.writeFileSync(join(home, "release"), release.join("\r\n"));
+    fs.writeFileSync(
+      join(home, "bin", process.platform === "win32" ? "java.exe" : "java"),
+      fs.readFileSync(process.execPath).subarray(0, 4096),
+      { mode: 0o755 },
+    );
+    return home;
+  };
+  const legacy = makeJava(privateHome(patch), targets.temurin);
+  const installed = makeJava(join(root, "local-java"));
+  process.env.JAVA_HOME = installed;
+
+  async function runtime(temurin) {
+    const variant = new URL(
+      `../.pi/lib/runtime-java.ts?temurin=${encodeURIComponent(temurin)}`,
+      import.meta.url,
+    );
+    const pins = new URL("../.pi/lib/runtime-pins.ts", import.meta.url).href;
+    const mock = (body) => ({
+      url: "data:text/javascript," + encodeURIComponent(body),
+      shortCircuit: true,
+    });
+    const hooks = registerHooks({
+      resolve(specifier, context, next) {
+        if (context.parentURL === variant.href) {
+          if (specifier === "./runtime-layout.ts")
+            return mock(
+              `export const runtimeBuildRoot = () => ${JSON.stringify(root)};`,
+            );
+          if (specifier === "./runtime-pins.ts")
+            return mock(`export {runtimeArtifactSpecs, loadRuntimeLock} from ${JSON.stringify(pins)};
+              export const readRuntimeTargets = () => (${JSON.stringify({ ...targets, temurin })});`);
+          if (specifier === "./proc.ts")
+            return mock(
+              `export const runProcess = async () => ({code: 0, stdout: "openjdk ${patch}", stderr: ""});`,
+            );
+        }
+        return next(specifier, context);
+      },
+    });
+    try {
+      return await import(variant);
+    } finally {
+      hooks.deregister();
+    }
+  }
+
+  const original = await runtime(targets.temurin);
+  assert.equal(
+    (await original.resolveJava(root, false, false)).javaHome,
+    legacy,
+  );
+  const upgraded = await runtime(followingBuild);
+  assert.equal(
+    (await upgraded.resolveJava(root, false, false)).javaHome,
+    installed,
+  );
+  const current = makeJava(privateHome(followingBuild), followingBuild);
+  assert.equal(
+    (await upgraded.resolveJava(root, false, false)).javaHome,
+    current,
+  );
+  assert.equal(
+    (await original.resolveJava(root, false, false)).javaHome,
+    legacy,
+  );
 });
 
 test("abort before publication keeps prior launcher bytes", async (t) => {

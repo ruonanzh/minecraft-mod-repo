@@ -43,8 +43,7 @@ const main = Buffer.from(
 import { createHash } from "node:crypto";
 import {
   inputSha256,
-  toolchain,
-  toolchainSha256,
+  readBuildIdentity,
 } from "../.pi/lib/mod-build.ts";
 import { validateMod } from "../.pi/lib/mod-artifacts.ts";
 const manifest = "META-INF/neoforge.mods.toml";
@@ -81,8 +80,7 @@ function project(t) {
       JSON.stringify({
         modId: "pi_lamp",
         version,
-        toolchain,
-        toolchainSha256,
+        ...readBuildIdentity(),
         inputSha256: inputSha256(mod),
         jar,
         jarSha256: createHash("sha256").update(buf).digest("hex"),

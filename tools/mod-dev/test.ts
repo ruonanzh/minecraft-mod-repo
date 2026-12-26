@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { modDirectory } from "../../.pi/lib/mod-build.ts";
 import { developmentPaths } from "../../.pi/lib/runtime.ts";
+import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 import {
   digest,
   evaluate,
@@ -99,6 +100,7 @@ export async function runTest(
       plan.id === "behavior"
         ? fs.readFileSync(safePath(root, ".preview", "Behavior.java"))
         : undefined;
+    const { minecraft, neoforge } = readRuntimeTargets();
     const input = {
       ...plan,
       ...(!args.includes("--scenario") ? { hidden: true } : {}),
@@ -109,8 +111,8 @@ export async function runTest(
       control: "normal",
       mod: artifact.modId,
       version: artifact.version,
-      minecraft: "1.21.1",
-      neoforge: "21.1.268",
+      minecraft,
+      neoforge,
       jar: path.basename(artifact.jar),
       sha256: artifact.jarSha256,
     };

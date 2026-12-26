@@ -4,6 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 import { verify as behavior } from "../../tools/client-check/behavior/verify.mjs";
 import { verify as world } from "../../tools/client-check/world-check/verify.mjs";
 import { verify as menu } from "../../tools/client-check/acceptance/verify.mjs";
@@ -108,8 +109,9 @@ export function evaluate(folder: string, sha256: string) {
     path.basename(folder) === "client" ? path.dirname(folder) : folder;
   assert.equal(input.runId, path.basename(runDir));
   assert.equal(input.id, context.scenario);
-  assert.equal(input.minecraft, "1.21.1");
-  assert.equal(input.neoforge, "21.1.268");
+  const { minecraft, neoforge } = readRuntimeTargets();
+  assert.equal(input.minecraft, minecraft);
+  assert.equal(input.neoforge, neoforge);
   assert.equal(input.control, "normal");
   const parsed = scenario(input.args);
   for (const [key, value] of Object.entries(parsed))

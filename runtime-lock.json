@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "minecraft": "1.21.1",
+    "neoforge": "21.1.268",
+    "sdkMajor": 21,
+    "modDevGradle": "2.0.150",
+    "gradle": "9.2.1",
+    "mdkRepository": "NeoForgeMDKs/MDK-1.21.1-ModDevGradle",
+    "mdkRevision": "6440947d1b46d8eab8a29258ab3be4d3bbf43caf",
+    "temurin": "21.0.13.1+2",
+    "modLens": "1.6.30",
+    "zod": "3.25.76"
+  },
+  "artifacts": {
+    "mdk": {
+      "name": "MDK-1.21.1-ModDevGradle-6440947d1b46d8eab8a29258ab3be4d3bbf43caf.zip",
+      "url": "https://codeload.github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle/zip/6440947d1b46d8eab8a29258ab3be4d3bbf43caf",
+      "size": 64898,
+      "sha256": "b01a88989222431d086d46ba9af8ac2accf95fe0ba34121882d6f0c9563c2aa5"
+    },
+    "wrapper": {
+      "name": "gradle-wrapper.jar",
+      "url": "https://codeload.github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle/zip/6440947d1b46d8eab8a29258ab3be4d3bbf43caf",
+      "entry": "MDK-1.21.1-ModDevGradle-6440947d1b46d8eab8a29258ab3be4d3bbf43caf/gradle/wrapper/gradle-wrapper.jar",
+      "size": 43764,
+      "sha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+    },
+    "gradle": {
+      "name": "gradle-9.2.1-bin.zip",
+      "url": "https://services.gradle.org/distributions/gradle-9.2.1-bin.zip",
+      "mirrorUrl": "https://downloads.gradle.org/distributions/gradle-9.2.1-bin.zip",
+      "size": 135535598,
+      "sha256": "72f44c9f8ebcb1af43838f45ee5c4aa9c5444898b3468ab3f4af7b6076c5bc3f"
+    },
+    "neoforge": {
+      "name": "neoforge-21.1.268-installer.jar",
+      "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar",
+      "size": 6992416,
+      "sha256": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff"
+    },
+    "modlens": {
+      "name": "modlens-mcp-1.6.30.tgz",
+      "url": "https://registry.npmjs.org/@creeperhost/modlens-mcp/-/modlens-mcp-1.6.30.tgz",
+      "size": 1036396,
+      "sha256": "fc14161d55a403b853846c151d1e4467dd3ab59e36df6667266b0f107d64e1c3"
+    },
+    "zod": {
+      "name": "zod-3.25.76.tgz",
+      "url": "https://registry.npmjs.org/zod/-/zod-3.25.76.tgz",
+      "size": 583600,
+      "sha256": "9e1f1a05f0dd0c1dab64ee91ceb9bf55cd44d35368c70edda80a2fdc70a88377"
+    },
+    "temurin-win32-x64": {
+      "name": "OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+      "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+      "platform": "win32",
+      "arch": "x64",
+      "size": 205447663,
+      "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"
+    },
+    "temurin-darwin-arm64": {
+      "name": "OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+      "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+      "platform": "darwin",
+      "arch": "arm64",
+      "size": 199772678,
+      "sha256": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
+    },
+    "temurin-darwin-x64": {
+      "name": "OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz",
+      "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz",
+      "platform": "darwin",
+      "arch": "x64",
+      "size": 193986883,
+      "sha256": "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d"
+    }
+  },
+  "integrity": "a13ad0d6c45ed8171396aacf1bb33783780de4240c01582a2fe58ba9304aa645"
+}

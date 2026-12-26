@@ -22,11 +22,11 @@ import {
 } from "node:path";
 import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 
-const base = "1.21.1",
-  loader = "21.1.268",
-  target = "neoforge-" + loader,
-  key = "gamer-agent-neoforge-1211";
+const { minecraft: base, neoforge: loader } = readRuntimeTargets();
+const target = "neoforge-" + loader,
+  key = "gamer-agent-neoforge-" + base.replaceAll(".", "");
 const sources = [
   "launcher_profiles.json",
   "launcher_profiles_microsoft_store.json",
@@ -339,7 +339,7 @@ function inspect(
     const planned =
       selection === "discover" ? !matches.length : selection === "planned";
     let profileFile = file ?? files[0];
-    let gameDir = join(root, "gamer-agent-1.21.1");
+    let gameDir = join(root, "gamer-agent-" + base);
     if (planned) {
       requirePath(!matches.length, "PROFILE_KEY_TAKEN");
       requirePath(

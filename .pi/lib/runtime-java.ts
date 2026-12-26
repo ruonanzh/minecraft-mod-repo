@@ -5,49 +5,35 @@ import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { assertGameBinding, checkGamePathsWithVersion } from "./game-paths.ts";
 import { assertVanillaClientPin, launcherGameInputs } from "./launcher-game.ts";
-import { download, safe, valid } from "./runtime-files.ts";
+import { download, downloadWithMirror, safe, valid } from "./runtime-files.ts";
+import { runtimeBuildRoot } from "./runtime-layout.ts";
+import {
+  loadRuntimeLock,
+  readRuntimeTargets,
+  runtimeArtifactSpecs,
+  type RuntimeArtifact,
+} from "./runtime-pins.ts";
 import { runProcess } from "./proc.ts";
 import { openZip } from "./zip.ts";
 import { RuntimeIssue, runtimeFileIssue } from "./runtime-diagnostics.ts";
 
-const rev = "6440947d1b46d8eab8a29258ab3be4d3bbf43caf";
-const template = "MDK-1.21.1-ModDevGradle";
-const mdkPin = {
-  size: 64898,
-  url: "https://codeload.github.com/NeoForgeMDKs/" + template + "/zip/" + rev,
-  sha256: "b01a88989222431d086d46ba9af8ac2accf95fe0ba34121882d6f0c9563c2aa5",
-};
-const distPin = {
-  size: 135535598,
-  url: "https://services.gradle.org/distributions/gradle-9.2.1-bin.zip",
-  sha256: "72f44c9f8ebcb1af43838f45ee5c4aa9c5444898b3468ab3f4af7b6076c5bc3f",
-};
-// Adoptium /v3/assets/latest/21/hotspot, 2026-12-16.
-const packages: Record<string, [string, number, string]> = {
-  "win32-x64": [
-    "x64_windows",
-    205447663,
-    "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
-  ],
-  "darwin-arm64": [
-    "aarch64_mac",
-    199772678,
-    "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14",
-  ],
-  "darwin-x64": [
-    "x64_mac",
-    193986883,
-    "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d",
-  ],
-};
+const targets = readRuntimeTargets();
+const specs = runtimeArtifactSpecs(targets);
+const template = targets.mdkRepository.split("/")[1];
+const temurinVersion = targets.temurin.split("+")[0];
+const temurinLabel = `Temurin JDK ${temurinVersion}`;
+const jdkLabel = `JDK ${targets.sdkMajor}`;
+const gradleLabel = `Gradle ${targets.gradle} distribution`;
+const javaVersion = new RegExp(
+  String.raw`^(?:(?:openjdk|java|javac|jar) )?${targets.sdkMajor}\b`,
+  "im",
+);
+const javaRelease = new RegExp(
+  String.raw`^JAVA_VERSION="${targets.sdkMajor}(?:[.+-][^"]*)?"\r?$`,
+  "m",
+);
 export function layout() {
-  const buildRoot = join(
-    homedir(),
-    ".gamer-agent-pi",
-    "decompiled",
-    "minecraft-mod-repo",
-    "mc-1.21.1-neo-21.1.268-mdg-2.0.150",
-  );
+  const buildRoot = runtimeBuildRoot(targets);
   const bootstrap = join(buildRoot, "bootstrap"),
     gradleHome = join(buildRoot, "gradle-home");
   safe(gradleHome);
@@ -56,8 +42,8 @@ export function layout() {
     buildRoot,
     bootstrap,
     gradleHome,
-    mdk: join(bootstrap, template + "-" + rev + ".zip"),
-    dist: join(bootstrap, "gradle-9.2.1-bin.zip"),
+    mdk: join(bootstrap, specs.mdk.name),
+    dist: join(bootstrap, specs.gradle.name),
   };
 }
 const win = process.platform === "win32";
@@ -117,10 +103,7 @@ export async function probeTools(
       ],
       options,
     );
-    assert(
-      !r.code &&
-        /^(?:(?:openjdk|java|javac|jar) )?21\b/im.test(r.stdout + r.stderr),
-    );
+    assert(!r.code && javaVersion.test(r.stdout + r.stderr));
   }
   if (!development || !install) return;
   const cwd = fs.mkdtempSync(join(tmpdir(), "mc-jdk-"));
@@ -131,7 +114,11 @@ export async function probeTools(
       assert.equal(r.code, 0);
       return r.stdout;
     };
-    await probe(tools.javac, ["--release", "21", "Probe.java"]);
+    await probe(tools.javac, [
+      "--release",
+      String(targets.sdkMajor),
+      "Probe.java",
+    ]);
     await probe(tools.jar, ["--create", "--file", "probe.jar", "Probe.class"]);
     assert.match(
       await probe(tools.javap, ["-classpath", "probe.jar", "Probe"]),
@@ -141,11 +128,23 @@ export async function probeTools(
     fs.rmSync(cwd, { recursive: true, force: true });
   }
 }
-export function java21(home: string, development: boolean) {
+export function java21(
+  home: string,
+  development: boolean,
+  expectedRuntimeVersion?: string,
+) {
   try {
     const tools = javaTools(home);
     const release = fs.readFileSync(join(home, "release"), "utf8");
-    if (!/^JAVA_VERSION="21(?:[.+-][^"]*)?"\r?$/m.test(release)) return;
+    if (!javaRelease.test(release)) return;
+    if (expectedRuntimeVersion) {
+      const runtime = /^JAVA_RUNTIME_VERSION="([^"]+)"\r?$/m.exec(release)?.[1];
+      if (
+        runtime !== expectedRuntimeVersion &&
+        runtime !== expectedRuntimeVersion + "-LTS"
+      )
+        return;
+    }
     const os = /^OS_NAME="([^"]*)"/m.exec(release)?.[1];
     const arch = /^OS_ARCH="([^"]*)"/m.exec(release)?.[1];
     if (os && !(win ? /^Windows/i : /^(?:Darwin|Mac OS X|macOS)$/i).test(os))
@@ -233,12 +232,19 @@ export async function resolveJava(
   signal?.throwIfAborted();
   const { bootstrap } = layout();
   const key = process.platform + "-" + process.arch;
-  const dir = join(bootstrap, "temurin-21.0.13.1-" + key);
+  const dir = join(bootstrap, `temurin-${targets.temurin}-${key}`);
   const privateHome = (p: string) => (win ? p : join(p, "Contents", "Home"));
+  const legacyHome = privateHome(
+    join(bootstrap, `temurin-${temurinVersion}-${key}`),
+  );
   safe(dir);
-  for (const home of [privateHome(dir), ...candidates()]) {
+  for (const home of [privateHome(dir), legacyHome, ...candidates()]) {
     if (!home || !isAbsolute(home)) continue;
-    const tools = java21(home, development);
+    const tools = java21(
+      home,
+      development,
+      home === legacyHome ? targets.temurin : undefined,
+    );
     if (tools)
       try {
         if (home !== process.env.JAVA_HOME)
@@ -253,37 +259,25 @@ export async function resolveJava(
       }
   }
   if (!install) throw Error("JAVA_21_MISSING");
-  if (!packages[key])
+  const artifacts = loadRuntimeLock().artifacts;
+  const pin = (Object.values(artifacts) as RuntimeArtifact[]).find(
+    (artifact) =>
+      artifact.platform === process.platform && artifact.arch === process.arch,
+  );
+  if (!pin)
     throw new RuntimeIssue(
       "UNSUPPORTED_JDK_PLATFORM",
-      "JDK 21",
+      jdkLabel,
       `Automatic JDK installation is unavailable for ${key}.`,
-      "Set JAVA_HOME to a compatible Java 21 JDK on a supported platform.",
+      `Set JAVA_HOME to a compatible Java ${targets.sdkMajor} JDK on a supported platform.`,
     );
-  const [flavor, size, sha256] = packages[key];
-  const filename =
-    "OpenJDK21U-jdk_" +
-    flavor +
-    "_hotspot_21.0.13.1_2." +
-    (win ? "zip" : "tar.gz");
-  const archive = join(bootstrap, filename);
-  await download(
-    archive,
-    {
-      size,
-      sha256,
-      url:
-        "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/" +
-        filename,
-    },
-    signal,
-    "Temurin JDK 21.0.13.1",
-  );
+  const archive = join(bootstrap, pin.name);
+  await download(archive, pin, signal, temurinLabel);
   const stage = fs.mkdtempSync(join(bootstrap, "jdk-"));
   const extractionIssue = (detail: string, cause?: unknown) =>
     new RuntimeIssue(
       "JDK_EXTRACTION",
-      "Temurin JDK 21.0.13.1",
+      temurinLabel,
       detail,
       "Check the system tar utility and runtime cache before retrying.",
       cause,
@@ -304,16 +298,16 @@ export async function resolveJava(
       const tools = java21(privateHome(stage), true);
       if (!tools)
         throw extractionIssue(
-          "The extracted archive did not contain usable Java 21 tools.",
+          `The extracted archive did not contain usable Java ${targets.sdkMajor} tools.`,
         );
       await probeTools(tools, true, true, signal);
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof RuntimeIssue) throw error;
       throw (
-        runtimeFileIssue(error, "Temurin JDK 21.0.13.1") ??
+        runtimeFileIssue(error, temurinLabel) ??
         extractionIssue(
-          "System tar or the extracted Java 21 tools could not run.",
+          `System tar or the extracted Java ${targets.sdkMajor} tools could not run.`,
           error,
         )
       );
@@ -360,6 +354,8 @@ export async function developmentPrerequisites(
     binding.launcherRoot,
     launcherVersion,
   );
+  const { mdk: mdkPin, gradle: distPin, wrapper: wrapperPin } =
+    loadRuntimeLock().artifacts;
   const paths = layout();
   const tools = await resolveJava(
     binding.launcherRoot,
@@ -371,17 +367,14 @@ export async function developmentPrerequisites(
       throw error;
   });
   const missing: string[] = [];
-  if (!tools) missing.push("JDK 21");
+  if (!tools) missing.push(jdkLabel);
   const legacy = process.env.MINECRAFT_BOOTSTRAP;
   if (legacy)
     for (const [key, pin] of [
       ["mdk", mdkPin],
       ["dist", distPin],
     ] as const) {
-      const other = join(
-        legacy,
-        key === "mdk" ? template + "-" + rev + ".zip" : "gradle-9.2.1-bin.zip",
-      );
+      const other = join(legacy, pin.name);
       if (!safe(paths[key]) && (await valid(other, pin, signal)))
         paths[key] = other;
     }
@@ -390,34 +383,12 @@ export async function developmentPrerequisites(
     if (dirname(mdk) === paths.bootstrap)
       await download(mdk, mdkPin, signal, template);
     if (dirname(dist) === paths.bootstrap)
-      try {
-        await download(dist, distPin, signal, "Gradle 9.2.1 distribution");
-      } catch (error) {
-        signal?.throwIfAborted();
-        if (!(
-          error instanceof RuntimeIssue &&
-          /^(?:RUNTIME_DOWNLOAD_NETWORK|RUNTIME_DOWNLOAD_5\d\d)$/.test(
-            error.code,
-          )
-        ))
-          throw error;
-        await download(
-          dist,
-          { ...distPin, url: distPin.url.replace("services.", "downloads.") },
-          signal,
-          "Gradle 9.2.1 distribution",
-        );
-      }
+      await downloadWithMirror(dist, distPin, signal, gradleLabel);
   }
   if (!(await valid(mdk, mdkPin, signal))) missing.push(template);
   else {
-    const wrapper = openZip(mdk).read(
-      template + "-" + rev + "/gradle/wrapper/gradle-wrapper.jar",
-    );
-    if (
-      createHash("sha256").update(wrapper).digest("hex") !==
-      "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
-    )
+    const wrapper = openZip(mdk).read(wrapperPin.entry);
+    if (createHash("sha256").update(wrapper).digest("hex") !== wrapperPin.sha256)
       throw new RuntimeIssue(
         "WRAPPER_DIGEST",
         "Gradle Wrapper",
@@ -425,8 +396,7 @@ export async function developmentPrerequisites(
         "Ask the maintainer to check the pinned MDK and Wrapper JAR before retrying.",
       );
   }
-  if (!(await valid(dist, distPin, signal)))
-    missing.push("Gradle 9.2.1 distribution");
+  if (!(await valid(dist, distPin, signal))) missing.push(gradleLabel);
   assertGameBinding(cwd, binding);
   return { paths: { ...paths, binding, launcherGame }, tools, missing };
 }

@@ -6,11 +6,12 @@ import { assertGameBinding } from "../../.pi/lib/game-paths.ts";
 import { gameTestNeoFormArtifacts } from "../../.pi/lib/launcher-game.ts";
 import {
   inputSha256,
+  readBuildIdentity,
   runGradle,
-  toolchainSha256,
 } from "../../.pi/lib/mod-build.ts";
 import type { developmentPaths } from "../../.pi/lib/runtime-java.ts";
 import { digest, safe } from "../../.pi/lib/runtime-files.ts";
+import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 import {
   processDiagnostic,
   RuntimeIssue,
@@ -46,6 +47,7 @@ const epoll = [
   ],
 ];
 export function gameTestMissing(gradleHome: string) {
+  const { neoforge, modDevGradle } = readRuntimeTargets();
   const cache = join(gradleHome, "caches/modules-2/files-2.1");
   const missing: string[] = [];
   for (const [key, suffix, sha] of epoll) {
@@ -63,8 +65,11 @@ export function gameTestMissing(gradleHome: string) {
       missing.push(name);
   }
   for (const [dir, name] of [
-    ["net.neoforged/neoforge/21.1.268", "neoforge-21.1.268-userdev.jar"],
-    ["net.neoforged/moddev-gradle/2.0.150", "moddev-gradle-2.0.150.jar"],
+    [`net.neoforged/neoforge/${neoforge}`, `neoforge-${neoforge}-userdev.jar`],
+    [
+      `net.neoforged/moddev-gradle/${modDevGradle}`,
+      `moddev-gradle-${modDevGradle}.jar`,
+    ],
   ]) {
     const root = join(cache, dir);
     if (
@@ -78,6 +83,7 @@ export function gameTestMissing(gradleHome: string) {
 
 function preparationIdentity(paths: Paths) {
   const { binding, gradleHome, javaHome, launcherGame } = paths;
+  const { toolchainSha256 } = readBuildIdentity();
   return {
     version: 3,
     binding,

@@ -222,7 +222,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   const shim =
     "data:text/javascript," +
     encodeURIComponent(`
-    export { inputSha256, toolchainSha256 } from ${JSON.stringify(modBuild.href)};
+    export { inputSha256, readBuildIdentity } from ${JSON.stringify(modBuild.href)};
     export const runGradle = (...args) => globalThis[Symbol.for(${JSON.stringify(mockKey)})](...args);
   `);
   const hooks = registerHooks({

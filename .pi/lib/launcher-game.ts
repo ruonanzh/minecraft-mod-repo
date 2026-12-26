@@ -3,40 +3,20 @@ import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PathIssue, type LauncherVersion } from "./game-paths.ts";
+import { runtimeCompatibility } from "./runtime-compatibility.ts";
 import { safe, valid } from "./runtime-files.ts";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 
-const minecraft = "1.21.1";
-const clientPin = {
-  size: 26836906,
-  sha1: "30c73b1c5da787909b2f73340419fdf13b9def88",
-};
-const developmentDownloads = {
-  server: {
-    size: 51627615,
-    sha1: "59353fb40c36d304f2035d51e7d6e6baa98dc05c",
-    extension: "jar",
-  },
-  client_mappings: {
-    size: 9598610,
-    sha1: "2244b6f072256667bcd9a73df124d6c58de77992",
-    extension: "txt",
-  },
-  server_mappings: {
-    size: 7456063,
-    sha1: "03f8985492bda0afc0898465341eb0acef35f570",
-    extension: "txt",
-  },
-};
+const { minecraft, neoforge } = readRuntimeTargets();
+const {
+  mojang: { client: clientPin, developmentDownloads },
+  neoForge: { binaryPatcher },
+} = runtimeCompatibility(minecraft, neoforge);
 // NFRT's FilenameUtil retains two short suffixes from the launcher JAR name.
 const cachedClientFile = `minecraft_${minecraft}_client.1.jar`;
 const cachedVersionManifest = `minecraft_${minecraft}_version_manifest.json`;
 const cachedDownload = (name: keyof typeof developmentDownloads) =>
   `minecraft_${minecraft}_${name}.${developmentDownloads[name].extension}`;
-const binaryPatcher = {
-  file: "net/neoforged/installertools/binarypatcher/2.1.2/binarypatcher-2.1.2-fatjar.jar",
-  size: 624217,
-  sha256: "9d73d565b775c8ec9da83da6d2a25454c7aad95eba22f64def9261f214cc49ba",
-};
 
 export function launcherGameInputs(
   launcherRoot: string,

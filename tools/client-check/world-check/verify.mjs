@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { runProcess } from "../../../.pi/lib/proc.ts";
+import { readRuntimeTargets } from "../../../.pi/lib/runtime-pins.ts";
 
 // Re-read the saved PNGs in a separate JDK process after Minecraft closes.
 export async function measurePixels(folder, java, signal) {
@@ -73,8 +74,9 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   assert.deepEqual(report.sampleAir, [8, 81, 9], "WRONG_SAMPLE");
   assert.equal(report.recipeId, input.recipe, "RECIPE_ID");
   assert.equal(report.recipeLoaded, true, "RECIPE_NOT_LOADED");
-  assert.equal(report.minecraft, "1.21.1");
-  assert.equal(report.neoforge, "21.1.268");
+  const { minecraft, neoforge } = readRuntimeTargets();
+  assert.equal(report.minecraft, minecraft);
+  assert.equal(report.neoforge, neoforge);
   assert.equal(report.version, input.version);
   assert.equal(report.sha256, context.sha256);
   assert.equal(report.loadedFrom, path.join(folder, "mods", input.jar));

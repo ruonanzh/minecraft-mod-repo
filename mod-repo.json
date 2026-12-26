@@ -20,6 +20,7 @@
   "compile": {
     "sdk": "jdk",
     "sdkMajor": 21,
+    "temurinVersion": "21.0.13.1+2",
     "modDevGradleVersion": "2.0.150",
     "gradleVersion": "9.2.1",
     "gradleDistributionSha256": "72f44c9f8ebcb1af43838f45ee5c4aa9c5444898b3468ab3f4af7b6076c5bc3f",
@@ -29,6 +30,10 @@
       "revision": "6440947d1b46d8eab8a29258ab3be4d3bbf43caf",
       "archiveSha256": "b01a88989222431d086d46ba9af8ac2accf95fe0ba34121882d6f0c9563c2aa5"
     }
+  },
+  "clientCheck": {
+    "modLensVersion": "1.6.30",
+    "zodVersion": "3.25.76"
   },
   "modInstall": {
     "relativeTo": "gameDir",

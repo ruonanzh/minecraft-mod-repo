@@ -5,31 +5,23 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { download, safe } from "./runtime-files.ts";
+import { loadRuntimeLock } from "./runtime-pins.ts";
 import {
   downloadIssue,
   runtimeFileIssue,
   RuntimeIssue,
 } from "./runtime-diagnostics.ts";
 
-const packages = [
-  {
-    name: "modlens-mcp-1.6.30.tgz",
-    url: "https://registry.npmjs.org/@creeperhost/modlens-mcp/-/modlens-mcp-1.6.30.tgz",
-    size: 1036396,
-    sha256: "fc14161d55a403b853846c151d1e4467dd3ab59e36df6667266b0f107d64e1c3",
-    target: "runtime",
-  },
-  {
-    name: "zod-3.25.76.tgz",
-    url: "https://registry.npmjs.org/zod/-/zod-3.25.76.tgz",
-    size: 583600,
-    sha256: "9e1f1a05f0dd0c1dab64ee91ceb9bf55cd44d35368c70edda80a2fdc70a88377",
-    target: "node_modules/zod",
-  },
-];
+function packages() {
+  const { modlens, zod } = loadRuntimeLock().artifacts;
+  return [
+    { ...modlens, target: "runtime" },
+    { ...zod, target: "node_modules/zod" },
+  ];
+}
 
 export function modLensMissing(root: string) {
-  return packages
+  return packages()
     .filter((pin) => {
       const file = join(root, "bootstrap", pin.name);
       const stat = safe(file);
@@ -66,7 +58,7 @@ export async function prepareModLens(root: string, signal?: AbortSignal) {
     const received = /^MODLENS_DOWNLOAD (\S+) ([A-Z][A-Z_0-9]+)$/m.exec(
       failure.stderr ?? "",
     );
-    const pin = packages.find(({ name }) => name === received?.[1]);
+    const pin = packages().find(({ name }) => name === received?.[1]);
     if (pin && received) {
       const code = received[2];
       const issue =
@@ -103,20 +95,21 @@ export async function prepareModLens(root: string, signal?: AbortSignal) {
 }
 
 async function downloadPackages(root: string) {
+  const pins = packages();
   const results = await Promise.allSettled(
-    packages.map((pin) => download(join(root, "bootstrap", pin.name), pin)),
+    pins.map((pin) => download(join(root, "bootstrap", pin.name), pin)),
   );
   for (const [index, result] of results.entries()) {
     if (result.status !== "rejected") continue;
     const error: unknown = result.reason;
     const code =
       error instanceof RuntimeIssue
-        ? runtimeFileIssue(error.cause, packages[index].name)
+        ? runtimeFileIssue(error.cause, pins[index].name)
           ? ((error.cause as NodeJS.ErrnoException).code ?? error.code)
           : error.code
         : "UNKNOWN_FAILURE";
     if (/^[A-Z][A-Z_0-9]+$/.test(code))
-      console.error("MODLENS_DOWNLOAD " + packages[index].name + " " + code);
+      console.error("MODLENS_DOWNLOAD " + pins[index].name + " " + code);
     process.exitCode = 1;
   }
 }
@@ -139,7 +132,7 @@ export async function extractModLens(
     process.platform === "win32"
       ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")
       : "/usr/bin/tar";
-  for (const pin of packages) {
+  for (const pin of packages()) {
     const file = join(root, "bootstrap", pin.name);
     if (safe(file)?.size !== pin.size) throw Error("MODLENS_SIZE");
     const input = fs.readFileSync(file);

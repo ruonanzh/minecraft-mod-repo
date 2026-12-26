@@ -10,6 +10,19 @@ import {
 } from "./runtime-diagnostics.ts";
 
 export type Pin = { url: string; size: number; sha1?: string; sha256?: string };
+type DownloadPin =
+  | Pin
+  | { url: string; size?: number; sha256: string }
+  | { url: string; size?: number; sha512: string };
+type DownloadOptions = { replaceInvalid?: boolean };
+
+export const MAX_RUNTIME_BYTES = 300 * 1024 * 1024;
+
+function checksum(pin: DownloadPin) {
+  if ("sha512" in pin) return { algorithm: "sha512", expected: pin.sha512 };
+  if (pin.sha256) return { algorithm: "sha256", expected: pin.sha256 };
+  return { algorithm: "sha1", expected: "sha1" in pin ? pin.sha1 : undefined };
+}
 export function safe(file: string) {
   for (let p = file; dirname(p) !== p; p = dirname(p)) {
     const s = fs.lstatSync(p, { throwIfNoEntry: false });
@@ -29,21 +42,31 @@ export async function digest(
     hash.update(chunk);
   return hash.digest("hex");
 }
+async function matches(
+  file: string,
+  stat: fs.Stats | undefined,
+  pin: DownloadPin,
+  signal?: AbortSignal,
+) {
+  const { algorithm, expected } = checksum(pin);
+  return (
+    !!stat?.isFile() &&
+    (pin.size === undefined
+      ? stat.size > 0 && stat.size <= MAX_RUNTIME_BYTES
+      : stat.size === pin.size) &&
+    (await digest(file, algorithm, signal)) === expected
+  );
+}
 export async function valid(file: string, pin: Pin, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const s = safe(file);
-  return (
-    !!s?.isFile() &&
-    s.size === pin.size &&
-    (await digest(file, pin.sha256 ? "sha256" : "sha1", signal)) ===
-      (pin.sha256 ?? pin.sha1)
-  );
+  return matches(file, safe(file), pin, signal);
 }
 export async function download(
   file: string,
-  pin: Pin,
+  pin: DownloadPin,
   signal?: AbortSignal,
   component = basename(file),
+  { replaceInvalid = true }: DownloadOptions = {},
 ) {
   const url = new URL(pin.url);
   assert(
@@ -59,18 +82,29 @@ export async function download(
         "github.com",
       ].includes(url.host),
   );
-  assert(
-    Number.isSafeInteger(pin.size) &&
-      pin.size > 0 &&
-      pin.size <= 300 * 1024 * 1024,
-  );
+  const limit = pin.size ?? MAX_RUNTIME_BYTES;
+  assert(Number.isSafeInteger(limit) && limit > 0 && limit <= MAX_RUNTIME_BYTES);
+  const { algorithm, expected } = checksum(pin);
+  const digits = { sha1: 40, sha256: 64, sha512: 128 }[algorithm];
+  assert(typeof expected === "string" && expected.length === digits && /^[0-9a-f]+$/.test(expected));
   const failed = (code: string, cause?: unknown) =>
     downloadIssue(code, component, url.hostname, cause)!;
+  const cacheConflict = () =>
+    Error("Runtime cache entry already exists with different contents: " + file);
   const tmp = file + "." + randomUUID() + ".partial";
   const timeout = AbortSignal.timeout(600000);
   const abort = signal ? AbortSignal.any([timeout, signal]) : timeout;
   try {
-    if (await valid(file, pin, signal)) return;
+    signal?.throwIfAborted();
+    const cached = safe(file);
+    if (cached && (await matches(file, cached, pin, signal)))
+      return {
+        size: cached.size,
+        sha256: algorithm === "sha512"
+          ? await digest(file, "sha256", signal)
+          : algorithm === "sha256" ? expected : undefined,
+      };
+    if (cached && !replaceInvalid) throw cacheConflict();
     fs.mkdirSync(dirname(file), { recursive: true });
     const response = await fetch(url, { signal: abort }).catch(
       (error: unknown) => {
@@ -90,7 +124,8 @@ export async function download(
           : "RUNTIME_DOWNLOAD_RESPONSE",
       );
     }
-    const hash = createHash(pin.sha256 ? "sha256" : "sha1");
+    const hash = createHash(algorithm);
+    const lockHash = algorithm === "sha512" ? createHash("sha256") : undefined;
     let size = 0;
     const output = fs.createWriteStream(tmp, { flags: "wx" });
     const closed = new Promise<void>((resolve) =>
@@ -102,8 +137,9 @@ export async function download(
         async function* (source) {
           for await (const chunk of source) {
             size += chunk.byteLength;
-            if (size > pin.size) throw failed("RUNTIME_SIZE");
+            if (size > limit) throw failed("RUNTIME_SIZE");
             hash.update(chunk);
+            lockHash?.update(chunk);
             yield chunk;
           }
         },
@@ -118,14 +154,28 @@ export async function download(
         if (io === "open" || io === "write") throw error;
         throw failed("RUNTIME_DOWNLOAD_NETWORK", error);
       });
-      if (size !== pin.size) throw failed("RUNTIME_SIZE");
-      if (hash.digest("hex") !== (pin.sha256 ?? pin.sha1))
-        throw failed("RUNTIME_DIGEST");
+      if (!size || (pin.size !== undefined && size !== pin.size))
+        throw failed("RUNTIME_SIZE");
+      const verified = hash.digest("hex");
+      if (verified !== expected) throw failed("RUNTIME_DIGEST");
       if (timeout.aborted)
         throw failed("RUNTIME_DOWNLOAD_NETWORK", timeout.reason);
       signal?.throwIfAborted();
       safe(file);
-      fs.renameSync(tmp, file);
+      if (replaceInvalid) fs.renameSync(tmp, file);
+      else {
+        try {
+          fs.linkSync(tmp, file);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          if (!(await matches(file, safe(file), { ...pin, size }, signal)))
+            throw cacheConflict();
+        }
+      }
+      return {
+        size,
+        sha256: lockHash?.digest("hex") ?? (algorithm === "sha256" ? verified : undefined),
+      };
     } finally {
       output.destroy();
       await closed;
@@ -133,5 +183,26 @@ export async function download(
     }
   } catch (error) {
     throw runtimeFileIssue(error, component) ?? error;
+  }
+}
+
+export async function downloadWithMirror(
+  file: string,
+  pin: DownloadPin & { mirrorUrl?: string },
+  signal?: AbortSignal,
+  component = basename(file),
+  options?: DownloadOptions,
+) {
+  try {
+    return await download(file, pin, signal, component, options);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (
+      !pin.mirrorUrl ||
+      !(error instanceof RuntimeIssue) ||
+      !/^(?:RUNTIME_DOWNLOAD_NETWORK|RUNTIME_DOWNLOAD_5\d\d)$/.test(error.code)
+    )
+      throw error;
+    return await download(file, { ...pin, url: pin.mirrorUrl }, signal, component, options);
   }
 }

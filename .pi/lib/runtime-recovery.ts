@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import type { Binding } from "./game-paths.ts";
 import { safe } from "./runtime-files.ts";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 
 const hash = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -66,7 +67,8 @@ export function recovery(cwd: string, b: Binding) {
   const record = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(record.b, b);
   assert.equal(identity(cwd), record.workspace);
-  assert.equal(b.gameDir, join(b.launcherRoot, "gamer-agent-1.21.1"));
+  const { minecraft } = readRuntimeTargets();
+  assert.equal(b.gameDir, join(b.launcherRoot, "gamer-agent-" + minecraft));
   assert.equal(b.modInstallDir, join(b.gameDir, "mods"));
   assert.match(record.id, /^[a-f0-9-]{36}$/);
   const stage = join(b.launcherRoot, ".ga-" + record.id);

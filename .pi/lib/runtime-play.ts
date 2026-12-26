@@ -11,12 +11,15 @@ import {
   type Binding,
 } from "./game-paths.ts";
 import { digest, safe, download, valid, type Pin } from "./runtime-files.ts";
+import { runtimeCompatibility } from "./runtime-compatibility.ts";
+import { loadRuntimeLock, readRuntimeTargets } from "./runtime-pins.ts";
 import {
   assertLauncherClientUnchanged,
   assertVanillaClientPin,
   developmentDownload,
 } from "./launcher-game.ts";
 import { layout, resolveJava } from "./runtime-java.ts";
+import { runtimePlayReceiptPaths } from "./runtime-layout.ts";
 import { openZip } from "./zip.ts";
 import { runProcess } from "./proc.ts";
 import {
@@ -26,20 +29,16 @@ import {
 } from "./runtime-diagnostics.ts";
 
 const win = process.platform === "win32";
-const target = "neoforge-21.1.268",
-  base = "versions/1.21.1/1.21.1",
+const { minecraft, neoforge, sdkMajor } = readRuntimeTargets();
+const { neoForge: neoForgePins } = runtimeCompatibility(minecraft, neoforge);
+const target = "neoforge-" + neoforge,
+  base = `versions/${minecraft}/${minecraft}`,
   version = "versions/" + target + "/" + target;
-const client =
-  "libraries/net/minecraft/client/1.21.1-20240808.144430/client-1.21.1-20240808.144430-";
-const nf = "libraries/net/neoforged/neoforge/21.1.268/" + target + "-";
-const installer = target + "-installer.jar";
-const pin = {
-  size: 6992416,
-  url:
-    "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/" +
-    installer,
-  sha256: "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
-};
+const { neoFormVersion } = neoForgePins;
+const client = `libraries/net/minecraft/client/${neoFormVersion}/client-${neoFormVersion}-`;
+const nf = `libraries/net/neoforged/neoforge/${neoforge}/${target}-`;
+const loaderLabel = `NeoForge ${neoforge}`;
+const installerLabel = `${loaderLabel} installer`;
 const parse = (b: Buffer) => JSON.parse(b.toString().replace(/^\uFEFF/, ""));
 const raw = (p: string) => {
   assert(safe(p)?.isFile());
@@ -55,7 +54,7 @@ const pathFor = (root: string, rel: string) => {
 const existingFileConflict = (relativeFile: string) =>
   new RuntimeIssue(
     "EXISTING_FILE_CONFLICT",
-    "NeoForge 21.1.268",
+    loaderLabel,
     `The file ${relativeFile} in the launcher root conflicts with the verified runtime.`,
     "Review the conflicting launcher file with the player before retrying.",
   );
@@ -268,33 +267,27 @@ async function playMissing(b: Binding, clientPin: Pin, signal?: AbortSignal) {
   if (!safe(b.modInstallDir)?.isDirectory())
     missing.push("instance mods/ directory");
   const bytes = raw(pathFor(root, version + ".json"));
-  if (
-    sha(bytes) !==
-    "3d180620c5ece2972053feb3d05500f55bd3d06d46e48ea4fc31e445a2b5663e"
-  )
+  if (sha(bytes) !== neoForgePins.versionManifestSha256)
     throw new RuntimeIssue(
       "VERSION_CONFLICT",
-      "NeoForge 21.1.268",
+      loaderLabel,
       `The file ${version}.json in the launcher root conflicts with the pinned version.`,
       "Review the existing launcher version with the player before retrying.",
     );
   const required = libraries(parse(bytes).libraries);
   required.set(version + ".jar", clientPin);
   required.set(nf + "universal.jar", {
+    ...neoForgePins.universal,
     url: "",
-    size: 3565563,
-    sha1: "f3e3e761291caa64274042cddc3ca65457a1a214",
   });
   for (const [p, f] of required) {
     const file = pathFor(root, p);
     if (!safe(file)) missing.push(basename(p));
     else if (!(await valid(file, f, signal))) throw existingFileConflict(p);
   }
-  const receipt = join(
-    layout().bootstrap,
-    "installed-" + sha(Buffer.from(root)) + ".json",
-  );
-  const hashes = safe(receipt) ? parse(raw(receipt)) : {};
+  const { current, legacy } = runtimePlayReceiptPaths({ minecraft, neoforge }, root);
+  const receipt = [current, legacy].find((file) => safe(file));
+  const hashes = receipt ? parse(raw(receipt)) : {};
   for (const p of generated) {
     const file = pathFor(root, p);
     if (!safe(file)) {
@@ -306,18 +299,13 @@ async function playMissing(b: Binding, clientPin: Pin, signal?: AbortSignal) {
       if ((await digest(file, "sha256", signal)) !== hashes[p])
         throw existingFileConflict(p);
     } else {
-      // Only the locally verified 2026-12-16 pilot has no new receipt.
-      const pilot = [
-        "374997701b28d3c9374d5dd5fa8bdd96e4143a6786ccba660246b4451a0be23d",
-        "a649bd3ce77f122d0f83ae1b37b4b303e662470f928b9bee5fbc76580805ffd4",
-        "fd02f80f4eec9dfaa1714cb62595d013cbac03d52d19dd0623d1922b999c40b7",
-      ];
       if (
-        (await digest(file, "sha256", signal)) !== pilot[generated.indexOf(p)]
+        (await digest(file, "sha256", signal)) !==
+        neoForgePins.legacyGeneratedSha256[generated.indexOf(p)]
       )
         throw new RuntimeIssue(
           "UNVERIFIED_RUNTIME",
-          "NeoForge 21.1.268",
+          loaderLabel,
           `The file ${p} in the launcher root could not be verified.`,
           "Review the existing launcher file with the player before retrying.",
         );
@@ -343,7 +331,7 @@ export async function play(
     },
   );
   const missing = await playMissing(b, clientPin, signal);
-  if (!java) missing.unshift("Java 21");
+  if (!java) missing.unshift(`Java ${sdkMajor}`);
   assertGameBinding(cwd, b);
   if (!missing.length || !install || !java) return missing;
   await idle(root, signal);
@@ -367,9 +355,10 @@ export async function play(
     completeRecovery(cwd, b, () => activateBinding(cwd, b));
     return [];
   }
-  const { bootstrap } = layout(),
-    file = join(bootstrap, installer);
-  await download(file, pin, signal, "NeoForge 21.1.268 installer");
+  const { bootstrap } = layout();
+  const { neoforge: pin } = loadRuntimeLock().artifacts;
+  const file = join(bootstrap, pin.name);
+  await download(file, pin, signal, installerLabel);
   const zip = openZip(file),
     profile = parse(zip.read("install_profile.json")),
     ver = parse(zip.read("version.json"));
@@ -443,14 +432,14 @@ export async function play(
     ).catch((error: unknown) => {
       signal?.throwIfAborted();
       throw (
-        runtimeFileIssue(error, "NeoForge 21.1.268 installer") ??
+        runtimeFileIssue(error, installerLabel) ??
         new RuntimeIssue(
           "INSTALLER_FAILED",
-          "NeoForge 21.1.268 installer",
+          installerLabel,
           error instanceof Error && error.message === "Process timeout"
             ? "The installer timed out."
             : "Java could not run the installer.",
-          "Check Java 21 and the installer environment before retrying.",
+          `Check Java ${sdkMajor} and the installer environment before retrying.`,
           error,
         )
       );
@@ -467,7 +456,7 @@ export async function play(
       );
       throw new RuntimeIssue(
         "INSTALLER_FAILED",
-        "NeoForge 21.1.268 installer",
+        installerLabel,
         diagnostic,
         next,
       );
@@ -491,16 +480,14 @@ export async function play(
       raw(join(stage, version + ".json")).equals(zip.read("version.json")),
     );
     hashes.set(version + ".json", sha(zip.read("version.json")));
-    const receipt = join(
-      bootstrap,
-      "installed-" + sha(Buffer.from(root)) + ".json",
-    );
-    safe(receipt);
+    const { current: receipt } = runtimePlayReceiptPaths({ minecraft, neoforge }, root);
     const review = async () => {
       await idle(root, signal);
       assert.deepEqual(checkGamePaths(cwd), b);
     };
     await review();
+    safe(receipt);
+    fs.mkdirSync(dirname(receipt), { recursive: true });
     let remaining: string[] = [];
     await publish(
       b,

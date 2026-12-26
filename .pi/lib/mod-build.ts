@@ -4,6 +4,7 @@ import { join, dirname, resolve, delimiter } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { developmentPaths } from "./runtime.ts";
+import type { RuntimeReport } from "./runtime-report.ts";
 import { safe } from "./runtime-files.ts";
 import { loadRuntimeLock } from "./runtime-pins.ts";
 import { runProcess } from "./proc.ts";
@@ -215,6 +216,7 @@ export async function runGradle(
   args: string[],
   signal?: AbortSignal,
   env?: NodeJS.ProcessEnv,
+  report?: RuntimeReport,
 ) {
   const temp = join(p.buildRoot, "temp");
   safe(temp);
@@ -228,7 +230,7 @@ export async function runGradle(
     TMP: temp,
     TMPDIR: temp,
     ...env,
-    ...(await configureLauncherGradle(p.launcherGame, p.gradleHome, signal)),
+    ...(await configureLauncherGradle(p.launcherGame, p.gradleHome, signal, report)),
     JAVA_TOOL_OPTIONS:
       "-Duser.language=en -Dfile.encoding=UTF-8" +
       (win

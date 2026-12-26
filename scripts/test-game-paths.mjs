@@ -283,10 +283,11 @@ test("GameTest preparation records only completed work for the bound instance", 
   t.after(() => delete globalThis[key]);
   write(join(root, "libraries", candidate), "lib");
   let lastRepository;
+  let output = "";
   globalThis[key] = async (_paths, project, tasks) => {
     lastRepository = join(project, ".maven");
     assert.equal(readFileSync(join(lastRepository, candidate), "utf8"), "lib");
-    assert.deepEqual(tasks, [
+    assert.deepEqual(tasks.filter((arg) => arg !== "--info"), [
       "-Dmaven.repo.local=" + lastRepository,
       "--no-build-cache",
       "classes",
@@ -303,7 +304,7 @@ test("GameTest preparation records only completed work for the bound instance", 
       dependency + "\n",
     );
     if (abort) controller.abort();
-    return { code };
+    return { code, stdout: output, stderr: "" };
   };
   assert.equal(await hasPreparation(), false);
   await assert.rejects(
@@ -327,7 +328,13 @@ test("GameTest preparation records only completed work for the bound instance", 
   assert.equal(await hasPreparation(), false);
   assert.equal(receiptCount(), 0);
   leavePartial = false;
-  await prepareGameTest(cwd, paths);
+  const sources = [];
+  const report = {record: (...entry) => sources.push(entry)};
+  await prepareGameTest(cwd, paths, undefined, report);
+  // A staged file alone does not establish that Gradle actually used it.
+  assert.deepEqual(sources, [["Gradle-managed dependencies", "unknown"]]);
+  // This fixture has a valid preparation record but no pinned Netty jars.
+  assert.ok((await gameTestReadinessMissing(cwd, paths)).some(file => file.includes("netty-")));
   assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 1);
   assert.equal(await hasPreparation(), true);
@@ -369,7 +376,23 @@ test("GameTest preparation records only completed work for the bound instance", 
   choose();
   write(dependency, "wrong");
   assert.equal(await hasPreparation(), false);
-  await prepareGameTest(cwd, paths);
+  const matched = "Found locally available resource with matching checksum: [https://repo.example/" + candidate + ", /project/.maven/" + candidate + "]";
+  output = [
+    matched, matched,
+    // A second repository may match the very same JAR in Gradle's own cache.
+    "Found locally available resource with matching checksum: [https://other.example/" + candidate + ", /gradle/caches/modules-2/files-2.1/com.example/lib/1/digest/lib-1.jar]",
+    "Found locally available resource with matching checksum: [https://repo.example/a.pom, /local/a.pom]",
+    "Downloading https://repo.example/b.jar to /tmp/download",
+    "  DL    file:///local/client.jar",
+    "  DL    https://piston-data.mojang.com/v1/objects/abc/server.jar",
+  ].join("\n");
+  sources.length = 0;
+  await prepareGameTest(cwd, paths, undefined, report);
+  assert.deepEqual(sources, [
+    ["Gradle dependencies", "local", 1],
+    ["Gradle dependencies and metadata", "download"],
+    ["Minecraft server JAR", "download"],
+  ]);
   assert.equal(receiptCount(), 1);
   assert.equal(await hasPreparation(), true);
   rmSync(artifact);

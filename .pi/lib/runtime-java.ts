@@ -7,6 +7,7 @@ import { assertGameBinding, checkGamePathsWithVersion } from "./game-paths.ts";
 import { assertVanillaClientPin, launcherGameInputs } from "./launcher-game.ts";
 import { download, downloadWithMirror, safe, valid } from "./runtime-files.ts";
 import { runtimeBuildRoot } from "./runtime-layout.ts";
+import type { LocalSource, RuntimeReport } from "./runtime-report.ts";
 import {
   loadRuntimeLock,
   readRuntimeTargets,
@@ -179,7 +180,7 @@ function children(p: string) {
     return [];
   }
 }
-export function candidates(env: NodeJS.ProcessEnv = process.env) {
+function javaCandidates(env: NodeJS.ProcessEnv) {
   const homes = [env.JAVA_HOME];
   if (win && env.LOCALAPPDATA)
     homes.push(
@@ -212,6 +213,7 @@ export function candidates(env: NodeJS.ProcessEnv = process.env) {
       homes.push(dir, join(dir, "jre.bundle", "Contents", "Home"));
     }
 
+  const launcherEnd = homes.length;
   if (win && env.ProgramFiles)
     for (const name of ["Java", "Microsoft", "Eclipse Adoptium"])
       homes.push(...children(join(env.ProgramFiles, name)));
@@ -221,13 +223,20 @@ export function candidates(env: NodeJS.ProcessEnv = process.env) {
       join(homedir(), "Library/Java/JavaVirtualMachines"),
     ])
       homes.push(...children(dir).map((p) => join(p, "Contents", "Home")));
-  return homes;
+  return homes.map<{ home: string | undefined; source: LocalSource }>((home, i) => ({
+    home,
+    source: i === 0 ? "environment" : i < launcherEnd ? "launcher" : "system",
+  }));
+}
+export function candidates(env: NodeJS.ProcessEnv = process.env) {
+  return javaCandidates(env).map(({ home }) => home);
 }
 export async function resolveJava(
   root: string,
   development: boolean,
   install: boolean,
   signal?: AbortSignal,
+  report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
   const { bootstrap } = layout();
@@ -238,7 +247,10 @@ export async function resolveJava(
     join(bootstrap, `temurin-${temurinVersion}-${key}`),
   );
   safe(dir);
-  for (const home of [privateHome(dir), legacyHome, ...candidates()]) {
+  const managed = [privateHome(dir), legacyHome].map((home) => ({
+    home, source: "cache" as const,
+  }));
+  for (const { home, source } of [...managed, ...javaCandidates(process.env)]) {
     if (!home || !isAbsolute(home)) continue;
     const tools = java21(
       home,
@@ -253,6 +265,7 @@ export async function resolveJava(
             : [tools.java])
             safe(tool);
         await probeTools(tools, development, install, signal);
+        report?.record(development ? jdkLabel : `Java ${targets.sdkMajor}`, source);
         return tools;
       } catch {
         signal?.throwIfAborted();
@@ -272,7 +285,8 @@ export async function resolveJava(
       `Set JAVA_HOME to a compatible Java ${targets.sdkMajor} JDK on a supported platform.`,
     );
   const archive = join(bootstrap, pin.name);
-  await download(archive, pin, signal, temurinLabel);
+  const archiveResult = await download(archive, pin, signal, temurinLabel);
+  report?.record(temurinLabel + " archive", archiveResult.source);
   const stage = fs.mkdtempSync(join(bootstrap, "jdk-"));
   const extractionIssue = (detail: string, cause?: unknown) =>
     new RuntimeIssue(
@@ -346,10 +360,12 @@ export async function developmentPrerequisites(
   cwd: string,
   signal?: AbortSignal,
   install = false,
+  report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
   const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
   assertVanillaClientPin(launcherVersion);
+  report?.record(`Minecraft ${targets.minecraft} client`, "launcher");
   const launcherGame = launcherGameInputs(
     binding.launcherRoot,
     launcherVersion,
@@ -362,6 +378,7 @@ export async function developmentPrerequisites(
     true,
     install,
     signal,
+    report,
   ).catch((error: unknown) => {
     if (!(error instanceof Error && error.message === "JAVA_21_MISSING"))
       throw error;
@@ -375,15 +392,21 @@ export async function developmentPrerequisites(
       ["dist", distPin],
     ] as const) {
       const other = join(legacy, pin.name);
-      if (!safe(paths[key]) && (await valid(other, pin, signal)))
+      if (!safe(paths[key]) && (await valid(other, pin, signal))) {
         paths[key] = other;
+        report?.record(key === "mdk" ? "NeoForge MDK" : gradleLabel, "bootstrap");
+      }
     }
   const { mdk, dist } = paths;
   if (install) {
-    if (dirname(mdk) === paths.bootstrap)
-      await download(mdk, mdkPin, signal, template);
-    if (dirname(dist) === paths.bootstrap)
-      await downloadWithMirror(dist, distPin, signal, gradleLabel);
+    if (dirname(mdk) === paths.bootstrap) {
+      const result = await download(mdk, mdkPin, signal, template);
+      report?.record("NeoForge MDK", result.source);
+    }
+    if (dirname(dist) === paths.bootstrap) {
+      const result = await downloadWithMirror(dist, distPin, signal, gradleLabel);
+      report?.record(gradleLabel, result.source);
+    }
   }
   if (!(await valid(mdk, mdkPin, signal))) missing.push(template);
   else {

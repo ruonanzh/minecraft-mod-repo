@@ -24,11 +24,12 @@ function directoryPair(dir: string) {
   assert(safe(mods)?.isDirectory() && !fs.readdirSync(mods).length);
   return [identity(dir), identity(mods)];
 }
+export const profileName = "Gamer Agent 1.21.1 - NeoForge";
 export function profileBytes(before: Buffer, b: Binding, created: string) {
   const doc = JSON.parse(before.toString().replace(/^\uFEFF/, ""));
   assert(!Object.hasOwn(doc.profiles, b.profileKey));
   doc.profiles[b.profileKey] = {
-    name: "Gamer Agent 1.21.1 - NeoForge",
+    name: profileName,
     type: "custom",
     created,
     gameDir: b.gameDir,

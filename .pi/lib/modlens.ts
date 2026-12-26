@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { download, safe } from "./runtime-files.ts";
-import { loadRuntimeLock } from "./runtime-pins.ts";
+import { loadRuntimeLock, readRuntimeTargets } from "./runtime-pins.ts";
+import type { RuntimeReport } from "./runtime-report.ts";
 import {
   downloadIssue,
   runtimeFileIssue,
@@ -35,25 +36,46 @@ export function modLensMissing(root: string) {
     .map((pin) => pin.name);
 }
 
-export async function prepareModLens(root: string, signal?: AbortSignal) {
+export async function prepareModLens(root: string, signal?: AbortSignal, report?: RuntimeReport) {
   signal?.throwIfAborted();
-  if (!modLensMissing(root).length) return;
+  const pins = packages();
+  const { modLens, zod } = readRuntimeTargets();
+  const labels = [`ModLens ${modLens}`, `Zod ${zod}`];
+  if (!modLensMissing(root).length) {
+    for (const label of labels) report?.record(label, "cache");
+    return;
+  }
+  // Only accept the two pinned package names and known outcomes. A failed
+  // subprocess can still have finished one of the two archives.
+  function collect(stdout: string, complete: boolean) {
+    if (!report) return;
+    const lines = new Set(stdout.split(/\r?\n/));
+    for (const [i, pin] of pins.entries()) {
+      const prefix = "MODLENS_SOURCE " + pin.name + " ";
+      if (lines.has(prefix + "download")) report.record(labels[i], "download");
+      else if (lines.has(prefix + "cache")) report.record(labels[i], "cache");
+      else if (complete) report.record(labels[i], "unknown");
+    }
+  }
   // Scope the system CA store to this download. Leave the host's trust settings unchanged.
   // The Pi Desktop extension runs in an Electron utility process.
   const node = process.versions.electron ? "node" : process.execPath;
   try {
-    await promisify(execFile)(
+    const { stdout } = await promisify(execFile)(
       node,
       ["--use-system-ca", fileURLToPath(import.meta.url), "--download", root],
       { windowsHide: true, signal, timeout: 180000 },
     );
+    collect(stdout, true);
   } catch (error) {
     signal?.throwIfAborted();
     type ChildError = NodeJS.ErrnoException & {
+      stdout?: string;
       stderr?: string;
       killed?: boolean;
     };
     const failure = error as ChildError;
+    collect(failure.stdout ?? "", false);
     // The subprocess writes only a package name and a coded failure.
     const received = /^MODLENS_DOWNLOAD (\S+) ([A-Z][A-Z_0-9]+)$/m.exec(
       failure.stderr ?? "",
@@ -100,7 +122,10 @@ async function downloadPackages(root: string) {
     pins.map((pin) => download(join(root, "bootstrap", pin.name), pin)),
   );
   for (const [index, result] of results.entries()) {
-    if (result.status !== "rejected") continue;
+    if (result.status === "fulfilled") {
+      console.log("MODLENS_SOURCE " + pins[index].name + " " + result.value.source);
+      continue;
+    }
     const error: unknown = result.reason;
     const code =
       error instanceof RuntimeIssue

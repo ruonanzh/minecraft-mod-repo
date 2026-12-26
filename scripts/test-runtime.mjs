@@ -95,8 +95,8 @@ test("verified download and reuse", async (t) => {
     size: 3,
     sha1: "a9993e364706816aba3e25717850c26c9cd0d89d",
   };
-  await download(file, pin);
-  await download(file, pin);
+  assert.equal((await download(file, pin)).source, "download");
+  assert.equal((await download(file, pin)).source, "cache");
   assert.equal(n, 1);
   assert.equal(await digest(file, "sha1"), pin.sha1);
   await assert.rejects(download(join(root, "bad"), { ...pin, size: 1 }));
@@ -286,6 +286,34 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
     "PASS: Check runtime (play) verified. Minecraft Java Edition 1.21.1, Java 21 and NeoForge 21.1.268 files are ready for the bound instance.",
   );
   assert.match(await check(true), /^PASS: Install runtime \(play\)/);
+  globalThis[state] = (_cwd, _install, _signal, report) => {
+    report?.record("Java 21", "launcher");
+    report?.record("NeoForge installer", "download");
+    report?.record("NeoForge libraries", "download", 2);
+    report?.created.push("Independent game instance");
+    return [];
+  };
+  const installed = await check(true);
+  assert.match(installed, /Reused:\n- Java 21 \(Minecraft Launcher\)/);
+  assert.match(installed, /Downloaded:\n- NeoForge installer\n- 2 NeoForge libraries/);
+  assert.match(installed, /Created:\n- Independent game instance/);
+  assert.doesNotMatch(installed, /NEXT:/);
+  globalThis[state] = (_cwd, _signal, _install, report) => {
+    report?.record("JDK 21", "system");
+    report?.record("NeoForge MDK", "download");
+    throw new RuntimeIssue("RUNTIME_DOWNLOAD_NETWORK", "Gradle", "Unavailable.", "Check network access.");
+  };
+  const partial = await check(true, "development");
+  assert.match(partial, /^FAIL: RUNTIME_DOWNLOAD_NETWORK/);
+  assert.match(partial, /Reused:\n- JDK 21 \(system\)/);
+  assert.match(partial, /Downloaded:\n- NeoForge MDK\nFailed:\n- Gradle\nNEXT: Check network access\.$/);
+  assert.doesNotMatch(partial, /NeoForge installer|Independent game instance/);
+  globalThis[state] = (_cwd, _install, _signal, report) => {
+    report?.record("Java 21", "cache");
+    return [];
+  };
+  assert.match(await check(true), /Reused:\n- Java 21 \(local cache\)\nDownloaded:\n- None$/);
+  assert.doesNotMatch(await check(false), /Reused:|Downloaded:/);
   globalThis[state] = () => ({ paths: {}, tools: {}, missing: [] });
   assert.match(
     await check(false, "development", "client"),
@@ -538,10 +566,14 @@ test("private Temurin caches distinguish builds while retaining a matching legac
   }
 
   const original = await runtime(targets.temurin);
+  const sources = [];
   assert.equal(
-    (await original.resolveJava(root, false, false)).javaHome,
+    (await original.resolveJava(root, false, false, undefined, {
+      record: (...entry) => sources.push(entry),
+    })).javaHome,
     legacy,
   );
+  assert.deepEqual(sources, [["Java 21", "cache"]]);
   const upgraded = await runtime(followingBuild);
   assert.equal(
     (await upgraded.resolveJava(root, false, false)).javaHome,

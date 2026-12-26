@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { prepare, recovery, profileBytes } from "./runtime-recovery.ts";
+import { prepare, recovery, profileBytes, profileName } from "./runtime-recovery.ts";
+import type { RuntimeReport, Source } from "./runtime-report.ts";
 import { basename, join, dirname, delimiter, relative } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
@@ -345,19 +346,22 @@ export async function play(
   cwd: string,
   install: boolean,
   signal?: AbortSignal,
+  report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
   const { binding: b, launcherVersion } = checkGamePathsWithVersion(cwd);
   assertVanillaClientPin(launcherVersion);
   const root = b.launcherRoot;
   const clientPin = { ...launcherVersion.client, url: "" };
-  const java = await resolveJava(root, false, install, signal).catch(
+  report?.record(`Minecraft ${minecraft} client`, "launcher");
+  const java = await resolveJava(root, false, install, signal, report).catch(
     (error: unknown) => {
       if (!(error instanceof Error && error.message === "JAVA_21_MISSING"))
         throw error;
     },
   );
   const missing = await playMissing(b, clientPin, signal);
+  if (!missing.length) report?.record(loaderLabel, "launcher");
   if (!java) missing.unshift(`Java ${sdkMajor}`);
   assertGameBinding(cwd, b);
   if (!missing.length || !install || !java) return missing;
@@ -380,12 +384,17 @@ export async function play(
     signal?.throwIfAborted();
     assert.deepEqual(checkGamePaths(cwd), b);
     completeRecovery(cwd, b, () => activateBinding(cwd, b));
+    report?.record(loaderLabel, "launcher");
+    if (interrupted.staged) report?.created.push("Independent game instance");
+    if (interrupted.phase === "before")
+      report?.created.push("Launcher profile: " + profileName);
     return [];
   }
   const { bootstrap } = layout();
   const { neoforge: pin } = loadRuntimeLock().artifacts;
   const file = join(bootstrap, pin.name);
-  await download(file, pin, signal, installerLabel);
+  const installer = await download(file, pin, signal, installerLabel);
+  report?.record(installerLabel, installer.source);
   const zip = openZip(file),
     profile = parse(zip.read("install_profile.json")),
     ver = parse(zip.read("version.json"));
@@ -398,10 +407,16 @@ export async function play(
         temp = pathFor(stage, rel);
       fs.mkdirSync(dirname(temp), { recursive: true });
       let src = local;
+      let source: Source = "launcher";
       if (!(await valid(local, f, signal))) {
         src = pathFor(bootstrap, "cache/" + rel);
-        await download(src, f, signal, basename(rel));
+        const result = await download(src, f, signal, basename(rel));
+        source = result.source === "cache" ? "play" : "download";
       }
+      if (rel === client + "mappings.txt") report?.record("Client mappings", source);
+      else if (rel === "libraries/" + neoForgePins.binaryPatcher.file)
+        report?.record("Binary patcher", source);
+      else report?.record("NeoForge libraries", source, 1);
       await fs.promises.copyFile(src, temp, fs.constants.COPYFILE_EXCL);
       assert(await valid(temp, f, signal));
     };
@@ -542,6 +557,8 @@ export async function play(
       if (!(error instanceof Error && error.message === "PLAY_MISSING"))
         throw error;
     });
+    if (!remaining.length && b.phase === "planned")
+      report?.created.push("Independent game instance", "Launcher profile: " + profileName);
     return remaining;
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });

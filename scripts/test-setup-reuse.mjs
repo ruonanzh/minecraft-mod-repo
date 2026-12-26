@@ -114,7 +114,10 @@ test("NeoForm imports only valid play inputs and keeps them independent of Launc
   };
   const mapSource = put(join(cache, mapping), "bad");
   const patchSource = put(join(launcherRoot, "libraries", patch), "patch");
-  const configure = () => configureLauncherGradle(game, gradle);
+  const sources = [];
+  const configure = () => configureLauncherGradle(game, gradle, undefined, {
+    record: (...entry) => sources.push(entry),
+  });
   const { PI_NFRT_HOME: home } = await configure();
   const mapTarget = join(
     home,
@@ -124,8 +127,14 @@ test("NeoForm imports only valid play inputs and keeps them independent of Launc
   const patchTarget = join(home, "artifacts", patch);
   assert.ok(!fs.existsSync(mapTarget));
   assert.equal(fs.readFileSync(patchTarget, "utf8"), "patch");
+  assert.deepEqual(sources, [["Binary patcher", "launcher"]]);
+  sources.length = 0;
   put(mapSource, "map");
   await configure();
+  assert.deepEqual(sources, [
+    ["Binary patcher", "neoform"],
+    ["Client mappings", "play"],
+  ]);
   assert.equal(fs.readFileSync(mapTarget, "utf8"), "map");
   put(patchTarget, "overwritten");
   assert.equal(fs.readFileSync(patchSource, "utf8"), "patch");

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { registerHooks } from "node:module";
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { layout } from "../.pi/lib/runtime-java.ts";
@@ -30,6 +32,50 @@ test("offline gaps and pre-cancel leave the cache untouched", async t => {
   await assert.rejects(withModLens({ buildRoot: root }, root, root, true,
     new AbortController().signal, assert.fail), /MODLENS_MISSING.*modlens-mcp.*zod/);
   assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test("client setup reports individual package sources, including partial failures", async t => {
+  const root = temp(t);
+  const bootstrap = join(root, "bootstrap");
+  fs.mkdirSync(bootstrap);
+  const child = new URL("../.pi/lib/modlens.ts?report", import.meta.url);
+  const pin = name => ({
+    name, size: 2, sha256: createHash("sha256").update("ok").digest("hex"),
+    url: "https://registry.npmjs.org/" + name,
+  });
+  const artifacts = { modlens: pin("modlens.tgz"), zod: pin("zod.tgz") };
+  const stub = body => ({ shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(body) });
+  const hook = registerHooks({
+    resolve(specifier, ctx, next) {
+      if (ctx.parentURL === child.href) {
+        if (specifier === "./runtime-pins.ts") return stub(`
+          export const loadRuntimeLock = () => (${JSON.stringify({ artifacts })});
+          export const readRuntimeTargets = () => ({modLens: "1", zod: "2"});
+        `);
+        if (specifier === "node:child_process") return stub(`
+          import { promisify } from "node:util";
+          export function execFile() {}
+          execFile[promisify.custom] = async () => {
+            throw Object.assign(Error("child"), {
+              stdout: "MODLENS_SOURCE modlens.tgz download\\n",
+              stderr: "MODLENS_DOWNLOAD zod.tgz RUNTIME_DOWNLOAD_NETWORK",
+            });
+          };
+        `);
+      }
+      return next(specifier, ctx);
+    }
+  });
+  t.after(() => hook.deregister());
+  const variant = await import(child);
+  const events = [];
+  const report = {record: (...args) => events.push(args)};
+  await assert.rejects(variant.prepareModLens(root, undefined, report), /RUNTIME_DOWNLOAD_NETWORK/);
+  assert.deepEqual(events, [["ModLens 1", "download"]]);
+  events.length = 0;
+  for (const {name} of Object.values(artifacts)) fs.writeFileSync(join(bootstrap, name), "ok");
+  await variant.prepareModLens(root, undefined, report);
+  assert.deepEqual(events, [["ModLens 1", "cache"], ["Zod 2", "cache"]]);
 });
 
 test("missing runtime cannot negotiate a hidden session", async t => {

@@ -99,6 +99,7 @@ export async function download(
     const cached = safe(file);
     if (cached && (await matches(file, cached, pin, signal)))
       return {
+        source: "cache" as const,
         size: cached.size,
         sha256: algorithm === "sha512"
           ? await digest(file, "sha256", signal)
@@ -173,6 +174,7 @@ export async function download(
         }
       }
       return {
+        source: "download" as const,
         size,
         sha256: lockHash?.digest("hex") ?? (algorithm === "sha256" ? verified : undefined),
       };

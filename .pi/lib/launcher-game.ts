@@ -7,6 +7,7 @@ import { runtimeCompatibility } from "./runtime-compatibility.ts";
 import { safe, valid, type Pin } from "./runtime-files.ts";
 import { loadRuntimeLock, readRuntimeTargets } from "./runtime-pins.ts";
 import { openZip } from "./zip.ts";
+import type { RuntimeReport } from "./runtime-report.ts";
 
 const { minecraft, neoforge } = readRuntimeTargets();
 const {
@@ -142,7 +143,7 @@ async function copyLibrary(
       if (!(await valid(temp, pin, signal))) continue;
       // Publish only a complete copy. The source can be on a different volume.
       fs.linkSync(temp, destination);
-      return true;
+      return root;
     } catch {
       signal?.throwIfAborted();
     } finally {
@@ -222,6 +223,7 @@ async function reuseDevelopmentDownloads(
   home: string,
   game: LauncherGame,
   signal?: AbortSignal,
+  report?: RuntimeReport,
 ) {
   const caches = dirname(home);
   const legacy = join(caches, "neoformruntime");
@@ -245,24 +247,27 @@ async function reuseDevelopmentDownloads(
   ];
   for (const { file, ...pin } of inputs) {
     const destination = join(home, "artifacts", file);
-    if (safe(destination)) continue;
+    const label = file === binaryPatcher.file ? "Binary patcher"
+      : file === cachedDownload("client_mappings") ? "Client mappings"
+      : file === cachedDownload("server") ? "Minecraft server JAR" : undefined;
+    if (safe(destination)) {
+      if (report && label && await valid(destination, { ...pin, url: "" }, signal))
+        report.record(label, "neoform");
+      continue;
+    }
     const library =
       file === binaryPatcher.file
         ? file
         : file === cachedDownload("client_mappings")
           ? `net/minecraft/client/${neoFormVersion}/client-${neoFormVersion}-mappings.txt`
           : undefined;
-    if (
-      library &&
-      (await copyLibrary(
-        playSources,
-        library,
-        destination,
-        { ...pin, url: "" },
-        signal,
-      ))
-    )
+    const from = library && await copyLibrary(
+      playSources, library, destination, { ...pin, url: "" }, signal,
+    );
+    if (from) {
+      if (label) report?.record(label, from === game.launcherRoot ? "launcher" : "play");
       continue;
+    }
     for (const source of backups) {
       const candidate = join(source, "artifacts", file);
       if (!fs.existsSync(candidate)) continue;
@@ -270,6 +275,7 @@ async function reuseDevelopmentDownloads(
       fs.mkdirSync(dirname(destination), { recursive: true });
       try {
         fs.linkSync(candidate, destination);
+        if (label) report?.record(label, "neoform");
       } catch (error) {
         // The source may be cleaned or another Gradle invocation may populate
         // the destination while checking. NeoForm can still fetch this input.
@@ -284,6 +290,7 @@ export async function configureLauncherGradle(
   game: LauncherGame,
   gradleHome: string,
   signal?: AbortSignal,
+  report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
   const client = { ...game.client, url: "" };
@@ -316,7 +323,7 @@ export async function configureLauncherGradle(
     args,
     `${pathToFileURL(launcher).href}\n--launcher-dir=${JSON.stringify(inputs)}\n`,
   );
-  await reuseDevelopmentDownloads(home, game, signal);
+  await reuseDevelopmentDownloads(home, game, signal, report);
   // Forward asset metadata only. Keep the init script's original bytes,
   // including its outdated comment, so existing GameTest records stay valid.
   return {

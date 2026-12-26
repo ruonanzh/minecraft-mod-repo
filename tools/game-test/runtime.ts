@@ -13,6 +13,7 @@ import {
   runGradle,
 } from "../../.pi/lib/mod-build.ts";
 import type { developmentPaths } from "../../.pi/lib/runtime-java.ts";
+import type { RuntimeReport } from "../../.pi/lib/runtime-report.ts";
 import { digest, safe } from "../../.pi/lib/runtime-files.ts";
 import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 import {
@@ -237,13 +238,49 @@ export async function gameTestReadinessMissing(
   return missing;
 }
 
+// Read only the fixed preparation project's output. Never return raw Gradle
+// messages, absolute paths or repository URLs to the model.
+function reportGradle(report: RuntimeReport, stdout: string, stderr: string) {
+  const local = new Map<string, string>();
+  const remote = new Set<string>();
+  const log = (stdout + "\n" + stderr).replace(/\x1b\[[0-9;]*m/g, "");
+  for (const line of log.split(/\r?\n/)) {
+    // Count verified inputs from the temporary Maven directory. Gradle may
+    // subsequently match the same file in its own cache for a different URL.
+    const matched = /^Found locally available resource with matching checksum: \[(https?:\/\/[^,]+), (.+)\]$/.exec(line);
+    if (matched) {
+      const file = matched[2].replaceAll("\\", "/");
+      if (file.includes("/.maven/") && /\.(?:jar|zip)$/.test(file))
+        local.set(matched[1], file);
+    }
+    const fetching = /^Downloading (https?:\/\/\S+) to /.exec(line);
+    if (fetching) remote.add(fetching[1]);
+  }
+  for (const url of remote) local.delete(url);
+  // runProcess retains a bounded tail. Avoid presenting partial counts as totals.
+  if (stdout.length >= 1048576 || stderr.length >= 1048576 || (!local.size && !remote.size)) {
+    report.record("Gradle-managed dependencies", "unknown");
+  } else {
+    if (local.size) report.record("Gradle dependencies", "local", new Set(local.values()).size);
+    if (remote.size) report.record("Gradle dependencies and metadata", "download");
+  }
+  for (const match of log.matchAll(/^\s*DL\s+https:\/\/\S+\/(server\.jar|client\.txt|binarypatcher-[^/\s]+\.jar)\s*$/gm)) {
+    report.record(match[1] === "server.jar" ? "Minecraft server JAR"
+      : match[1] === "client.txt" ? "Client mappings" : "Binary patcher", "download");
+  }
+}
+
 export async function prepareGameTest(
   cwd: string,
   paths: Paths,
   signal?: AbortSignal,
+  report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
-  if (!(await gameTestReadinessMissing(cwd, paths, signal)).length) return;
+  if (!(await gameTestReadinessMissing(cwd, paths, signal)).length) {
+    report?.record("GameTest development environment", "cache");
+    return;
+  }
   assertGameBinding(cwd, paths.binding);
   const identity = preparationIdentity(paths);
   fs.mkdirSync(paths.buildRoot, { recursive: true });
@@ -270,8 +307,10 @@ export async function prepareGameTest(
     const result = await runGradle(
       paths,
       project,
-      [...local, ...prepareArgs],
+      [...local, ...(report ? ["--info"] : []), ...prepareArgs],
       signal,
+      undefined,
+      report,
     ).catch((error: unknown) => {
       signal?.throwIfAborted();
       const issue = runtimeFileIssue(error, "GameTest Gradle cache");
@@ -331,6 +370,7 @@ export async function prepareGameTest(
       if (!file) throw incomplete(basename(path));
       return file;
     });
+    if (report) reportGradle(report, result.stdout, result.stderr);
   } finally {
     fs.rmSync(project, { recursive: true, force: true, maxRetries: 3 });
   }

@@ -7,9 +7,44 @@ import {
 } from "./game-paths.ts";
 import { RuntimeIssue, runtimeFileIssue } from "./runtime-diagnostics.ts";
 import { readRuntimeTargets } from "./runtime-pins.ts";
+import { RuntimeReport, type LocalSource } from "./runtime-report.ts";
 
 export { developmentPaths };
 type Mode = "play" | "development";
+
+const locations: Record<LocalSource, string> = {
+  launcher: "Minecraft Launcher",
+  system: "system",
+  environment: "JAVA_HOME",
+  bootstrap: "MINECRAFT_BOOTSTRAP",
+  cache: "local cache",
+  play: "play cache",
+  neoform: "NeoForm cache",
+  local: "verified local files",
+};
+
+function installationLines(receipt?: RuntimeReport, failed?: string) {
+  if (!receipt || (!receipt.records.size && !receipt.created.length)) return [];
+  const reused: string[] = [];
+  const downloaded: string[] = [];
+  const unknown: string[] = [];
+  for (const { name, source, count } of receipt.records.values()) {
+    const label = count === undefined ? name : count + " " + name;
+    if (source === "download") downloaded.push(label);
+    else if (source === "unknown") unknown.push(label);
+    else reused.push(label + " (" + locations[source] + ")");
+  }
+  if (!failed && !downloaded.length && !unknown.length) downloaded.push("None");
+  const section = (title: string, items: string[]) =>
+    items.length ? [title + ":", ...items.map((item) => "- " + item)] : [];
+  return [
+    ...section("Reused", reused),
+    ...section("Downloaded", downloaded),
+    ...section("Created", receipt.created),
+    ...section("Source not confirmed", unknown),
+    ...section("Failed", failed ? [failed] : []),
+  ];
+}
 
 function report(status: "PASS" | "FAIL", mode: Mode, lines: string[]) {
   return {
@@ -41,6 +76,7 @@ export async function runRuntime(
   const selection =
     mode === "play" ? "play" : "development/" + (target ?? "gametest");
   const action = install ? "Install runtime" : "Check runtime";
+  const receipt = install ? new RuntimeReport() : undefined;
   const fail = (
     code: string,
     component: string,
@@ -49,6 +85,7 @@ export async function runRuntime(
   ) =>
     report("FAIL", mode, [
       `${code} [${component}]. ${action} (${selection}). ${diagnostic}`,
+      ...installationLines(receipt, component),
       "NEXT: " + next,
     ]);
   if (install && installing)
@@ -62,18 +99,18 @@ export async function runRuntime(
   try {
     signal?.throwIfAborted();
     let missing: string[];
-    if (mode === "play") missing = await play(cwd, install, signal);
+    if (mode === "play") missing = await play(cwd, install, signal, receipt);
     else {
       const {
         paths,
         tools,
         missing: prerequisites,
-      } = await developmentPrerequisites(cwd, signal, install);
+      } = await developmentPrerequisites(cwd, signal, install, receipt);
       missing = prerequisites;
       if (target === "client") {
         const { modLensMissing, prepareModLens } = await import("./modlens.ts");
         if (install && !missing.length)
-          await prepareModLens(paths.buildRoot, signal);
+          await prepareModLens(paths.buildRoot, signal, receipt);
         missing.push(...modLensMissing(paths.buildRoot));
       } else {
         const { gameTestMissing, gameTestReadinessMissing, prepareGameTest } =
@@ -81,7 +118,7 @@ export async function runRuntime(
         if (tools) {
           const development = { ...paths, ...tools };
           if (install && !missing.length)
-            await prepareGameTest(cwd, development, signal);
+            await prepareGameTest(cwd, development, signal, receipt);
           missing.push(
             ...(await gameTestReadinessMissing(cwd, development, signal)),
           );
@@ -122,6 +159,7 @@ export async function runRuntime(
               ? `ModLens ${modLens} and Zod ${zod} archives passed checks. The client needs a graphical desktop.`
               : `GameTest development preparation for NeoForge ${neoforge} passed.`) +
             " Gradle may download other dependencies."),
+      ...installationLines(receipt),
     ]);
   } catch (error) {
     signal?.throwIfAborted();

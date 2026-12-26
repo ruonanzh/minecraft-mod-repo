@@ -244,6 +244,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
   const paths = {
     buildRoot,
+    bootstrap: join(buildRoot, "bootstrap"),
     gradleHome,
     binding,
     javaHome: cwd,
@@ -254,6 +255,13 @@ test("GameTest preparation records only completed work for the bound instance", 
     gradleHome,
     "caches/modules-2/metadata-2.107/module-metadata.bin",
   );
+  const candidate = "com/example/lib/1/lib-1.jar";
+  const lib = {
+    path: candidate,
+    size: 3,
+    sha1: createHash("sha1").update("lib").digest("hex"),
+  };
+  paths.launcherGame.manifest.libraries = [{ downloads: { artifact: lib } }];
   const artifacts = gameTestNeoFormArtifacts(paths.launcherGame, gradleHome);
   const artifact = artifacts.find((file) => file.endsWith("_server.jar"));
   const partial = artifact + ".0.123.dltmp";
@@ -273,8 +281,13 @@ test("GameTest preparation records only completed work for the bound instance", 
     leavePartial = false;
   const key = Symbol.for(mockKey);
   t.after(() => delete globalThis[key]);
+  write(join(root, "libraries", candidate), "lib");
+  let lastRepository;
   globalThis[key] = async (_paths, project, tasks) => {
+    lastRepository = join(project, ".maven");
+    assert.equal(readFileSync(join(lastRepository, candidate), "utf8"), "lib");
     assert.deepEqual(tasks, [
+      "-Dmaven.repo.local=" + lastRepository,
       "--no-build-cache",
       "classes",
       "writeGameTestServerLegacyClasspath",
@@ -297,6 +310,7 @@ test("GameTest preparation records only completed work for the bound instance", 
     prepareGameTest(cwd, paths),
     /GAMETEST_PREPARATION_FAILED/,
   );
+  assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 0);
   code = 0;
   abort = true;
@@ -314,6 +328,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   assert.equal(receiptCount(), 0);
   leavePartial = false;
   await prepareGameTest(cwd, paths);
+  assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 1);
   assert.equal(await hasPreparation(), true);
   rmSync(partial);

@@ -3,7 +3,10 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { assertGameBinding } from "../../.pi/lib/game-paths.ts";
-import { gameTestNeoFormArtifacts } from "../../.pi/lib/launcher-game.ts";
+import {
+  gameTestNeoFormArtifacts,
+  stageGradleLibraries,
+} from "../../.pi/lib/launcher-game.ts";
 import {
   inputSha256,
   readBuildIdentity,
@@ -258,22 +261,31 @@ export async function prepareGameTest(
     fs.cpSync(template, project, { recursive: true });
     // A restored Gradle task output can mask missing NeoForm inputs.
     const tasks = prepareArgs.filter((arg) => !arg.startsWith("--"));
-    const result = await runGradle(paths, project, prepareArgs, signal).catch(
-      (error: unknown) => {
-        signal?.throwIfAborted();
-        const issue = runtimeFileIssue(error, "GameTest Gradle cache");
-        if (issue) throw issue;
-        if (error instanceof Error && error.message === "Process timeout")
-          throw new RuntimeIssue(
-            "GAMETEST_PREPARATION_FAILED",
-            "GameTest",
-            "Gradle timed out while preparing prepareGameTestServerRun.",
-            "Check Gradle and dependency repository access before retrying.",
-            error,
-          );
-        throw error;
-      },
+    const local = await stageGradleLibraries(
+      paths.launcherGame,
+      paths.bootstrap,
+      join(project, ".maven"),
+      signal,
     );
+    const result = await runGradle(
+      paths,
+      project,
+      [...local, ...prepareArgs],
+      signal,
+    ).catch((error: unknown) => {
+      signal?.throwIfAborted();
+      const issue = runtimeFileIssue(error, "GameTest Gradle cache");
+      if (issue) throw issue;
+      if (error instanceof Error && error.message === "Process timeout")
+        throw new RuntimeIssue(
+          "GAMETEST_PREPARATION_FAILED",
+          "GameTest",
+          "Gradle timed out while preparing prepareGameTestServerRun.",
+          "Check Gradle and dependency repository access before retrying.",
+          error,
+        );
+      throw error;
+    });
     if (result.code !== 0) {
       const { diagnostic, next } = processDiagnostic(
         result.stderr + "\n" + result.stdout,

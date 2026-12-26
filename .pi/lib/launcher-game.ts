@@ -4,13 +4,14 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PathIssue, type LauncherVersion } from "./game-paths.ts";
 import { runtimeCompatibility } from "./runtime-compatibility.ts";
-import { safe, valid } from "./runtime-files.ts";
-import { readRuntimeTargets } from "./runtime-pins.ts";
+import { safe, valid, type Pin } from "./runtime-files.ts";
+import { loadRuntimeLock, readRuntimeTargets } from "./runtime-pins.ts";
+import { openZip } from "./zip.ts";
 
 const { minecraft, neoforge } = readRuntimeTargets();
 const {
   mojang: { client: clientPin, developmentDownloads },
-  neoForge: { binaryPatcher },
+  neoForge: { binaryPatcher, neoFormVersion, versionManifestSha256, universal },
 } = runtimeCompatibility(minecraft, neoforge);
 // NFRT's FilenameUtil retains two short suffixes from the launcher JAR name.
 const cachedClientFile = `minecraft_${minecraft}_client.1.jar`;
@@ -23,8 +24,7 @@ export function launcherGameInputs(
   version: LauncherVersion,
 ) {
   const index = version.manifest.assetIndex as
-    | { id?: unknown; sha1?: unknown }
-    | undefined;
+    { id?: unknown; sha1?: unknown } | undefined;
   if (typeof index?.id !== "string" || !/^\d{1,10}$/.test(index.id))
     throw new PathIssue("INVALID_VERSION", version.versionManifest);
   return {
@@ -69,9 +69,7 @@ export function assertLauncherClientUnchanged(version: LauncherVersion) {
     throw new PathIssue("INVALID_CLIENT", clientJar);
 }
 
-export function developmentDownload(
-  name: keyof typeof developmentDownloads,
-) {
+export function developmentDownload(name: keyof typeof developmentDownloads) {
   const { size, sha1, extension } = developmentDownloads[name];
   const label = name.replace(/_mappings$/, "");
   return {
@@ -121,7 +119,110 @@ export function gameTestNeoFormArtifacts(
   ].map((file) => join(artifacts, file));
 }
 
-async function reuseDevelopmentDownloads(home: string, signal?: AbortSignal) {
+// Copy optional inputs into a private directory. A missing, redirected or
+// invalid candidate must not prevent the normal upstream download.
+async function copyLibrary(
+  roots: string[],
+  relativePath: string,
+  destination: string,
+  pin: Pin,
+  signal?: AbortSignal,
+) {
+  for (const root of roots) {
+    signal?.throwIfAborted();
+    const file = join(root, "libraries", relativePath);
+    let temp: string | undefined;
+    try {
+      const stat = safe(file);
+      if (!stat?.isFile() || stat.size !== pin.size) continue;
+      safe(destination);
+      fs.mkdirSync(dirname(destination), { recursive: true });
+      temp = destination + "." + randomUUID();
+      await fs.promises.copyFile(file, temp, fs.constants.COPYFILE_EXCL);
+      if (!(await valid(temp, pin, signal))) continue;
+      // Publish only a complete copy. The source can be on a different volume.
+      fs.linkSync(temp, destination);
+      return true;
+    } catch {
+      signal?.throwIfAborted();
+    } finally {
+      if (temp) fs.rmSync(temp, { force: true });
+    }
+  }
+  return false;
+}
+
+// Only offer archives named by the launcher or the pinned installer. Gradle
+// still selects the repository and checks its remote checksum before reuse.
+export async function stageGradleLibraries(
+  game: LauncherGame,
+  bootstrap: string,
+  repo: string,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  const { artifacts, targets } = loadRuntimeLock();
+  const candidates = new Map<string, Pin>();
+  function collect(libraries: unknown) {
+    if (!Array.isArray(libraries)) return;
+    for (const lib of libraries) {
+      const pin = lib?.downloads?.artifact;
+      if (
+        typeof pin?.path === "string" &&
+        /^(?:[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\/){3,}[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\.(jar|zip)$/.test(
+          pin.path,
+        ) &&
+        Number.isSafeInteger(pin.size) &&
+        pin.size > 0 &&
+        typeof pin.sha1 === "string" &&
+        /^[a-f0-9]{40}$/.test(pin.sha1)
+      )
+        candidates.set(pin.path, { size: pin.size, sha1: pin.sha1, url: "" });
+    }
+  }
+  collect(game.manifest.libraries);
+  const installer = join(bootstrap, artifacts.neoforge.name);
+  const id = "neoforge-" + targets.neoforge;
+  try {
+    if (await valid(installer, artifacts.neoforge, signal)) {
+      const archive = openZip(installer);
+      for (const file of ["install_profile.json", "version.json"])
+        collect(JSON.parse(archive.read(file).toString("utf8")).libraries);
+    } else {
+      const file = join(game.launcherRoot, "versions", id, id + ".json");
+      const stat = safe(file);
+      if (stat?.isFile() && stat.size <= 1024 * 1024) {
+        const bytes = fs.readFileSync(file);
+        if (
+          createHash("sha256").update(bytes).digest("hex") ===
+          versionManifestSha256
+        ) {
+          collect(JSON.parse(bytes.toString("utf8")).libraries);
+          candidates.set(
+            `net/neoforged/neoforge/${targets.neoforge}/${id}-universal.jar`,
+            { ...universal, url: "" },
+          );
+        }
+      }
+    }
+  } catch {
+    // A development-only request can proceed without any play installation.
+    signal?.throwIfAborted();
+  }
+  const roots = [game.launcherRoot, join(bootstrap, "cache")];
+  let staged = false;
+  for (const [path, pin] of candidates) {
+    if (await copyLibrary(roots, path, join(repo, path), pin, signal))
+      staged = true;
+  }
+  return staged ? ["-Dmaven.repo.local=" + repo] : [];
+}
+
+async function reuseDevelopmentDownloads(
+  home: string,
+  game: LauncherGame,
+  signal?: AbortSignal,
+) {
   const caches = dirname(home);
   const legacy = join(caches, "neoformruntime");
   const backups = [
@@ -138,9 +239,30 @@ async function reuseDevelopmentDownloads(home: string, signal?: AbortSignal) {
       return { ...developmentDownloads[name], file: cachedDownload(name) };
     }),
   ];
+  const playSources = [
+    game.launcherRoot,
+    join(dirname(dirname(caches)), "bootstrap", "cache"),
+  ];
   for (const { file, ...pin } of inputs) {
     const destination = join(home, "artifacts", file);
     if (safe(destination)) continue;
+    const library =
+      file === binaryPatcher.file
+        ? file
+        : file === cachedDownload("client_mappings")
+          ? `net/minecraft/client/${neoFormVersion}/client-${neoFormVersion}-mappings.txt`
+          : undefined;
+    if (
+      library &&
+      (await copyLibrary(
+        playSources,
+        library,
+        destination,
+        { ...pin, url: "" },
+        signal,
+      ))
+    )
+      continue;
     for (const source of backups) {
       const candidate = join(source, "artifacts", file);
       if (!fs.existsSync(candidate)) continue;
@@ -194,7 +316,7 @@ export async function configureLauncherGradle(
     args,
     `${pathToFileURL(launcher).href}\n--launcher-dir=${JSON.stringify(inputs)}\n`,
   );
-  await reuseDevelopmentDownloads(home, signal);
+  await reuseDevelopmentDownloads(home, game, signal);
   // Forward asset metadata only. Keep the init script's original bytes,
   // including its outdated comment, so existing GameTest records stay valid.
   return {

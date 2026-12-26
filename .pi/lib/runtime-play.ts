@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { prepare, recovery, profileBytes } from "./runtime-recovery.ts";
-import { basename, join, dirname, delimiter } from "node:path";
+import { basename, join, dirname, delimiter, relative } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import {
@@ -285,7 +285,10 @@ async function playMissing(b: Binding, clientPin: Pin, signal?: AbortSignal) {
     if (!safe(file)) missing.push(basename(p));
     else if (!(await valid(file, f, signal))) throw existingFileConflict(p);
   }
-  const { current, legacy } = runtimePlayReceiptPaths({ minecraft, neoforge }, root);
+  const { current, legacy } = runtimePlayReceiptPaths(
+    { minecraft, neoforge },
+    root,
+  );
   const receipt = [current, legacy].find((file) => safe(file));
   const hashes = receipt ? parse(raw(receipt)) : {};
   for (const p of generated) {
@@ -312,6 +315,30 @@ async function playMissing(b: Binding, clientPin: Pin, signal?: AbortSignal) {
     }
   }
   return missing;
+}
+
+// DOWNLOAD_MOJMAPS overwrites its output. The installer instead checks its
+// classpath for this resource before running the download processor.
+export function installerArgs(file: string, stage: string) {
+  const resources = "mapping-input";
+  const destination = join(
+    stage,
+    resources,
+    "maven",
+    "minecraft",
+    minecraft,
+    "client_mappings.txt",
+  );
+  fs.mkdirSync(dirname(destination), { recursive: true });
+  // Move only the verified staging copy. Never put Launcher files on the classpath.
+  fs.renameSync(pathFor(stage, client + "mappings.txt"), destination);
+  return [
+    "-cp",
+    [relative(stage, file), resources].join(delimiter),
+    "net.minecraftforge.installer.SimpleInstaller",
+    "--installClient",
+    stage,
+  ];
 }
 
 export async function play(
@@ -416,7 +443,7 @@ export async function play(
       );
     const result = await runProcess(
       java.java,
-      [...args, "-jar", file, "--installClient", stage],
+      [...args, ...installerArgs(file, stage)],
       {
         cwd: stage,
         signal,
@@ -480,7 +507,10 @@ export async function play(
       raw(join(stage, version + ".json")).equals(zip.read("version.json")),
     );
     hashes.set(version + ".json", sha(zip.read("version.json")));
-    const { current: receipt } = runtimePlayReceiptPaths({ minecraft, neoforge }, root);
+    const { current: receipt } = runtimePlayReceiptPaths(
+      { minecraft, neoforge },
+      root,
+    );
     const review = async () => {
       await idle(root, signal);
       assert.deepEqual(checkGamePaths(cwd), b);

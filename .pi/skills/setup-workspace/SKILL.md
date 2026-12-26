@@ -35,9 +35,10 @@ After the path check passes, run `check_runtime` for each selected row. Wait for
 | Development with a hidden client | `mode="development"`, `target="client"` |
 
 - If a check fails, follow `NEXT:`.
-- If setup needs a download, explain what it will download. Minecraft Launcher supplies the client JAR and game assets.
+- Before installation, explain what may need downloading. Report a file as downloaded or reused only when the evidence shows its source. Minecraft Launcher supplies the client JAR and game assets.
 - If play setup needs installation, explain the profile changes. Check that Minecraft and Minecraft Launcher are closed.
 - During requested setup, run `install_runtime` automatically for missing dependencies with the same mode and target.
+- When both need installation, prepare play before GameTest so development can reuse the files. Keep development-only requests independent of play.
 - If an installation fails, address the reported `NEXT:` before retrying. When Minecraft Launcher needs to repair game files, wait for the player.
 - After installation, repeat `check_game_paths` and every selected `check_runtime` call. For complete setup, repeat all three runtime checks.
 

@@ -42,9 +42,11 @@ It checks the Java major version and native architecture. It also compiles and i
 If `MINECRAFT_BOOTSTRAP` points to a directory with valid MDK and Gradle ZIPs, the tools can reuse them when their default cache entries are absent.
 
 The tools check size and digest for the pinned downloads they manage directly.
-In a Windows setup check on 2026-12-16, NeoForge's `DOWNLOAD_MOJMAPS` task requested the launcher version manifest from `launchermeta.mojang.com`.
-It requested the Minecraft 1.21.1 version JSON from `piston-meta.mojang.com`.
-It downloaded the `client.txt` mappings from `piston-data.mojang.com` even with a verified copy in the staging directory.
+Play setup supplies the checked client mappings to the NeoForge installer as a private classpath resource.
+NeoForm can reuse the client mappings and binary patcher from launcher libraries or the play download cache.
+GameTest preparation offers local JAR and ZIP files to Gradle through a temporary Maven directory.
+Gradle checks candidates against the remote repository. When the checksum is unavailable or differs, Gradle downloads the archive.
+This directory does not change the player's Maven settings. The build can still need network access.
 Minecraft Launcher still supplies the game client JAR and assets.
 
 GameTest setup runs Gradle preparation tasks to populate and check the development cache. It records preparation for the current workspace and launcher binding.

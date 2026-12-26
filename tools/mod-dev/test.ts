@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { modDirectory } from "../../.pi/lib/mod-build.ts";
+import { checkedBuild } from "../../.pi/lib/build-runtime.ts";
 import { developmentPaths } from "../../.pi/lib/runtime.ts";
 import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 import {
@@ -52,23 +53,13 @@ export async function runTest(
   try {
     const paths = await developmentPaths(cwd, signal);
     signal?.throwIfAborted();
-    if (request.server) {
-      const folder = safePath(dir, "server");
-      fs.mkdirSync(folder);
-      const { runServerCheck } = await import("../game-test/run.ts");
-      await runServerCheck({
-        root,
-        folder,
-        runId,
-        artifact,
-        checks: request.server.checks,
-        paths,
-        signal,
-        offline,
-      });
-      signal?.throwIfAborted();
-    }
-    if (request.client) await runClient(request.client.args, paths);
+    const { play } = await import("../../.pi/lib/runtime-play.ts");
+    const { assertGameBinding } = await import("../../.pi/lib/game-paths.ts");
+    const missing = await play(cwd, false, signal);
+    assert(!missing.length, "PLAY_MISSING: " + missing.join(", "));
+    assertGameBinding(cwd, paths.binding);
+    await runClient(request.client.args, paths);
+    assertGameBinding(cwd, paths.binding);
     const verdict = await summarize(root, request);
     signal?.throwIfAborted();
     record("verdict", verdict);
@@ -103,7 +94,7 @@ export async function runTest(
     const { minecraft, neoforge } = readRuntimeTargets();
     const input = {
       ...plan,
-      ...(!args.includes("--scenario") ? { hidden: true } : {}),
+      hidden: true,
       ...(source ? artifact.binding : {}),
       behaviorSha256: source && digest(source),
       args: params,
@@ -124,6 +115,9 @@ export async function runTest(
         : {}),
       control: input.control,
       sha256: input.sha256,
+      helperSha256: "",
+      reused: false,
+      compileMs: 0,
       exit: -1,
       ms: 0,
       pixels: undefined as number[][] | undefined,
@@ -170,19 +164,14 @@ export async function runTest(
           "",
         ].join("\n"),
       );
-      const { code, stdout, stderr } = await runProbe(
-        paths,
-        plan.id,
-        folder,
-        signal,
-        false,
-        offline,
-        !args.includes("--scenario"),
-      );
+      const build = await checkedBuild(cwd, paths, signal);
+      const { code, stdout, stderr, helperSha256, reused, compileMs } =
+        await runProbe({ ...paths, build }, plan.id, folder, signal, offline);
+      Object.assign(context, { helperSha256, reused, compileMs });
       context.exit = code;
       context.ms = Date.now() - start;
       write(
-        "gradle.log",
+        "client.log",
         (stdout + "\n" + stderr)
           .split(/\r?\n/)
           .filter(
@@ -219,8 +208,8 @@ export async function runTest(
         error instanceof Error ? error.message.slice(0, 350) : "CHECK_FAILED";
       if (!fs.existsSync(path.join(folder, "process.json")))
         save("process", context);
-      if (!fs.existsSync(path.join(folder, "gradle.log")))
-        write("gradle.log", reason);
+      if (!fs.existsSync(path.join(folder, "client.log")))
+        write("client.log", reason);
       save("verdict", { ...context, status: "FAIL", reason });
       throw error;
     }

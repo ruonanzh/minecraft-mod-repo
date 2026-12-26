@@ -176,7 +176,7 @@ test("Same Gradle home isolates bindings and ignores an old network version mani
 });
 
 test(
-  "ModDevGradle prepares a client when the selected launcher has no assets",
+  "ModDevGradle builds the menu helper and redirects requested asset metadata without a run configuration",
   {
     skip: !process.env.MC_REUSE_LAUNCHER,
   },
@@ -229,8 +229,8 @@ gradle.projectsEvaluated {
       "--offline",
       "--init-script",
       init,
-      "classes",
-      "prepareClientRun",
+      "jar",
+      "downloadAssets",
     ];
     const env = {
       PI_CHECK_BUILD: build,
@@ -258,7 +258,8 @@ gradle.projectsEvaluated {
     );
     assert.match(properties, /^asset_index=17$/m);
     assert.match(properties, /\\u5B98/);
-    assert.ok(log.includes("prepareClientRun"));
+    assert.ok(fs.existsSync(join(build,"libs/probe.jar")));
+    assert.doesNotMatch(log,/prepareClientRun|:runClient/);
     assert.ok(!fs.existsSync(launcherGame.assetsRoot));
     assert.ok(!fs.existsSync(join(home, "assets")));
     assert.deepEqual(

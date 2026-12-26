@@ -15,12 +15,10 @@ import { checkRuntimeAlignment } from "./runtime-alignment.mjs";
 const root = resolve(import.meta.dirname, "..");
 const targets = readRuntimeTargets(root);
 const gradleProjects = [
-  "tools/game-test/project",
   "tools/client-check/acceptance",
   "tools/client-check/world-check",
 ];
 const modProjects = [
-  "tools/game-test/project",
   "tools/client-check/world-check",
   "reference/pi-lamp",
 ];
@@ -33,7 +31,7 @@ function projectFixture(t) {
   return temp;
 }
 
-test("GameTest, client checks and the lamp template agree with the declared targets", () => {
+test("Client checks and the lamp template agree with the declared targets", () => {
   checkRuntimeAlignment(root, targets);
 });
 
@@ -49,7 +47,7 @@ test("runtime alignment catches a detached Gradle plugin or Minecraft dependency
   writeFileSync(menu, original);
   assert.throws(
     () => checkRuntimeAlignment(temp, { ...targets, minecraft: "1.21.999" }),
-    /game-test\/project\/.*neoforge\.mods\.toml Minecraft/,
+    /client-check\/world-check\/.*neoforge\.mods\.toml Minecraft/,
   );
   checkRuntimeAlignment(root, targets);
 });

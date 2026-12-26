@@ -34,8 +34,7 @@ If neither shell is available, report the blocker and stop shell work.
 
 Require a current build and passing `validate_mod`. Check the current request and the behavior to preserve.
 Design [behavior checks](../../../docs/behavior-checks.md) around observable effects, relevant boundaries and cases where nothing should change.
-Use GameTest by default for server logic. Choose the hidden client for input, rendering or client-only behavior.
-When one environment covers the request, use it alone. Combine both only for independent requirements.
+Use `.preview/Behavior.java` to verify the requested behavior in an isolated client. Cover the required observations together.
 For input, check what the game received and what changed. Inspect screenshots for visual claims.
 Run authorized checks yourself. Match the current verdict and main JAR digest to the tested build.
 Distinguish setup errors from gameplay failures. Correct the cause within scope. Keep all required observations when repeating an affected test run.

@@ -7,24 +7,19 @@ export default function (pi: ExtensionAPI) {
     name: "check_runtime",
     label: "Check Runtime",
     description:
-      "Check runtime prerequisites for play, GameTest or the hidden client. This read-only check reports `PASS` or `FAIL`.",
-    promptSnippet: "Check play, GameTest or hidden client runtime prerequisites.",
+      "Check play files, development dependencies and client test prerequisites. This check is read-only.",
+    promptSnippet:
+      "Check Minecraft workspace readiness without installing files.",
     promptGuidelines: [
-      "Use `check_runtime` for setup or status requests. In `play` mode it checks Java 21, Minecraft Java Edition and NeoForge for the bound instance.",
-      "In `development` mode, `check_runtime` checks JDK 21, the MDK, the Gradle Wrapper and the Gradle distribution.",
-      "In development mode, `check_runtime` defaults to `gametest` to check the prepared GameTest environment. The `client` target checks the ModLens and Zod archives.",
-      "`check_runtime` checks local prerequisites. See `docs/runtime-dependencies.md` for scope and ownership.",
+      "check_runtime verifies the instance, Java, NeoForge, JDK, MDK, Gradle and client helper preparation.",
+      "check_runtime checks ModLens and Zod archives. It does not launch the game.",
     ],
-    parameters: Type.Object({
-      target: Type.Optional(
-        Type.Union([Type.Literal("gametest"), Type.Literal("client")]),
-      ),
-      mode: Type.Optional(
-        Type.Union([Type.Literal("play"), Type.Literal("development")]),
-      ),
-    }),
+    parameters: Type.Object({}, { additionalProperties: false }),
     async execute(_id, params, signal, _update, ctx) {
-      return runRuntime(ctx.cwd, false, params.mode, signal, params.target);
+      if (Object.keys(params).length)
+        throw Error("INVALID_ARGUMENT: check_runtime takes no arguments.");
+
+      return runRuntime(ctx.cwd, false, signal);
     },
   });
 }

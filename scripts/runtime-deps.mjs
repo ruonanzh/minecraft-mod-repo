@@ -27,7 +27,6 @@ const lockFile = "runtime-lock.json";
 const sha256Pattern = /^[0-9a-f]{64}$/i;
 const targets = {
   play: ["neoforge"],
-  gametest: ["mdk", "gradle"],
   client: ["mdk", "gradle", "modlens", "zod"],
 };
 const commands = {
@@ -45,7 +44,7 @@ update uses exact targets from mod-repo.json and previews changes unless --write
 Supply --sha256 for an archive with independently checked SHA-256 when no sidecar is available.
 prefetch downloads verified archives into the runtime bootstrap cache.
 PLATFORM defaults to the current platform. Use win32-x64, darwin-arm64, darwin-x64 or all.
-TARGET defaults to all. Use play, gametest, client or all.
+TARGET defaults to all. Use play, client or all.
 Use --artifact more than once to select several IDs.
 IDs are neoforge, mdk, gradle, modlens, zod and temurin-PLATFORM. The wrapper is part of mdk.
 Use --repair to replace an invalid cached file after verifying its replacement.`;

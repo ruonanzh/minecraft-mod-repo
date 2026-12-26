@@ -8,51 +8,60 @@ import {
   requireHistory,
   verifiedRun,
 } from "../.pi/lib/test-evidence.ts";
-test("A failed mixed run requires the same cases, server observations and client IDs", async (t) => {
+
+test("Migrate mixed and server plans by assertion, keep duplicate names distinct and never authorize an old verdict", async (t) => {
   const { mod, build } = project(t);
   build();
-  const preview = join(mod, ".preview");
-  const id = "20261216T123456789Z-abcdef00";
-  const run = join(preview, "test-runs", id);
-  fs.mkdirSync(run, { recursive: true });
-  const makeSource = (extra) =>
-    fs.writeFileSync(
-      join(preview, "ServerChecks.java"),
-      'class ServerChecks { public static void shared(Probe p){p.check("first",1,1);' +
-        extra +
-        "} }",
-    );
-  makeSource('p.check("second",1,2);');
+  const preview = join(mod, ".preview"),
+    id = "20261216T123456789Z-abcdef00";
+  const dir = join(preview, "test-runs", id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(join(preview, "ServerChecks.java"), "old test preserved");
   fs.writeFileSync(join(preview, "Behavior.java"), "class Behavior {}");
-  const plan = (args = []) =>
-    testPlan(mod, "20261216T123456790Z-abcdef00", args);
-  const both = ["--both", "--check", "shared", "--offline"];
-  const request = await testPlan(mod, id, both);
-  assert.deepEqual(request.server.checks, ["shared"]);
-  assert.deepEqual(request.server.assertions, [
-    "shared/first",
-    "shared/second",
-  ]);
-  assert.deepEqual(request.client.scenario.checks, ["shared"]);
-  fs.writeFileSync(join(run, "plan.json"), JSON.stringify(request));
+  const plan = (...checks) =>
+    testPlan(mod, "20261216T123456790Z-abcdef00", [
+      "--offline",
+      ...checks.flatMap((x) => ["--check", x]),
+    ]);
+  await assert.rejects(plan(), /MISSING_CHECK/);
+  await assert.rejects(
+    testPlan(mod, id, ["--both", "--check", "first"]),
+    /Behavior.java/,
+  );
+  const current = await plan("shared");
+  assert.equal(current.client.scenario.id, "behavior");
+  assert(!("server" in current));
+  const legacy = {
+    sha256: current.sha256,
+    args: ["--both"],
+    runId: id,
+    server: {
+      checks: ["shared"],
+      assertions: ["shared/first", "shared/second"],
+    },
+    client: current.client,
+  };
+  const save = () =>
+    fs.writeFileSync(join(dir, "plan.json"), JSON.stringify(legacy));
+  save();
   fs.writeFileSync(
-    join(run, "verdict.json"),
-    JSON.stringify({ status: "FAIL" }),
+    join(dir, "verdict.json"),
+    JSON.stringify({ status: "PASS" }),
   );
-  const server = await plan(),
-    client = await plan(["--client", "--check", "shared"]);
-  assert.equal(server.client, null);
-  assert.equal(client.server, null);
-  assert.throws(() => requireHistory(mod, server), /client\/shared/);
-  assert.throws(() => requireHistory(mod, client), /server\/shared/);
-  requireHistory(mod, await plan(both));
-  makeSource("");
-  const reduced = await plan(both);
-  assert.throws(
-    () => requireHistory(mod, reduced),
-    /assertion\/shared\/second/,
+  await assert.rejects(verifiedRun(mod, current.sha256), /STALE_TEST_PLAN/);
+  assert.throws(() => requireHistory(mod, current), /first.*second/);
+  requireHistory(mod, await plan("shared", "first", "second"));
+  legacy.client = null;
+  legacy.server = { checks: ["a", "b"], assertions: ["a/drop", "b/drop"] };
+  save();
+  assert.throws(() => requireHistory(mod, current), /a.drop.*b.drop/);
+  requireHistory(mod, await plan("server.a.drop", "server.b.drop"));
+  legacy.server = { checks: ["a", "b"] };
+  save();
+  assert.throws(() => requireHistory(mod, current), /a.*b/);
+  requireHistory(mod, await plan("a", "b"));
+  assert.equal(
+    fs.readFileSync(join(preview, "ServerChecks.java"), "utf8"),
+    "old test preserved",
   );
-  await assert.rejects(verifiedRun(mod, request.sha256), /TEST_FAILED/);
-  makeSource('p.check("second",2,2);');
-  requireHistory(mod, await plan(both));
 });

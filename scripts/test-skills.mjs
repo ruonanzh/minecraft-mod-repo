@@ -38,15 +38,15 @@ assert.match(installer, /installation or uninstallation only.+other file changes
 assert.match(installer, /install_mod.+receipt.+other files unchanged/);
 assert.match(installer, /update the result page.+only if.+permits page edits.+writable/);
 assert.doesNotMatch(installer, /Update the result page through `mod-page` when writable/i);
-assert.match(skill("how-to-speak"), /Test server[\s\S]+Hidden client[\s\S]+multiplayer/);
-assert.match(creator, /GameTest by default.+hidden client/);
-assert.match(installer, /both environments.+same run/i);
+assert.match(skill("how-to-speak"), /Isolated client[\s\S]+multiplayer/);
+assert.match(creator, /Behavior\.java.+isolated client/);
+assert.match(installer, /latest.+isolated client/i);
 const setup = skill("setup-workspace");
-assert.match(setup, /mode="play"[\s\S]+target="gametest"[\s\S]+target="client"/);
+for (const body of [setup, creator, installer]) assert.doesNotMatch(body, /GameTest|target=|mode=|--both/i);
 assert.match(setup, /read-only.+check_game_paths.+check_runtime/);
-assert.match(setup, /For complete setup.+all three rows/);
-assert.match(setup, /For a targeted request.+requested environment/);
-assert.match(setup, /Require an `actual` instance for play/);
+assert.match(setup, /install_runtime.+without arguments/);
+assert.match(setup, /After installation.+check_game_paths.+check_runtime/);
+assert.match(setup, /Require an `actual` instance/);
 assert.match(setup, /retrying\..+wait for the player/);
 assert.match(setup, /ModLens and Zod archives without a graphical launch/);
 assert.ok(setup.includes("](../../../docs/runtime-dependencies.md)"));
@@ -80,7 +80,6 @@ const actions = new Set();
 const modes = new Set();
 const sample = fixture({ after });
 sample.build();
-sample.put(".preview/ServerChecks.java", 'class ServerChecks { public static void demo(Probe p){ p.check("active",true,true); } }');
 sample.put(".preview/Behavior.java", "class Behavior {}");
 const cwd = mkdtempSync(join(tmpdir(), "skill-commands-"));
 const project = join(cwd, "your_mods", "sample");
@@ -100,14 +99,12 @@ try {
     } else if (action === "test") {
       const plan = await testPlan(sample.mod, "sample", args);
       if (args.includes("--scenario")) modes.add(plan.client.scenario.id);
-      else if (plan.server && plan.client) modes.add("both");
-      else if (plan.server) modes.add("server");
       else if (plan.client) modes.add("client");
       else assert.fail(line);
     } else assert.fail(line);
   }
   assert.deepEqual(actions, new Set(["init", "build", "test"]));
-  assert.deepEqual(modes, new Set(["server", "client", "both", "behavior", "title-clock", "waystation-lamp"]));
+  assert.deepEqual(modes, new Set(["client", "behavior", "title-clock", "waystation-lamp"]));
 } finally {
   rmdirSync(join(project, "src"));
   rmdirSync(project);

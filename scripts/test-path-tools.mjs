@@ -97,7 +97,7 @@ test("registered tools plan, check, preserve original selection and omit account
     assert.doesNotMatch(text, /[^\x00-\x7f]/);
   }
 });
-test("setup describes play and development checks before installation", async () => {
+test("setup describes a single workspace check before installation", async () => {
   const { readFileSync } = await import("node:fs");
   const skill = readFileSync(
     new URL("../.pi/skills/setup-workspace/SKILL.md", import.meta.url),
@@ -112,7 +112,7 @@ test("setup describes play and development checks before installation", async ()
   ])
     assert.ok(skill.includes("`" + tool + "`"), tool);
   assert.match(skill, /status requests.+read-only.+only .+check_game_paths.+check_runtime/i);
-  assert.match(skill, /install_runtime.+same mode and target/i);
+  assert.match(skill, /install_runtime.+without arguments/i);
   assert.match(skill, /repeat (?=[^.]*check_game_paths)(?=[^.]*check_runtime)/i);
   for (const value of [
     "play",

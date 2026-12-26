@@ -35,8 +35,10 @@ try {
     "FAIL: " +
       msg +
       "\nNEXT: " +
-      (/MDK_OR_GRADLE_MISSING|JAVA_21_MISSING/.test(msg)
-        ? "Run check_runtime in development mode."
+      (/MDK_OR_GRADLE_MISSING|JAVA_21_MISSING|BUILD_MISSING|PLAY_MISSING|MODLENS_MISSING|INVALID_PLAY/.test(
+        msg,
+      )
+        ? "Run check_runtime without arguments."
         : "Check the reported issue and retry."),
   );
   process.exitCode = 1;

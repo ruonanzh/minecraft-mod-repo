@@ -156,6 +156,20 @@ test("mapped and cached game files stay version-specific", async (t) => {
     (await ask("members", "net.neoforged.Event")).classFile,
     /binaryWithNeoForge/,
   );
+  paths.neoFormHome = join(root, "caches/neoformruntime-launcher-matched");
+  fs.cpSync(join(root, "caches/neoformruntime"), paths.neoFormHome, {
+    recursive: true,
+  });
+  fs.cpSync(
+    paths.neoFormHome,
+    join(root, "caches/neoformruntime-launcher-other"),
+    { recursive: true },
+  );
+  const active = await ask("members", "net.Match");
+  assert.ok(
+    active.classFile?.startsWith(paths.neoFormHome),
+    "use the current launcher cache",
+  );
   paths.minecraftVersion = "1.21.2";
   assert.equal((await ask("members", "net.Match")).classFile, undefined);
   paths.minecraftVersion = "1.21.1";

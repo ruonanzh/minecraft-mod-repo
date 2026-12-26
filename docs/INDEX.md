@@ -17,9 +17,9 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Workspace
 
-- [Runtime dependencies](runtime-dependencies.md) — Prepare play, GameTest and hidden client prerequisites. Find download sources, local cache paths and recovery actions.
-- [Project commands](project-commands.md) — Initialize, build and test a project. Choose GameTest, a hidden client or both.
-- [Behavior checks](behavior-checks.md) — Write `ServerChecks.java` or `Behavior.java`. Check crafting remainders, simulated players, ModLens input limits, timing, screenshots and installation evidence.
+- [Runtime dependencies](runtime-dependencies.md) — Prepare one NeoForge installation, compilation tools and ModLens. Find download sources, local cache paths and recovery actions.
+- [Project commands](project-commands.md) — Initialize, build and test a project. Run isolated client checks and migrate older tests.
+- [Behavior checks](behavior-checks.md) — Write `Behavior.java`. Check inventory and table crafting, remainders, ModLens input limits, timing, screenshots and installation evidence.
 - [Page workflow](../.pi/skills/mod-page/SKILL.md)
 - [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) — Toggle a clock from the title screen.
 - [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) — Toggle a lamp with an empty hand.
@@ -118,7 +118,7 @@ To find a local page, search this index by English topic, API name or filename.
 - [Versioning](wiki/neoforged/versioned_docs/version-1.21.1/gettingstarted/versioning.md) — Interpret Minecraft snapshots and NeoForge releases, choose mod versions and account for Maven ordering.
 - [Mod Configuration](wiki/neoforged/versioned_docs/version-1.21.1/misc/config.md) — Define settings with `ModConfigSpec`, register config types, handle reloads and build configuration screens.
 - [Mod Update Checker](wiki/neoforged/versioned_docs/version-1.21.1/misc/updatechecker.md) — Configure `updateJSONURL`, publish recommended and latest versions and query update status.
-- [Game Tests](wiki/neoforged/versioned_docs/version-1.21.1/misc/gametest.md) — Register structure tests, schedule `GameTestHelper` assertions and run batches on a game test server.
+- [Game Tests](wiki/neoforged/versioned_docs/version-1.21.1/misc/gametest.md) — Upstream reference for structure tests and `GameTestHelper` assertions. Workspace tests use the isolated client.
 - [Debug Profiler](wiki/neoforged/versioned_docs/version-1.21.1/misc/debugprofiler.md) — Capture tick timings with `F3+L`, interpret `profiling.txt` and instrument code with `ProfilerFiller`.
 
 ## Supplementary guides

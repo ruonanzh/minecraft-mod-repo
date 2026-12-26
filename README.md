@@ -5,7 +5,7 @@ Eight tools cover instance discovery, runtime setup, source inspection, package 
 
 - [Workspace references](docs/INDEX.md) index the official documentation and two sample mods.
 - [Project commands](docs/project-commands.md) initialize, build and test mods.
-- [Behavior checks](docs/behavior-checks.md) cover GameTest, the hidden client and installation evidence.
+- [Behavior checks](docs/behavior-checks.md) cover isolated client tests and installation evidence.
 - [Writing standard](scripts/prompt-standard.md) covers terminology and tool text.
 
 ## Maintainer checks
@@ -60,7 +60,7 @@ node --use-system-ca scripts/runtime-deps.mjs prefetch --platform all --artifact
 ```
 
 Omit `--platform` to use the current platform. Use `--platform all` for Windows x64, macOS arm64, and macOS x64.
-Use `--target play`, `--target gametest`, `--target client`, or `--target all`. The default is `all`.
+Use `--target play`, `--target client`, or `--target all`. The default is `all`.
 Use `--artifact` to select individual archives. See `node scripts/runtime-deps.mjs --help` for all options.
 Prefetch reuses valid files. Use `--repair` to replace an invalid cached archive with a verified copy.
 Minecraft Launcher supplies the game files. Gradle and the NeoForge installer still resolve their own libraries during setup.

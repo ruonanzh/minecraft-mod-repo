@@ -7,25 +7,18 @@ export default function (pi: ExtensionAPI) {
     name: "install_runtime",
     label: "Install Runtime",
     description:
-      "Prepare missing play, GameTest or hidden client prerequisites. Report which dependencies were reused or downloaded.",
-    promptSnippet: "Install missing prerequisites for play, GameTest or the hidden client.",
+      "Prepare the Minecraft play instance, development tools and client checks. Report reused and downloaded dependencies.",
+    promptSnippet: "Install missing workspace dependencies.",
     promptGuidelines: [
-      "In `play` mode, `install_runtime` can write NeoForge files, create the instance directory and add a launcher profile.",
-      "In `development` mode, `install_runtime` can download JDK 21, the MDK and Gradle into the local build cache.",
-      "In development mode, `install_runtime` defaults to `gametest` to prepare GameTest dependencies. The `client` target reuses or downloads the ModLens and Zod archives without launching Minecraft.",
-      "`install_runtime` leaves Minecraft client and asset downloads to Minecraft Launcher. See `docs/runtime-dependencies.md` for sources and effects.",
+      "install_runtime can add a launcher profile, create the instance and publish NeoForge libraries.",
+      "install_runtime prepares JDK 21, the MDK, Gradle, the test helper, ModLens and Zod in local caches. Minecraft Launcher supplies the client and assets.",
     ],
-    parameters: Type.Object({
-      target: Type.Optional(
-        Type.Union([Type.Literal("gametest"), Type.Literal("client")]),
-      ),
-      mode: Type.Optional(
-        Type.Union([Type.Literal("play"), Type.Literal("development")]),
-      ),
-    }),
+    parameters: Type.Object({}, { additionalProperties: false }),
     async execute(_id, params, signal, _update, ctx) {
+      if (Object.keys(params).length)
+        throw Error("INVALID_ARGUMENT: install_runtime takes no arguments.");
       assertWritableSession(ctx);
-      return runRuntime(ctx.cwd, true, params.mode, signal, params.target);
+      return runRuntime(ctx.cwd, true, signal);
     },
   });
 }

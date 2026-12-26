@@ -14,9 +14,8 @@ Stop on changed copies, duplicate IDs or unclear ownership. Report the conflict 
 
 ## Eligible actions
 
-For installation or updates, use `setup-workspace` for missing prerequisites. Require play readiness from `check_runtime` and passing `validate_mod`.
-Compare the current request and behavior to preserve with the latest passing observations from GameTest or the hidden client.
-If both environments have required checks, require both in the same run. A simulated player cannot establish client input.
+For installation or updates, use `setup-workspace` for missing prerequisites. Require passing `check_runtime` and `validate_mod` results.
+Compare the current request and behavior to preserve with the latest isolated client run for this build. Require a complete pass. A failed, interrupted or stale run needs fresh evidence.
 Require the same main JAR digest and current sources. A passing unrelated check cannot establish coverage.
 For missing evidence, run only authorized checks through `mod-creator`. If file changes are restricted, use read-only checks. Withhold installation until evidence covers all required behavior.
 Use `install_mod` for the requested action. Uninstallation preserves the project, other mods and saves.

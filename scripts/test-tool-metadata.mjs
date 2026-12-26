@@ -6,8 +6,8 @@ const topics = {
   "check-game-paths": [/planned/, /actual/, /read.only|without writing/i],
   "try-set-game-dir": [/default/, /workspace state/],
   "set-game-dir": [/profileKey/, /workspace state/],
-  "runtime-check": [/play/, /development/, /read.only/i, /gametest/, /client/, /ModLens/],
-  "runtime-install": [/play/, /development/, /launcher profile/, /Gradle/, /gametest/, /client/, /ModLens/],
+  "runtime-check": [/play/, /development/, /read.only/i, /client/, /ModLens/],
+  "runtime-install": [/play/, /development/, /launcher profile/, /Gradle/, /client/, /ModLens/],
   "mod-lint": [/main JAR/, /Gradle/, /read.only|without changing/i],
   "mod-install": [/mods\//, /uninstall/, /record/],
   "inspect-game-code": [/search/, /read.*exact/, /members/, /translate/],
@@ -22,7 +22,11 @@ const names = new Set([...tools.values()].map((tool) => tool.name));
 
 for (const [file, concepts] of Object.entries(topics)) {
   test(file + " describes its own scope without workflow instructions", async () => {
-    const { name, description, promptSnippet, promptGuidelines } = tools.get(file);
+    const { name, description, promptSnippet, promptGuidelines, parameters } = tools.get(file);
+    if(file.startsWith("runtime-")){
+      assert.deepEqual(Object.keys(parameters.properties ?? parameters).filter(k=>k!=="kind"), []);
+      assert.doesNotMatch(JSON.stringify(promptGuidelines),/gametest|target=|mode=/i);
+    }
     assert.ok(promptGuidelines.length);
     for (const line of promptGuidelines)
       assert.ok(line.split(/\W+/).includes(name), line);

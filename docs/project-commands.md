@@ -1,6 +1,6 @@
 # Project commands and ModDevGradle
 
-Checked 2026-12-16 for Minecraft Java Edition 1.21.1 and NeoForge 21.1.268.
+Checked 2026-12-26 for Minecraft Java Edition 1.21.1 and NeoForge 21.1.268.
 
 [Toolchain pins](../mod-repo.json) select JDK 21, Gradle 9.2.1 and [ModDevGradle](https://github.com/neoforged/ModDevGradle) 2.0.150.
 [The project writer](../.pi/lib/mod-build.ts) uses the wrapper from [this MDK revision](https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle/tree/6440947d1b46d8eab8a29258ab3be4d3bbf43caf).
@@ -11,7 +11,7 @@ The main JAR belongs under `build/libs/`. Compare packaged entries against curre
 ## Command reference
 
 Use the workspace root and Node.js 22.19 or later. `NAME` denotes the bound mod directory name alone.
-Development readiness uses `check_runtime` with `mode=development`. Validation uses `validate_mod` with `modDir=your_mods/<mod_directory_name>`.
+Workspace readiness uses `check_runtime` without arguments. Requested setup uses `install_runtime` without arguments to prepare the instance, builds and tests. Validation uses `validate_mod` with `modDir=your_mods/<mod_directory_name>`.
 Initialization applies only to new projects. `blank` provides an independent starting point.
 The syntax is `init NAME blank [MOD_ID]`. Supply the optional ID without brackets when the directory name cannot serve as the ID.
 Use 2 to 64 characters. Start with a lowercase ASCII letter. Continue with lowercase ASCII letters, digits or underscores.
@@ -25,37 +25,30 @@ node tools/mod-dev/run.ts build NAME --offline
 
 ## Test the current main JAR
 
-Use [behavior checks](behavior-checks.md) to declare the observations before launch. Review trusted Java test code under the mod directory's `.preview/`.
-Run from the workspace root. Choose one command for the required environments.
-
-| Environment | Source | Development target |
-|---|---|---|
-| GameTest server, the default | `ServerChecks.java` | `gametest` |
-| Hidden client with local ModLens input | `Behavior.java` | `client` |
-| Server followed by hidden client | Both files | Check each target separately |
+Write the observations in `.preview/Behavior.java` using the [behavior checks](behavior-checks.md) interface.
+Review the Java source before running it. Supply a distinct `--check` ID for each observation.
 
 ```sh
-node tools/mod-dev/run.ts test NAME
-node tools/mod-dev/run.ts test NAME --client --check ID
-node tools/mod-dev/run.ts test NAME --both --check ID --check SECOND_ID
+node tools/mod-dev/run.ts test NAME --check ID
+node tools/mod-dev/run.ts test NAME --check ID --check SECOND_ID --offline
 ```
 
-Replace each client ID with a distinct assertion name. Supply one `--check` per client observation.
-The server derives case names and assertion IDs from the source. It needs no client flags or graphics.
-Use `--both` only for independent server and client requirements. Both use the same main JAR.
+The runner compiles the helper separately and reuses it for unchanged inputs.
+It starts the installed NeoForge client with a temporary ModLens connection and a fresh game directory.
+A graphical desktop is required. The game process uses a test identity and a separate save.
+Use `--offline` with populated caches. The first build may need additional dependencies.
 
-For read-only readiness checks, pass `mode="development"` and the selected `target` to `check_runtime`.
-For missing dependencies, `install_runtime` accepts the same parameters. Development setup leaves launcher profiles unchanged.
-The default target checks GameTest loader and Netty files. The client target checks ModLens archives.
-The hidden client needs a graphical desktop. The runner manages local MCP connections.
-Append `--offline` only with a populated cache. Gradle may need additional dependencies on the first run.
-
-Inspect `.preview/test-runs/<runId>/plan.json` for the requested checks and `verdict.json` for the combined result.
-For a failed launch, inspect the affected environment's `gradle.log` when present.
+Under `.preview/test-runs/<runId>/`, see `plan.json` for the request, `client/client.log` for launch diagnostics,
+`client/report.json` for observations and `verdict.json` for the final result.
+Only the main mod JAR is eligible for installation.
 
 ## Compatibility
 
-Existing client scenarios use the original probe without ModLens. They cover only the observations they record.
+The older `--client` option and explicit scenarios use the same isolated launcher.
+Move observations from `ServerChecks.java` into `Behavior.java` and retain existing client observations.
+Use the original assertion IDs. When names collide, use the reported `server.case.id` names.
+For old cases without assertion IDs, preserve their case names. Keep the original files for reference.
+The old `--both` flag and previous results cannot authorize installation.
 
 ```sh
 node tools/mod-dev/run.ts test NAME --scenario behavior --check ID

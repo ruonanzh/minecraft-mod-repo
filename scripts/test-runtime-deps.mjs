@@ -21,10 +21,8 @@ const manifest = "src/main/resources/META-INF/neoforge.mods.toml";
 const fixtures = [
   hostFile,
   lockFile,
-  "tools/game-test/project/build.gradle",
   "tools/client-check/acceptance/build.gradle",
   "tools/client-check/world-check/build.gradle",
-  `tools/game-test/project/${manifest}`,
   `tools/client-check/world-check/${manifest}`,
   `reference/pi-lamp/${manifest}`,
 ];

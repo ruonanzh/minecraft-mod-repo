@@ -1,6 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { checkGamePaths } from "../lib/game-paths.ts";
+import { checkGamePathsWithVersion } from "../lib/game-paths.ts";
+import {
+  launcherGameInputs,
+  launcherNeoFormHome,
+} from "../lib/launcher-game.ts";
 import { layout, resolveJava } from "../lib/runtime-java.ts";
 import { inspectGame } from "../lib/inspect.ts";
 
@@ -44,8 +48,12 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, q, signal, _u, ctx) {
-      const { launcherRoot, minecraftVersion, loaderVersion } = checkGamePaths(
-        ctx.cwd,
+      const { binding, launcherVersion } = checkGamePathsWithVersion(ctx.cwd);
+      const { launcherRoot, minecraftVersion, loaderVersion } = binding;
+      const paths = layout();
+      const neoFormHome = launcherNeoFormHome(
+        launcherGameInputs(launcherRoot, launcherVersion),
+        paths.gradleHome,
       );
       let javap: string | undefined;
       if (q.action === "members") {
@@ -56,7 +64,14 @@ export default function (pi: ExtensionAPI) {
         }
       }
       const r = await inspectGame(
-        { launcherRoot, minecraftVersion, loaderVersion, ...layout(), javap },
+        {
+          launcherRoot,
+          minecraftVersion,
+          loaderVersion,
+          ...paths,
+          neoFormHome,
+          javap,
+        },
         q,
         signal,
         ctx.cwd,

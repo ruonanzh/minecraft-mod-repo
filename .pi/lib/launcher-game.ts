@@ -106,7 +106,7 @@ export function launcherNeoFormHome(game: LauncherGame, gradleHome: string) {
   return resolve(gradleHome, "caches", cachePrefix + key.slice(0, 24));
 }
 
-export function gameTestNeoFormArtifacts(
+export function buildNeoFormArtifacts(
   game: LauncherGame,
   gradleHome: string,
 ) {
@@ -207,7 +207,7 @@ export async function stageGradleLibraries(
       }
     }
   } catch {
-    // A development-only request can proceed without any play installation.
+    // Gradle can still use its configured repositories if no local candidate is available.
     signal?.throwIfAborted();
   }
   const roots = [game.launcherRoot, join(bootstrap, "cache")];
@@ -325,7 +325,7 @@ export async function configureLauncherGradle(
   );
   await reuseDevelopmentDownloads(home, game, signal, report);
   // Forward asset metadata only. Keep the init script's original bytes,
-  // including its outdated comment, so existing GameTest records stay valid.
+  // including its outdated comment, so existing build records stay valid.
   return {
     PI_NFRT_HOME: home,
     PI_NFRT_LAUNCHER_ARGS: "@" + args,

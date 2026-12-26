@@ -2,72 +2,34 @@ import fs from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { assertGameBinding } from "../../.pi/lib/game-paths.ts";
+import { assertGameBinding } from "./game-paths.ts";
 import {
-  gameTestNeoFormArtifacts,
+  buildNeoFormArtifacts,
   stageGradleLibraries,
-} from "../../.pi/lib/launcher-game.ts";
-import {
-  inputSha256,
-  readBuildIdentity,
-  runGradle,
-} from "../../.pi/lib/mod-build.ts";
-import type { developmentPaths } from "../../.pi/lib/runtime-java.ts";
-import type { RuntimeReport } from "../../.pi/lib/runtime-report.ts";
-import { digest, safe } from "../../.pi/lib/runtime-files.ts";
-import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
+} from "./launcher-game.ts";
+import { inputSha256, readBuildIdentity, runGradle } from "./mod-build.ts";
+import type { developmentPaths } from "./runtime-java.ts";
+import type { RuntimeReport } from "./runtime-report.ts";
+import { digest, safe } from "./runtime-files.ts";
+import { readRuntimeTargets } from "./runtime-pins.ts";
 import {
   processDiagnostic,
   RuntimeIssue,
   runtimeFileIssue,
-} from "../../.pi/lib/runtime-diagnostics.ts";
+} from "./runtime-diagnostics.ts";
 
 type Paths = Awaited<ReturnType<typeof developmentPaths>>;
-const template = join(import.meta.dirname, "project");
-const classpath = "build/moddev/gameTestServerLegacyClasspath.txt";
-const prepareArgs = [
-  "--no-build-cache",
-  "classes",
-  "writeGameTestServerLegacyClasspath",
-  "prepareGameTestServerRun",
-];
+const template = join(
+  import.meta.dirname,
+  "../../tools/client-check/world-check",
+);
+const classpath = "build/compile-classpath.txt";
+const prepareArgs = ["--no-build-cache", "jar", "recordCompileClasspath"];
 
-// Gradle's module cache uses SHA-1 directories. Verify bytes against independent SHA-256 pins.
-const epoll = [
-  [
-    "4f65a9002fb4f9f9714b841df6b357a15f47160",
-    ".pom",
-    "aca078176e58c0b3ac3258da081e6f9a9866028ceb62cfbb364f2510ac642283",
-  ],
-  [
-    "54188f271e388e7f313aea995e82f58ce2cdb809",
-    "-linux-x86_64.jar",
-    "1e83fc9f82e5415cdbb688c6a5c6bbbd7d198e9fdd6fdf64b3dc5d54dd1acfd0",
-  ],
-  [
-    "5514744c588190ffda076b35a9b8c9f24946a960",
-    "-linux-aarch_64.jar",
-    "93b5fe8f3829dcb5e033d8d40d59159366ff4cf8266c903bbd6a4aeed9e59bac",
-  ],
-];
-export function gameTestMissing(gradleHome: string) {
+export function buildModulesMissing(gradleHome: string) {
   const { neoforge, modDevGradle } = readRuntimeTargets();
   const cache = join(gradleHome, "caches/modules-2/files-2.1");
   const missing: string[] = [];
-  for (const [key, suffix, sha] of epoll) {
-    const name = "netty-transport-native-epoll-4.1.97.Final" + suffix;
-    const file = join(
-      cache,
-      "io.netty/netty-transport-native-epoll/4.1.97.Final",
-      key,
-      name,
-    );
-    if (
-      !safe(file)?.isFile() ||
-      createHash("sha256").update(fs.readFileSync(file)).digest("hex") !== sha
-    )
-      missing.push(name);
-  }
   for (const [dir, name] of [
     [`net.neoforged/neoforge/${neoforge}`, `neoforge-${neoforge}-userdev.jar`],
     [
@@ -89,7 +51,7 @@ function preparationIdentity(paths: Paths) {
   const { binding, gradleHome, javaHome, launcherGame } = paths;
   const { toolchainSha256 } = readBuildIdentity();
   return {
-    version: 3,
+    version: 4,
     binding,
     gradleHome,
     javaHome,
@@ -101,7 +63,7 @@ function preparationIdentity(paths: Paths) {
     launcherInitSha256: createHash("sha256")
       .update(
         fs.readFileSync(
-          join(import.meta.dirname, "../../.pi/lib/launcher-game.init.gradle"),
+          join(import.meta.dirname, "./launcher-game.init.gradle"),
         ),
       )
       .digest("hex"),
@@ -142,7 +104,7 @@ function dependencyFile(home: string, path: string) {
 
 async function neoFormEvidence(paths: Paths, signal?: AbortSignal) {
   const evidence = [];
-  for (const file of gameTestNeoFormArtifacts(
+  for (const file of buildNeoFormArtifacts(
     paths.launcherGame,
     paths.gradleHome,
   )) {
@@ -179,13 +141,14 @@ type Preparation = {
   dependencies: DependencyFile[];
   neoFormFiles: NonNullable<Awaited<ReturnType<typeof neoFormEvidence>>>;
   metadata: string[];
+  helper: string;
 };
 
 function preparationPath(cwd: string, paths: Paths) {
   const workspace = createHash("sha256")
     .update(fs.realpathSync.native(cwd))
     .digest("hex");
-  return join(paths.buildRoot, "gametest-prepared-" + workspace + ".json");
+  return join(paths.buildRoot, "client-prepared-" + workspace + ".json");
 }
 
 function readPreparation(
@@ -206,16 +169,44 @@ function readPreparation(
   }
 }
 
-export async function gameTestReadinessMissing(
+export function preparedHelper(paths: Paths, sha: string) {
+  if (!/^[a-f0-9]{64}$/.test(sha)) throw Error("INVALID_HELPER_HASH");
+  return join(paths.buildRoot, "probe-" + sha + ".jar");
+}
+
+async function helperReady(paths: Paths, sha?: string, signal?: AbortSignal) {
+  if (!sha || !/^[a-f0-9]{64}$/.test(sha)) return false;
+  const file = preparedHelper(paths, sha);
+  return safe(file)?.isFile() && (await digest(file, "sha256", signal)) === sha;
+}
+
+export async function checkedBuild(
   cwd: string,
   paths: Paths,
   signal?: AbortSignal,
 ) {
-  const missing = gameTestMissing(paths.gradleHome);
-  const preparation = readPreparation(cwd, paths);
+  const record = readPreparation(cwd, paths);
+  const missing = await buildReadinessMissing(cwd, paths, signal, record);
+  if (missing.length || !record?.helper)
+    throw Error("BUILD_MISSING: " + missing.join(", "));
+  const key = createHash("sha256")
+    .update(JSON.stringify(record))
+    .update(fs.readFileSync(join(paths.javaHome, "release")))
+    .digest("hex");
+  return { key, helper: record.helper };
+}
+
+export async function buildReadinessMissing(
+  cwd: string,
+  paths: Paths,
+  signal?: AbortSignal,
+  preparation = readPreparation(cwd, paths),
+) {
+  const missing = buildModulesMissing(paths.gradleHome);
   if (
     !preparation ||
     !isDeepStrictEqual(preparation.identity, preparationIdentity(paths)) ||
+    !(await helperReady(paths, preparation.helper, signal)) ||
     !Array.isArray(preparation.dependencies) ||
     !preparation.dependencies.length ||
     !preparation.dependencies.every(
@@ -234,7 +225,7 @@ export async function gameTestReadinessMissing(
       await neoFormEvidence(paths, signal),
     )
   )
-    missing.push("GameTest preparation");
+    missing.push("Client build preparation");
   return missing;
 }
 
@@ -247,7 +238,10 @@ function reportGradle(report: RuntimeReport, stdout: string, stderr: string) {
   for (const line of log.split(/\r?\n/)) {
     // Count verified inputs from the temporary Maven directory. Gradle may
     // subsequently match the same file in its own cache for a different URL.
-    const matched = /^Found locally available resource with matching checksum: \[(https?:\/\/[^,]+), (.+)\]$/.exec(line);
+    const matched =
+      /^Found locally available resource with matching checksum: \[(https?:\/\/[^,]+), (.+)\]$/.exec(
+        line,
+      );
     if (matched) {
       const file = matched[2].replaceAll("\\", "/");
       if (file.includes("/.maven/") && /\.(?:jar|zip)$/.test(file))
@@ -258,27 +252,45 @@ function reportGradle(report: RuntimeReport, stdout: string, stderr: string) {
   }
   for (const url of remote) local.delete(url);
   // runProcess retains a bounded tail. Avoid presenting partial counts as totals.
-  if (stdout.length >= 1048576 || stderr.length >= 1048576 || (!local.size && !remote.size)) {
+  if (
+    stdout.length >= 1048576 ||
+    stderr.length >= 1048576 ||
+    (!local.size && !remote.size)
+  ) {
     report.record("Gradle-managed dependencies", "unknown");
   } else {
-    if (local.size) report.record("Gradle dependencies", "local", new Set(local.values()).size);
-    if (remote.size) report.record("Gradle dependencies and metadata", "download");
+    if (local.size)
+      report.record(
+        "Gradle dependencies",
+        "local",
+        new Set(local.values()).size,
+      );
+    if (remote.size)
+      report.record("Gradle dependencies and metadata", "download");
   }
-  for (const match of log.matchAll(/^\s*DL\s+https:\/\/\S+\/(server\.jar|client\.txt|binarypatcher-[^/\s]+\.jar)\s*$/gm)) {
-    report.record(match[1] === "server.jar" ? "Minecraft server JAR"
-      : match[1] === "client.txt" ? "Client mappings" : "Binary patcher", "download");
+  for (const match of log.matchAll(
+    /^\s*DL\s+https:\/\/\S+\/(server\.jar|client\.txt|binarypatcher-[^/\s]+\.jar)\s*$/gm,
+  )) {
+    report.record(
+      match[1] === "server.jar"
+        ? "Minecraft server JAR"
+        : match[1] === "client.txt"
+          ? "Client mappings"
+          : "Binary patcher",
+      "download",
+    );
   }
 }
 
-export async function prepareGameTest(
+export async function prepareBuild(
   cwd: string,
   paths: Paths,
   signal?: AbortSignal,
   report?: RuntimeReport,
 ) {
   signal?.throwIfAborted();
-  if (!(await gameTestReadinessMissing(cwd, paths, signal)).length) {
-    report?.record("GameTest development environment", "cache");
+  if (!(await buildReadinessMissing(cwd, paths, signal)).length) {
+    report?.record("Client build development environment", "cache");
     return;
   }
   assertGameBinding(cwd, paths.binding);
@@ -288,10 +300,11 @@ export async function prepareGameTest(
   const incomplete = (missing: string) =>
     new RuntimeIssue(
       "RUNTIME_INCOMPLETE",
-      "GameTest",
+      "Client build",
       "Missing or invalid after preparation: " + missing + ".",
-      "Inspect the named GameTest dependency before retrying.",
+      "Inspect the named Client build dependency before retrying.",
     );
+  let helper: string;
   let dependencies: DependencyFile[];
   let neoFormFiles: Awaited<ReturnType<typeof neoFormEvidence>>;
   try {
@@ -309,17 +322,17 @@ export async function prepareGameTest(
       project,
       [...local, ...(report ? ["--info"] : []), ...prepareArgs],
       signal,
-      undefined,
+      { PI_CHECK_BUILD: join(project, "build") },
       report,
     ).catch((error: unknown) => {
       signal?.throwIfAborted();
-      const issue = runtimeFileIssue(error, "GameTest Gradle cache");
+      const issue = runtimeFileIssue(error, "Client build Gradle cache");
       if (issue) throw issue;
       if (error instanceof Error && error.message === "Process timeout")
         throw new RuntimeIssue(
-          "GAMETEST_PREPARATION_FAILED",
-          "GameTest",
-          "Gradle timed out while preparing prepareGameTestServerRun.",
+          "BUILD_PREPARATION_FAILED",
+          "Client build",
+          "Gradle timed out while preparing the client test helper.",
           "Check Gradle and dependency repository access before retrying.",
           error,
         );
@@ -332,14 +345,14 @@ export async function prepareGameTest(
         tasks,
       );
       throw new RuntimeIssue(
-        "GAMETEST_PREPARATION_FAILED",
-        "GameTest",
+        "BUILD_PREPARATION_FAILED",
+        "Client build",
         diagnostic,
         next,
       );
     }
     if (!safe(join(project, classpath))?.isFile())
-      throw incomplete("GameTest server classpath");
+      throw incomplete("Client compile classpath");
     const entries = fs
       .readFileSync(join(project, classpath), "utf8")
       .split(/\r?\n/)
@@ -351,7 +364,7 @@ export async function prepareGameTest(
     );
     neoFormFiles = await neoFormEvidence(paths, signal);
     if (!neoFormFiles) {
-      const missing = gameTestNeoFormArtifacts(
+      const missing = buildNeoFormArtifacts(
         paths.launcherGame,
         paths.gradleHome,
       )
@@ -360,16 +373,29 @@ export async function prepareGameTest(
             !cacheFile(paths.gradleHome, relative(paths.gradleHome, file)),
         )
         .map((file) => basename(file));
-      throw incomplete(missing.join(", ") || "GameTest NeoForm cache");
+      throw incomplete(missing.join(", ") || "Client build NeoForm cache");
     }
     for (const { path } of neoFormFiles) cached.delete(path);
     if (!cached.size)
-      throw incomplete("GameTest dependencies in the Gradle cache");
+      throw incomplete("Client build dependencies in the Gradle cache");
     dependencies = [...cached].sort().map((path) => {
       const file = dependencyFile(paths.gradleHome, path);
       if (!file) throw incomplete(basename(path));
       return file;
     });
+    const jar = join(project, "build/libs/probe.jar");
+    if (!safe(jar)?.isFile()) throw incomplete("Test helper JAR");
+    helper = await digest(jar, "sha256", signal);
+    const output = preparedHelper(paths, helper);
+    if (!(await helperReady(paths, helper, signal))) {
+      const stage = output + "." + randomUUID();
+      try {
+        fs.copyFileSync(jar, stage, fs.constants.COPYFILE_EXCL);
+        fs.renameSync(stage, output);
+      } finally {
+        fs.rmSync(stage, { force: true });
+      }
+    }
     if (report) reportGradle(report, result.stdout, result.stderr);
   } finally {
     fs.rmSync(project, { recursive: true, force: true, maxRetries: 3 });
@@ -387,6 +413,7 @@ export async function prepareGameTest(
       JSON.stringify({
         identity,
         dependencies,
+        helper,
         neoFormFiles,
         metadata,
       } satisfies Preparation),

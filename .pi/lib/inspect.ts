@@ -6,6 +6,7 @@ type Paths = {
   loaderVersion: string;
   launcherRoot: string;
   gradleHome?: string;
+  neoFormHome?: string;
   buildRoot?: string;
   javap?: string;
 };

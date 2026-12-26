@@ -202,7 +202,7 @@ test("process diagnostics retain recognized Gradle failure facts without copying
     "PROXY='" + "hidden".repeat(1000) + "'",
   ].join("\n");
   const { diagnostic, next } = processDiagnostic(output, 1, [
-    "prepareGameTestServerRun",
+    "recordCompileClasspath",
   ]);
   assert.match(
     diagnostic,
@@ -235,10 +235,13 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
           return mock(
             `export const play = (...args) => globalThis[Symbol.for(${key})](...args)`,
           );
+        if (specifier === "./build-runtime.ts")
+          return mock(`export const buildReadinessMissing = () => globalThis[Symbol.for(${versionKey})]?.build ?? [];
+             export const prepareBuild = () => {};`);
         if (specifier === "./runtime-java.ts")
           return mock(`
             export const developmentPaths = () => {};
-            export const developmentPrerequisites = (...args) => globalThis[Symbol.for(${key})](...args);
+            export const developmentPrerequisites = (...args) => globalThis[Symbol.for(${versionKey})]?.develop?.(...args) ?? { paths: {}, tools: {}, missing: [] };
           `);
         if (specifier === "./game-paths.ts")
           return mock(`
@@ -269,71 +272,74 @@ test("runtime results distinguish setup gaps, incomplete installs and internal e
     delete globalThis[versions];
   });
   const { runRuntime } = await import(runtime);
-  const check = async (install, mode = "play", target) =>
-    (await runRuntime("", install, mode, undefined, target)).content[0].text;
+  const check = async (install) =>
+    (await runRuntime("", install)).content[0].text;
   globalThis[state] = () => ["Java 21"];
   assert.match(
     await check(false),
-    /^FAIL: RUNTIME_MISSING.*\nNEXT: For requested setup, run install_runtime with mode play\.$/,
+    /^FAIL: RUNTIME_MISSING.*Java 21.*zod-fixture.*\nNEXT:.*install_runtime/s,
   );
-  assert.match(
-    await check(true),
-    /^FAIL: RUNTIME_INCOMPLETE.*Java 21.*\nNEXT: Inspect the named dependencies before retrying\.$/,
-  );
+  assert.match(await check(true), /^FAIL: RUNTIME_INCOMPLETE.*Java 21/s);
   globalThis[state] = () => [];
-  assert.equal(
+  globalThis[versions] = { build: ["Client build preparation"] };
+  assert.match(
     await check(false),
-    "PASS: Check runtime (play) verified. Minecraft Java Edition 1.21.1, Java 21 and NeoForge 21.1.268 files are ready for the bound instance.",
+    /RUNTIME_MISSING.*Client build preparation/s,
   );
-  assert.match(await check(true), /^PASS: Install runtime \(play\)/);
+  globalThis[versions] = {};
+  assert.match(
+    await check(false),
+    /^PASS:.*NeoForge 21.1.268.*JDK 21.*Gradle.*ModLens.*Zod/s,
+  );
   globalThis[state] = (_cwd, _install, _signal, report) => {
     report?.record("Java 21", "launcher");
     report?.record("NeoForge installer", "download");
     report?.record("NeoForge libraries", "download", 2);
+    report?.record("Client mappings", "download");
+    report?.record("Client mappings", "play");
     report?.created.push("Independent game instance");
     return [];
   };
   const installed = await check(true);
   assert.match(installed, /Reused:\n- Java 21 \(Minecraft Launcher\)/);
-  assert.match(installed, /Downloaded:\n- NeoForge installer\n- 2 NeoForge libraries/);
+  assert.match(
+    installed,
+    /Downloaded:\n- NeoForge installer\n- 2 NeoForge libraries\n- Client mappings/,
+  );
+  assert.equal(installed.match(/Client mappings/g).length, 1);
   assert.match(installed, /Created:\n- Independent game instance/);
   assert.doesNotMatch(installed, /NEXT:/);
-  globalThis[state] = (_cwd, _signal, _install, report) => {
-    report?.record("JDK 21", "system");
-    report?.record("NeoForge MDK", "download");
-    throw new RuntimeIssue("RUNTIME_DOWNLOAD_NETWORK", "Gradle", "Unavailable.", "Check network access.");
+  globalThis[versions] = {
+    develop: (_cwd, _signal, _install, report) => {
+      report.record("JDK 21", "system");
+      throw new RuntimeIssue(
+        "RUNTIME_DOWNLOAD_NETWORK",
+        "Gradle",
+        "Unavailable.",
+        "Check network access.",
+      );
+    },
   };
-  const partial = await check(true, "development");
-  assert.match(partial, /^FAIL: RUNTIME_DOWNLOAD_NETWORK/);
-  assert.match(partial, /Reused:\n- JDK 21 \(system\)/);
-  assert.match(partial, /Downloaded:\n- NeoForge MDK\nFailed:\n- Gradle\nNEXT: Check network access\.$/);
-  assert.doesNotMatch(partial, /NeoForge installer|Independent game instance/);
+  const partial = await check(true);
+  assert.match(
+    partial,
+    /^FAIL: RUNTIME_DOWNLOAD_NETWORK.*JDK 21.*Downloaded:.*NeoForge installer.*Failed:.*Gradle.*NEXT: Check network access/s,
+  );
   globalThis[state] = (_cwd, _install, _signal, report) => {
     report?.record("Java 21", "cache");
     return [];
   };
-  assert.match(await check(true), /Reused:\n- Java 21 \(local cache\)\nDownloaded:\n- None$/);
+  globalThis[versions] = {
+    gradle: "test-gradle",
+    modLens: "test-modlens",
+    zod: "test-zod",
+  };
+  assert.match(
+    await check(false),
+    /Gradle test-gradle.*ModLens test-modlens.*Zod test-zod/s,
+  );
+  assert.match(await check(true), /Downloaded:\n- None$/);
   assert.doesNotMatch(await check(false), /Reused:|Downloaded:/);
-  globalThis[state] = () => ({ paths: {}, tools: {}, missing: [] });
-  assert.match(
-    await check(false, "development", "client"),
-    /zod-fixture\.tgz.*\nNEXT:.*mode development and target client/,
-  );
-  assert.match(
-    await check(true, "development", "client"),
-    /^FAIL: RUNTIME_INCOMPLETE.*zod-fixture\.tgz/,
-  );
-  const { gradle, modLens, zod } = readRuntimeTargets();
-  globalThis[versions] = {};
-  assert.equal(
-    await check(false, "development", "client"),
-    `PASS: Check runtime (development/client) verified. Minecraft Java Edition 1.21.1, JDK 21, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle ${gradle} distribution passed checks. ModLens ${modLens} and Zod ${zod} archives passed checks. The client needs a graphical desktop. Gradle may download other dependencies.`,
-  );
-  globalThis[versions] = { gradle: "test-gradle", modLens: "test-modlens", zod: "test-zod" };
-  assert.match(
-    await check(false, "development", "client"),
-    /Gradle test-gradle .*ModLens test-modlens and Zod test-zod/,
-  );
   delete globalThis[versions];
   globalThis[state] = () => {
     throw Object.assign(Error("secret"), {
@@ -447,10 +453,10 @@ test("runtime extensions load and refuse writes without a writable session", asy
     );
     mod.default({ registerTool: (tool) => (tools[tool.name] = tool) });
   }
-  for (const mode of ["play", "development"]) {
+  {
     const result = await tools.check_runtime.execute(
       "",
-      { mode },
+      {},
       undefined,
       undefined,
       ctx,
@@ -458,7 +464,7 @@ test("runtime extensions load and refuse writes without a writable session", asy
     assert.equal(result.details.ok, false);
     assert.match(result.content[0].text, /FAIL:.*\nNEXT:/);
     await assert.rejects(
-      tools.install_runtime.execute("", { mode }, undefined, undefined, ctx),
+      tools.install_runtime.execute("", {}, undefined, undefined, ctx),
       /READ_ONLY/,
     );
   }
@@ -568,9 +574,11 @@ test("private Temurin caches distinguish builds while retaining a matching legac
   const original = await runtime(targets.temurin);
   const sources = [];
   assert.equal(
-    (await original.resolveJava(root, false, false, undefined, {
-      record: (...entry) => sources.push(entry),
-    })).javaHome,
+    (
+      await original.resolveJava(root, false, false, undefined, {
+        record: (...entry) => sources.push(entry),
+      })
+    ).javaHome,
     legacy,
   );
   assert.deepEqual(sources, [["Java 21", "cache"]]);
@@ -741,24 +749,27 @@ test("launcher selection and PATH do not add executable Java candidates", async 
     ),
   );
 });
-test("development targets reject play mode and list uncached GameTest dependencies without writing", async (t) => {
-  const { runRuntime } = await import("../.pi/lib/runtime.ts");
-  const { gameTestMissing } = await import("../tools/game-test/runtime.ts");
-  const dir = fs.mkdtempSync(join(tmpdir(), "mc-dev-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const target of ["client", "gametest"])
-    await assert.rejects(
-      runRuntime(dir, false, "play", undefined, target),
-      /INVALID_TARGET/,
+test("legacy options never start a full setup", async () => {
+  for (const name of ["check", "install"]) {
+    const { importTestExtension } = await import("./extension-test-stubs.mjs");
+    const ext = await importTestExtension(
+      new URL("../.pi/extensions/runtime-" + name + ".ts", import.meta.url)
+        .href,
     );
-  await assert.rejects(
-    runRuntime(dir, false, "development", undefined, "unknown"),
-    /INVALID_TARGET/,
-  );
-  assert(
-    gameTestMissing(dir).some((s) =>
-      s.includes("netty-transport-native-epoll"),
-    ),
-  );
-  assert.deepEqual(fs.readdirSync(dir), []);
+    let tool;
+    ext.default({
+      registerTool(value) {
+        tool = value;
+      },
+    });
+    for (const params of [{ mode: "play" }, { target: "gametest" }]) {
+      await assert.rejects(
+        tool.execute("", params, undefined, undefined, {
+          cwd: "",
+          sessionManager: { getEntries: () => [] },
+        }),
+        /INVALID_ARGUMENT/,
+      );
+    }
+  }
 });

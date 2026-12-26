@@ -10,7 +10,6 @@ import { readRuntimeTargets } from "./runtime-pins.ts";
 import { RuntimeReport, type LocalSource } from "./runtime-report.ts";
 
 export { developmentPaths };
-type Mode = "play" | "development";
 
 const locations: Record<LocalSource, string> = {
   launcher: "Minecraft Launcher",
@@ -46,12 +45,12 @@ function installationLines(receipt?: RuntimeReport, failed?: string) {
   ];
 }
 
-function report(status: "PASS" | "FAIL", mode: Mode, lines: string[]) {
+function report(status: "PASS" | "FAIL", lines: string[]) {
   return {
     content: [
       { type: "text" as const, text: status + ": " + lines.join("\n") },
     ],
-    details: { ok: status === "PASS", mode },
+    details: { ok: status === "PASS" },
   };
 }
 
@@ -59,22 +58,8 @@ let installing = false;
 export async function runRuntime(
   cwd: string,
   install: boolean,
-  mode: Mode = "play",
   signal?: AbortSignal,
-  target?: "gametest" | "client",
 ) {
-  if (!["play", "development"].includes(mode))
-    throw Error("INVALID_MODE: Use play or development.");
-  if (
-    target !== undefined &&
-    (mode !== "development" || !["gametest", "client"].includes(target))
-  )
-    throw Error(
-      "INVALID_TARGET: Use gametest or client with development mode.",
-    );
-
-  const selection =
-    mode === "play" ? "play" : "development/" + (target ?? "gametest");
   const action = install ? "Install runtime" : "Check runtime";
   const receipt = install ? new RuntimeReport() : undefined;
   const fail = (
@@ -83,8 +68,8 @@ export async function runRuntime(
     diagnostic: string,
     next: string,
   ) =>
-    report("FAIL", mode, [
-      `${code} [${component}]. ${action} (${selection}). ${diagnostic}`,
+    report("FAIL", [
+      `${code} [${component}]. ${action}. ${diagnostic}`,
       ...installationLines(receipt, component),
       "NEXT: " + next,
     ]);
@@ -98,67 +83,65 @@ export async function runRuntime(
   if (install) installing = true;
   try {
     signal?.throwIfAborted();
-    let missing: string[];
-    if (mode === "play") missing = await play(cwd, install, signal, receipt);
-    else {
-      const {
-        paths,
-        tools,
-        missing: prerequisites,
-      } = await developmentPrerequisites(cwd, signal, install, receipt);
-      missing = prerequisites;
-      if (target === "client") {
-        const { modLensMissing, prepareModLens } = await import("./modlens.ts");
-        if (install && !missing.length)
-          await prepareModLens(paths.buildRoot, signal, receipt);
-        missing.push(...modLensMissing(paths.buildRoot));
-      } else {
-        const { gameTestMissing, gameTestReadinessMissing, prepareGameTest } =
-          await import("../../tools/game-test/runtime.ts");
-        if (tools) {
-          const development = { ...paths, ...tools };
-          if (install && !missing.length)
-            await prepareGameTest(cwd, development, signal, receipt);
-          missing.push(
-            ...(await gameTestReadinessMissing(cwd, development, signal)),
-          );
-        } else missing.push(...gameTestMissing(paths.gradleHome));
-      }
-      assertGameBinding(cwd, paths.binding);
-    }
-    signal?.throwIfAborted();
-    if (missing.length) {
-      const names = missing.slice(0, 15).join(", ");
-      const more = missing.length > 15 ? ` (${missing.length - 15} more)` : "";
-      return fail(
+    const playGaps = await play(cwd, install, signal, receipt);
+    const incomplete = (gaps: string[]) =>
+      fail(
         install ? "RUNTIME_INCOMPLETE" : "RUNTIME_MISSING",
-        mode === "play"
-          ? "play files"
-          : target === "client"
-            ? "client prerequisites"
-            : "GameTest prerequisites",
-        "Missing or invalid: " + names + more + ".",
+        "workspace",
+        gaps.join(" "),
         install
           ? "Inspect the named dependencies before retrying."
-          : "For requested setup, run install_runtime with mode " +
-              mode +
-              (mode === "development"
-                ? " and target " + (target ?? "gametest")
-                : "") +
-              ".",
+          : "For requested setup, run install_runtime without arguments.",
       );
+    const state = (label: string, gaps: string[]) =>
+      label +
+      (gaps.length
+        ? " missing or invalid: " + gaps.slice(0, 15).join(", ")
+        : " ready") +
+      ".";
+    if (install && playGaps.length)
+      return incomplete([state("Play", playGaps)]);
+    const { paths, tools, missing } = await developmentPrerequisites(
+      cwd,
+      signal,
+      install,
+      receipt,
+    );
+    const { modLensMissing, prepareModLens } = await import("./modlens.ts");
+    if (tools && !missing.length) {
+      const build = await import("./build-runtime.ts");
+      const dev = { ...paths, ...tools };
+      if (install) await build.prepareBuild(cwd, dev, signal, receipt);
+      missing.push(...(await build.buildReadinessMissing(cwd, dev, signal)));
     }
+    if (install && !missing.length)
+      await prepareModLens(paths.buildRoot, signal, receipt);
+    const clientGaps = modLensMissing(paths.buildRoot);
+    assertGameBinding(cwd, paths.binding);
+    signal?.throwIfAborted();
+    if (playGaps.length || missing.length || clientGaps.length)
+      return incomplete([
+        state("Play", playGaps),
+        state("Build", missing),
+        state("Client tools", clientGaps),
+      ]);
     const { minecraft, neoforge, sdkMajor, gradle, modLens, zod } =
       readRuntimeTargets();
-    return report("PASS", mode, [
-      `${action} (${selection}) verified. ` +
-        (mode === "play"
-          ? `Minecraft Java Edition ${minecraft}, Java ${sdkMajor} and NeoForge ${neoforge} files are ready for the bound instance.`
-          : `Minecraft Java Edition ${minecraft}, JDK ${sdkMajor}, the pinned NeoForge MDK and Gradle Wrapper, and the Gradle ${gradle} distribution passed checks. ` +
-            (target === "client"
-              ? `ModLens ${modLens} and Zod ${zod} archives passed checks. The client needs a graphical desktop.`
-              : `GameTest development preparation for NeoForge ${neoforge} passed.`) +
-            " Gradle may download other dependencies."),
+    return report("PASS", [
+      action +
+        " verified. Minecraft Java Edition " +
+        minecraft +
+        " and NeoForge " +
+        neoforge +
+        " ready. JDK " +
+        sdkMajor +
+        ", MDK, Gradle " +
+        gradle +
+        " and the client test helper are ready. ModLens " +
+        modLens +
+        " and Zod " +
+        zod +
+        " archives verified. Client tests require a graphical desktop. No game was launched.",
       ...installationLines(receipt),
     ]);
   } catch (error) {
@@ -187,7 +170,7 @@ export async function runRuntime(
     }
     const fileIssue = runtimeFileIssue(
       error,
-      mode === "play" ? "launcher files or runtime cache" : "development cache",
+      "launcher files or runtime cache",
     );
     if (fileIssue)
       return fail(

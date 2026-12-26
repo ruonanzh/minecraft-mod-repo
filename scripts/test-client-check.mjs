@@ -183,7 +183,9 @@ test("installation binds the current behavior, required checks and latest run", 
         typeof data === "string" ? data : JSON.stringify(data),
       );
     };
+    const unified = path.basename(folder) === "client";
     const input = {
+      ...(unified ? { hidden: true } : {}),
       ...scenario(params),
       args: params,
       runId,
@@ -201,7 +203,9 @@ test("installation binds the current behavior, required checks and latest run", 
     fs.mkdirSync(path.join(folder, "mods"));
     fs.copyFileSync(artifact.jar, path.join(folder, "mods", jar));
     save("scenario.json", input);
+    if (unified) save("mods/pi-check-helper.jar", "helper");
     save("process.json", {
+      ...(unified ? { helperSha256: digest(Buffer.from("helper")) } : {}),
       runId,
       sha256,
       scenario: "behavior",
@@ -220,6 +224,7 @@ test("installation binds the current behavior, required checks and latest run", 
       status: "PASS",
       loadedFrom: path.join(folder, "mods", jar),
       sessions: 1,
+      inputs: [],
       frames: [],
       checks: input.checks.map((name, tick) => ({
         name,
@@ -284,7 +289,7 @@ test("installation binds the current behavior, required checks and latest run", 
   make(corrected, args, "class Behavior { /* corrected */ }");
   assert.equal(await verifiedRun(root, sha256), corrected);
   const evidence = await import("../.pi/lib/test-evidence.ts");
-  assert.equal(await evidence.verifiedRun(root, sha256), corrected);
+  await assert.rejects(evidence.verifiedRun(root, sha256), /NO_MATCHING_TEST/);
   const runs = path.join(preview, "test-runs");
   fs.mkdirSync(path.join(runs, "20261215T171532776Z-00000000"), {
     recursive: true,
@@ -303,6 +308,10 @@ test("installation binds the current behavior, required checks and latest run", 
     evidence.verifiedRun(root, "0".repeat(64)),
     /JAR_CHANGED/,
   );
+  const helper = path.join(dir, "client/mods/pi-check-helper.jar");
+  fs.writeFileSync(helper, "changed");
+  await assert.rejects(evidence.verifiedRun(root, sha256), /HELPER_CHANGED/);
+  fs.writeFileSync(helper, "helper");
   save("plan", { ...request, toolsSha256: "changed" });
   await assert.rejects(evidence.verifiedRun(root, sha256), /STALE_TEST_PLAN/);
   save("plan", request);
@@ -322,7 +331,10 @@ test("installation binds the current behavior, required checks and latest run", 
     JSON.stringify({ status: "FAIL" }),
   );
   await assert.rejects(evidence.verifiedRun(root, sha256), /TEST_FAILED/);
-  assert.throws(() => evidence.requireHistory(root, request), /client\/extra/);
+  assert.throws(
+    () => evidence.requireHistory(root, request),
+    /Missing checks for this JAR: extra/,
+  );
   assert.doesNotThrow(() =>
     evidence.requireHistory(root, { ...hidden, runId: "another" }),
   );
@@ -331,7 +343,7 @@ test("installation binds the current behavior, required checks and latest run", 
     /abort/i,
   );
   for (const bad of [
-    ["--check", "a"],
+    [],
     ["--both", "--client", "--check", "a"],
     ["--client"],
     ["--both"],

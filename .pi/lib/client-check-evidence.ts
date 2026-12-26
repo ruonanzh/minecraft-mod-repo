@@ -107,6 +107,14 @@ export function evaluate(folder: string, sha256: string) {
   assert.equal(input.sha256, sha256, "JAR_CHANGED");
   const runDir =
     path.basename(folder) === "client" ? path.dirname(folder) : folder;
+  if (folder !== runDir) {
+    assert.notEqual(input.jar, "pi-check-helper.jar", "HELPER_NAME_CONFLICT");
+    assert.equal(
+      digest(fs.readFileSync(safePath(folder, "mods", "pi-check-helper.jar"))),
+      context.helperSha256,
+      "HELPER_CHANGED",
+    );
+  }
   assert.equal(input.runId, path.basename(runDir));
   assert.equal(input.id, context.scenario);
   const { minecraft, neoforge } = readRuntimeTargets();

@@ -19,6 +19,12 @@ export class RuntimeReport {
   readonly created: string[] = [];
 
   record(name: string, source: Source, count?: number) {
+    // A download can become an input to another step in this installation.
+    if (count === undefined) {
+      if (source !== "download" && this.records.has("download/" + name)) return;
+      for (const [id, item] of this.records)
+        if (item.name === name) this.records.delete(id);
+    }
     const key = source + "/" + name;
     if (count !== undefined) count += this.records.get(key)?.count ?? 0;
     this.records.set(key, { name, source, count });

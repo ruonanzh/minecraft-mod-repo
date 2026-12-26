@@ -76,12 +76,12 @@ export async function withModLens(paths, project, temp, offline, signal, launch)
     await rpc.init();
     const setup = await rpc.call({
       action: "setup", projectDir: project, mode: "hidden",
-      gradleTask: "runClient", mcVersion: readRuntimeTargets().minecraft,
+      mcVersion: readRuntimeTargets().minecraft,
     });
     if (setup.mode !== "hidden") throw Error("MODLENS_MODE");
     abort.throwIfAborted();
     let failure;
-    const game = launch(abort, input)
+    const game = launch(abort, input, setup)
       .catch(error => { failure ??= error; })
       .finally(() => stop.abort());
     rpc.closed.then(() => {

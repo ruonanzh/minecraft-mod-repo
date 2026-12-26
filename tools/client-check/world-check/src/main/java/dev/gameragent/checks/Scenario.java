@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
@@ -213,6 +214,23 @@ public abstract class Scenario {
             counts.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),stack.getCount(),Integer::sum);
         }
         return counts;
+    }
+
+    // Craft in the player's own 2x2 inventory grid, the same way a player does in the inventory screen.
+    public static Craft craftInInventoryGrid(ServerPlayer p, String... grid) {
+        if (grid.length != 4) throw new IllegalArgumentException("GRID_4_REQUIRED");
+        var menu = new InventoryMenu(p.getInventory(), false, p);
+        for (int i = 0; i < 4; i++)
+            if (!grid[i].isEmpty()) menu.getSlot(InventoryMenu.CRAFT_SLOT_START + i).set(item(grid[i], 1));
+        var slot = menu.getSlot(InventoryMenu.RESULT_SLOT);
+        var result = slot.getItem().copy();
+        if (!result.isEmpty()) {
+            if (!slot.mayPickup(p)) throw new IllegalStateException("RESULT_LOCKED");
+            slot.onTake(p, slot.remove(result.getCount()));
+        }
+        List<ItemStack> remaining = new ArrayList<>();
+        for (int i = 0; i < 4; i++) remaining.add(menu.getSlot(InventoryMenu.CRAFT_SLOT_START + i).getItem().copy());
+        return new Craft(result, remaining);
     }
 
     public record Craft(ItemStack output,List<ItemStack> remaining){}

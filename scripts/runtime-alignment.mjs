@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { parse } from "../vendor/smol-toml/index.cjs";
 import { runtimeCompatibility } from "../.pi/lib/runtime-compatibility.ts";
 
-const gameTest = "tools/game-test/project";
 const worldCheck = "tools/client-check/world-check";
 const menuCheck = "tools/client-check/acceptance";
 const lamp = "reference/pi-lamp";
@@ -15,7 +14,7 @@ export function checkRuntimeAlignment(root, targets) {
         `RUNTIME_ALIGNMENT: ${file} ${field} targets ${actual}, expected ${expected}.`,
       );
   };
-  for (const project of [gameTest, worldCheck, menuCheck]) {
+  for (const project of [worldCheck, menuCheck]) {
     const file = `${project}/build.gradle`;
     const build = readFileSync(join(root, file), "utf8");
     expect(
@@ -37,7 +36,7 @@ export function checkRuntimeAlignment(root, targets) {
       targets.neoforge,
     );
   }
-  for (const project of [gameTest, worldCheck, lamp]) {
+  for (const project of [worldCheck, lamp]) {
     const file = `${project}/src/main/resources/META-INF/neoforge.mods.toml`;
     const { dependencies, mods } = parse(
       readFileSync(join(root, file), "utf8"),

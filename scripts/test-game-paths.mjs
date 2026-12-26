@@ -82,15 +82,24 @@ test("discovery restores an external instance without changing launcher files or
   assert.equal(restored.managed, true);
   assert.equal(restored.profileFile, store);
   const text = pathResult(() => checkGamePaths(cwd)).content[0].text;
-  assert.match(text, /Launcher profile name "Renamed"\nProfile key "gamer-agent-neoforge-1211"/);
+  assert.match(
+    text,
+    /Launcher profile name "Renamed"\nProfile key "gamer-agent-neoforge-1211"/,
+  );
   assert.doesNotMatch(text, /hidden/);
   assert.equal(restored.gameDir, realpathSync.native(profile.gameDir));
   assert.deepEqual(checkGamePaths(cwd), restored);
-  assert.deepEqual(ensureGameDir(cwd, () => assert.fail("already bound")), restored);
+  assert.deepEqual(
+    ensureGameDir(cwd, () => assert.fail("already bound")),
+    restored,
+  );
   assert.deepEqual(readFileSync(file), original);
   assert.equal(existsSync(restored.modInstallDir), false);
   rmSync(statePath(cwd));
-  assert.deepEqual(ensureGameDir(cwd, () => root), restored);
+  assert.deepEqual(
+    ensureGameDir(cwd, () => root),
+    restored,
+  );
 });
 
 test("discovery validates reserved profiles and never chooses by display name", (t) => {
@@ -137,7 +146,10 @@ test("path results identify the verified paths and the action needed for an unbo
     assert.fail("Unexpected default launcher root");
   });
   assert.equal(noDefault.details.reason, "NO_DEFAULT_ROOT");
-  assert.match(noDefault.content[0].text, /NEXT: Check .*ask for the launcher root/);
+  assert.match(
+    noDefault.content[0].text,
+    /NEXT: Check .*ask for the launcher root/,
+  );
 
   const selected = choose();
   const { text } = pathResult(() => checkGamePaths(cwd)).content[0];
@@ -192,13 +204,16 @@ test("path and runtime checks direct the player to repair missing game files", a
     const reportedFile = join(binding.launcherRoot, relative(root, file));
     assert.equal(JSON.parse(pathLines[1]), reportedFile);
     assert.equal(pathLines.at(-1), next);
-    for (const mode of ["play", "development"]) {
+    {
       for (const install of [false, true]) {
-        const result = await runRuntime(cwd, install, mode);
+        const result = await runRuntime(cwd, install);
         assert.equal(result.details.ok, false);
         const lines = result.content[0].text.split("\n");
         assert.ok(lines[0].startsWith("FAIL: " + reason + " "));
-        assert.match(lines[0], /Vanilla game files are missing or inconsistent/);
+        assert.match(
+          lines[0],
+          /Vanilla game files are missing or inconsistent/,
+        );
         const reportedPath = lines[0].slice(lines[0].indexOf('"'));
         assert.equal(JSON.parse(reportedPath), reportedFile);
         assert.equal(lines.at(-1), next);
@@ -209,16 +224,16 @@ test("path and runtime checks direct the player to repair missing game files", a
   assert.equal(fetch.mock.callCount(), 0);
   assert.deepEqual(readFileSync(statePath(cwd)), state);
 });
-test("GameTest preparation records only completed work for the bound instance", async (t) => {
+test("Client build preparation records only completed work for the bound instance", async (t) => {
   const { cwd, root, choose } = fixture(t);
-  const { gameTestNeoFormArtifacts, launcherGameInputs } =
+  const { buildNeoFormArtifacts, launcherGameInputs } =
     await import("../.pi/lib/launcher-game.ts");
-  const gameTest = new URL(
-    "../tools/game-test/runtime.ts?fixture",
+  const buildRuntime = new URL(
+    "../.pi/lib/build-runtime.ts?fixture",
     import.meta.url,
   );
   const modBuild = new URL("../.pi/lib/mod-build.ts", import.meta.url);
-  const mockKey = "game-test-fixture-gradle";
+  const mockKey = "client-fixture-gradle";
   const shim =
     "data:text/javascript," +
     encodeURIComponent(`
@@ -228,15 +243,15 @@ test("GameTest preparation records only completed work for the bound instance", 
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (
-        context.parentURL === gameTest.href &&
+        context.parentURL === buildRuntime.href &&
         specifier.endsWith("/mod-build.ts")
       )
         return { url: shim, shortCircuit: true };
       return next(specifier, context);
     },
   });
-  const { gameTestReadinessMissing, prepareGameTest } = await import(
-    gameTest.href
+  const { buildReadinessMissing, prepareBuild } = await import(
+    buildRuntime.href
   ).finally(() => hooks.deregister());
   const buildRoot = join(cwd, "cache"),
     gradleHome = join(buildRoot, "gradle-home");
@@ -262,15 +277,16 @@ test("GameTest preparation records only completed work for the bound instance", 
     sha1: createHash("sha1").update("lib").digest("hex"),
   };
   paths.launcherGame.manifest.libraries = [{ downloads: { artifact: lib } }];
-  const artifacts = gameTestNeoFormArtifacts(paths.launcherGame, gradleHome);
+  const artifacts = buildNeoFormArtifacts(paths.launcherGame, gradleHome);
   const artifact = artifacts.find((file) => file.endsWith("_server.jar"));
   const partial = artifact + ".0.123.dltmp";
   const receiptCount = () =>
-    readdirSync(buildRoot).filter((name) =>
-      name.startsWith("gametest-prepared-"),
-    ).length;
+    readdirSync(buildRoot).filter((name) => name.startsWith("client-prepared-"))
+      .length;
   const hasPreparation = async (current = paths) =>
-    !(await gameTestReadinessMissing(cwd, current)).includes("GameTest preparation");
+    !(await buildReadinessMissing(cwd, current)).includes(
+      "Client build preparation",
+    );
   const write = (file, bytes) => {
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, bytes);
@@ -287,35 +303,44 @@ test("GameTest preparation records only completed work for the bound instance", 
   globalThis[key] = async (_paths, project, tasks) => {
     lastRepository = join(project, ".maven");
     assert.equal(readFileSync(join(lastRepository, candidate), "utf8"), "lib");
-    assert.deepEqual(tasks.filter((arg) => arg !== "--info"), [
-      "-Dmaven.repo.local=" + lastRepository,
-      "--no-build-cache",
-      "classes",
-      "writeGameTestServerLegacyClasspath",
-      "prepareGameTestServerRun",
-    ]);
+    assert.deepEqual(
+      tasks.filter((arg) => arg !== "--info"),
+      [
+        "-Dmaven.repo.local=" + lastRepository,
+        "--no-build-cache",
+        "jar",
+        "recordCompileClasspath",
+      ],
+    );
+    const modules = join(
+      gradleHome,
+      "caches/modules-2/files-2.1/net.neoforged",
+    );
+    write(
+      join(modules, "neoforge/21.1.268/hash/neoforge-21.1.268-userdev.jar"),
+      "dev",
+    );
+    write(
+      join(modules, "moddev-gradle/2.0.150/hash/moddev-gradle-2.0.150.jar"),
+      "plugin",
+    );
+    write(join(project, "build/libs/probe.jar"), "helper");
     write(dependency, "valid");
     write(metadata, "metadata");
     for (const file of artifacts)
       if (!leavePartial || file !== artifact) write(file, "artifact");
     write(partial, "partial");
-    write(
-      join(project, "build/moddev/gameTestServerLegacyClasspath.txt"),
-      dependency + "\n",
-    );
+    write(join(project, "build/compile-classpath.txt"), dependency + "\n");
     if (abort) controller.abort();
     return { code, stdout: output, stderr: "" };
   };
   assert.equal(await hasPreparation(), false);
-  await assert.rejects(
-    prepareGameTest(cwd, paths),
-    /GAMETEST_PREPARATION_FAILED/,
-  );
+  await assert.rejects(prepareBuild(cwd, paths), /BUILD_PREPARATION_FAILED/);
   assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 0);
   code = 0;
   abort = true;
-  await assert.rejects(prepareGameTest(cwd, paths, controller.signal), {
+  await assert.rejects(prepareBuild(cwd, paths, controller.signal), {
     name: "AbortError",
   });
   assert.equal(await hasPreparation(), false);
@@ -324,24 +349,37 @@ test("GameTest preparation records only completed work for the bound instance", 
   abort = false;
   leavePartial = true;
   rmSync(artifact);
-  await assert.rejects(prepareGameTest(cwd, paths), /RUNTIME_INCOMPLETE/);
+  await assert.rejects(prepareBuild(cwd, paths), /RUNTIME_INCOMPLETE/);
   assert.equal(await hasPreparation(), false);
   assert.equal(receiptCount(), 0);
   leavePartial = false;
   const sources = [];
-  const report = {record: (...entry) => sources.push(entry)};
-  await prepareGameTest(cwd, paths, undefined, report);
+  const report = { record: (...entry) => sources.push(entry) };
+  await prepareBuild(cwd, paths, undefined, report);
   // A staged file alone does not establish that Gradle actually used it.
   assert.deepEqual(sources, [["Gradle-managed dependencies", "unknown"]]);
-  // This fixture has a valid preparation record but no pinned Netty jars.
-  assert.ok((await gameTestReadinessMissing(cwd, paths)).some(file => file.includes("netty-")));
+  // No Linux-only files required for the client.
+  assert.deepEqual(await buildReadinessMissing(cwd, paths), []);
   assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 1);
   assert.equal(await hasPreparation(), true);
+  const probeJar = join(
+    buildRoot,
+    readdirSync(buildRoot).find(
+      (f) => f.startsWith("probe-") && f.endsWith(".jar"),
+    ),
+  );
+  write(probeJar, "broken");
+  assert.equal(await hasPreparation(), false);
+  write(probeJar, "helper");
   rmSync(partial);
   assert.equal(await hasPreparation(), true);
   const beforeTouch = statSync(artifact);
-  utimesSync(artifact, beforeTouch.atime, new Date(beforeTouch.mtimeMs + 1_000));
+  utimesSync(
+    artifact,
+    beforeTouch.atime,
+    new Date(beforeTouch.mtimeMs + 1_000),
+  );
   assert.notEqual(statSync(artifact).mtimeMs, beforeTouch.mtimeMs);
   assert.equal(await hasPreparation(), true);
   write(artifact, "modified");
@@ -351,9 +389,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   assert.equal(await hasPreparation(), true);
   const receipt = join(
     buildRoot,
-    readdirSync(buildRoot).find((name) =>
-      name.startsWith("gametest-prepared-"),
-    ),
+    readdirSync(buildRoot).find((name) => name.startsWith("client-prepared-")),
   );
   const recorded = readFileSync(receipt);
   const forged = JSON.parse(recorded);
@@ -370,24 +406,35 @@ test("GameTest preparation records only completed work for the bound instance", 
   assert.equal(await hasPreparation(), false);
   writeFileSync(receipt, recorded);
   assert.equal(
-    await hasPreparation({ ...paths, binding: setGameDir(cwd, { path: root }) }),
+    await hasPreparation({
+      ...paths,
+      binding: setGameDir(cwd, { path: root }),
+    }),
     false,
   );
   choose();
   write(dependency, "wrong");
   assert.equal(await hasPreparation(), false);
-  const matched = "Found locally available resource with matching checksum: [https://repo.example/" + candidate + ", /project/.maven/" + candidate + "]";
+  const matched =
+    "Found locally available resource with matching checksum: [https://repo.example/" +
+    candidate +
+    ", /project/.maven/" +
+    candidate +
+    "]";
   output = [
-    matched, matched,
+    matched,
+    matched,
     // A second repository may match the very same JAR in Gradle's own cache.
-    "Found locally available resource with matching checksum: [https://other.example/" + candidate + ", /gradle/caches/modules-2/files-2.1/com.example/lib/1/digest/lib-1.jar]",
+    "Found locally available resource with matching checksum: [https://other.example/" +
+      candidate +
+      ", /gradle/caches/modules-2/files-2.1/com.example/lib/1/digest/lib-1.jar]",
     "Found locally available resource with matching checksum: [https://repo.example/a.pom, /local/a.pom]",
     "Downloading https://repo.example/b.jar to /tmp/download",
     "  DL    file:///local/client.jar",
     "  DL    https://piston-data.mojang.com/v1/objects/abc/server.jar",
   ].join("\n");
   sources.length = 0;
-  await prepareGameTest(cwd, paths, undefined, report);
+  await prepareBuild(cwd, paths, undefined, report);
   assert.deepEqual(sources, [
     ["Gradle dependencies", "local", 1],
     ["Gradle dependencies and metadata", "download"],
@@ -397,7 +444,7 @@ test("GameTest preparation records only completed work for the bound instance", 
   assert.equal(await hasPreparation(), true);
   rmSync(artifact);
   assert.equal(await hasPreparation(), false);
-  await prepareGameTest(cwd, paths);
+  await prepareBuild(cwd, paths);
   rmSync(metadata);
   assert.equal(await hasPreparation(), false);
 });

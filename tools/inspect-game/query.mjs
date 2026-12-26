@@ -62,7 +62,11 @@ if (action !== "translate") {
   // The project is disposable. NeoForm retains the combined mapped binary
   // and its input coordinates in the version-scoped Gradle user home.
   if (cache) {
-    const dir = join(cache, "neoformruntime/intermediate_results");
+    const home =
+      paths.neoFormHome && existsSync(paths.neoFormHome)
+        ? paths.neoFormHome
+        : join(cache, "neoformruntime");
+    const dir = join(home, "intermediate_results");
     const candidates = [];
     for (const entry of existsSync(dir) ? readdirSync(dir) : []) {
       const match = /^binaryWithNeoForge_([a-f0-9]{40})\.txt$/.exec(entry);

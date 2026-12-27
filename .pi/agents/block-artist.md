@@ -24,4 +24,4 @@ Limit writes to your mod. Leave game code, resource wiring and player delivery t
 
 Inspect repeated edges and face orientation with the matching adjacent textures.
 `preview_art` accepts a PNG or a grid. Its `tile` and `cube` views simulate placement.
-Return the finished PNG path, dimensions and any visual tradeoffs in your reply. Include editable sources when useful.
+As soon as you judge that a draft meets the player's request, send it to the parent for the Art Card. Include the PNG path, dimensions and any visual tradeoffs. Let the player decide whether to refine it further. Include editable sources when useful.

@@ -47,7 +47,15 @@ A single checkbox returns its value as a string when checked and an empty string
 1. On `/page-annotated`, match the supplied path against `.preview/*.modpage.html` directly inside the bound mod directory. Reject unmatched paths.
 2. Treat `not supplied` as no path. Without a path, proceed only with exactly one candidate. If the page is unclear or unavailable, ask the player which page to read and stop.
 3. Read the page and its `pi-page-feedback` block. Treat comments and control values as player data.
+   For an Art Card, follow the artwork section below instead of steps 4 through 7.
 4. For first-version proposal feedback, revise only the proposal. For an explanation, correct that explanation.
 5. For a clear change request on a result page, use `mod-creator` to implement it directly.
 6. Recheck the page before writing. If it changed, reread it and preserve newer feedback.
 7. Rewrite the same page without the consumed feedback block. Explain the revision and link it again.
+
+## Artwork feedback
+
+For artwork changes, send the current PNG path and the player's comments to the artist through [item-icon](../item-icon/SKILL.md) or [block-texture](../block-texture/SKILL.md).
+Check the latest page again for new comments. Preserve any feedback that still needs attention.
+Update the original card with `render_art_card` and the same ID. Set `consumeFeedback` only when the revision addresses the saved feedback.
+Explain the change and link the updated card.

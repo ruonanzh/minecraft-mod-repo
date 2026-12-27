@@ -4,6 +4,7 @@ const schema = (kind) => (options) => ({ kind, ...options });
 export const Type = {
   Object: schema("Object"),
   String: schema("String"),
+  Boolean: schema("Boolean"),
   Number: schema("Number"),
   Integer: schema("Integer"),
   Optional: (inner) => ({ kind: "Optional", inner }),

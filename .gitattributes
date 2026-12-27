@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 *.png binary
 docs/wiki/neoforged/** -text -whitespace
+.pi/vendor/pi-subagents/** -text -whitespace

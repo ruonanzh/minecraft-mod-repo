@@ -54,6 +54,12 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Textures and models
 
+Local art guides
+
+- [Item icons](art/item-style.md) covers silhouettes, layers, transparency and inventory scale.
+- [Block textures](art/block-style.md) covers tiling, seams, face direction and cube previews.
+- [Optional pixel grids](art/pixel-grid.md) covers palette keys, shading, previews and PNG export.
+
 - [Textures](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/textures.md) — Choose PNG dimensions and configure animation frames and timing in texture `.mcmeta` files.
 - [Model JSON](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/index.md) — Define blockstate variants, model inheritance, textured faces, item overrides, render types and tinting.
 - [Model Generation](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/models/datagen.md) — Generate blockstate variants and item models with `BlockStateProvider` and `ItemModelProvider`.

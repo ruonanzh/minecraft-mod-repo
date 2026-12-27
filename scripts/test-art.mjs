@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { importTestExtension } from "./extension-test-stubs.mjs";
+import { decodePng } from "../.pi/lib/png.ts";
+
+const grid = `palette gem
+. = transparent
+a = #EEAA11
+b = #292234
+c = #FFFFCC
+sprite stone 4x3
+.aa.
+aaaa
+aaaa
+shade bevel 0 0 4 3 b a c
+end`;
+const file = "your_mods/example/.preview/gem";
+async function setup(t) {
+  const cwd = await mkdtemp(join(tmpdir(), "art-test-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const modPath = join(cwd, "your_mods/example");
+  const dir = join(modPath, ".preview");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(cwd, file + ".sprite"), grid);
+  const entry = { type: "custom", customType: "mod", data: { modPath } };
+  const ctx = {
+    cwd,
+    sessionManager: { getEntries: () => [entry], getHeader: () => ({}) },
+  };
+  const tools = {};
+  for (const name of ["preview-art", "render-art-card"]) {
+    const ext = await importTestExtension("../.pi/extensions/" + name + ".ts");
+    ext.default({
+      registerTool: (tool) => {
+        tools[tool.name] = tool;
+      },
+    });
+  }
+  const run = (name, p, c = ctx) =>
+    tools[name].execute("test", p, undefined, undefined, c);
+  const preview = (params = {}, c) =>
+    run("preview_art", { input: file + ".sprite", ...params }, c);
+  const card = (params = {}, c) =>
+    run(
+      "render_art_card",
+      {
+        input: file + ".png",
+        kind: "item",
+        id: "gem",
+        name: "Amethyst <gem>",
+        lang: "zh-CN",
+        ...params,
+      },
+      c,
+    );
+  return { ctx, cwd, modPath, dir, preview, card, entry };
+}
+const image = (r) =>
+  decodePng(
+    Buffer.from(r.content.find((c) => c.type === "image").data, "base64"),
+  );
+test("grid, lighting, PNG export and all views stay independent of delivery", async (t) => {
+  const { preview, dir } = await setup(t);
+  const a = image(await preview({ view: "original", out: file + ".png" }));
+  assert.equal(a.width, 4);
+  assert.equal(a.height, 3);
+  assert.equal(a.rgba[3], 0);
+  assert(
+    new Set(Array.from({ length: 12 }, (_, i) => a.rgba.readUInt32BE(i * 4)))
+      .size > 2,
+  );
+  const png = file + ".png";
+  const zoom = image(await preview({ input: png, view: "zoom", scale: 3 }));
+  assert.equal(zoom.width, 12);
+  assert.equal(zoom.height, 9);
+  const tile = image(await preview({ input: png, view: "tile", scale: 1 }));
+  assert.equal(tile.width, 12);
+  assert.equal(tile.height, 9);
+  for (const view of ["inventory", "cube"]) {
+    const result = image(await preview({ input: png, view }));
+    assert(result.width > 4 && result.rgba.some((v) => v));
+  }
+  assert.deepEqual((await readdir(dir)).sort(), ["gem.png", "gem.sprite"]);
+});
+test("same card updates in place with previous PNG and player comments", async (t) => {
+  const { cwd, dir, preview, card } = await setup(t);
+  await preview({ out: file + ".png" });
+  const target = join(dir, "art-gem.modpage.html");
+  await card();
+  const old = await readFile(target, "utf8");
+  assert.match(old, /Amethyst &lt;gem&gt;/);
+  assert.match(old, /<textarea name="feedback"/);
+  assert.doesNotMatch(old, /<script/i);
+  const original = (await readFile(join(dir, "gem.png"))).toString("base64");
+  const feedback =
+    '<script type="application/json" id="pi-page-feedback">{"controls":{"feedback":"lighter"}}</script>';
+  await writeFile(target, old.replace("</body>", feedback + "</body>"));
+  await writeFile(
+    join(cwd, file + ".sprite"),
+    grid.replace("EEAA11", "2255AA"),
+  );
+  await preview({ out: file + ".png" });
+  await assert.rejects(card(), /FEEDBACK/);
+  await card({ consumeFeedback: true });
+  const page = await readFile(target, "utf8");
+  assert(page.includes(original));
+  assert(!page.includes("pi-page-feedback"));
+  assert(
+    page.includes((await readFile(join(dir, "gem.png"))).toString("base64")),
+  );
+  assert.equal(
+    (await readdir(dir)).filter((n) => n.endsWith(".html")).length,
+    1,
+  );
+  await card({ kind: "block", id: "wall", lang: "en-US" });
+  assert.match(
+    await readFile(join(dir, "art-wall.modpage.html"), "utf8"),
+    /3.*3.*[Tt]il/,
+  );
+});
+test("bound child preview, invalid grid and file boundaries", async (t) => {
+  const { ctx, cwd, entry, preview, card, dir } = await setup(t);
+  const parent = join(cwd, "parent.jsonl");
+  await writeFile(parent, JSON.stringify(entry));
+  const child = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession: parent }),
+    },
+  };
+  await preview({ out: file + ".png" }, child);
+  await assert.rejects(card({}, child));
+  await assert.rejects(preview({ input: "../other.png" }));
+  await assert.rejects(preview({ out: "your_mods/other/file.png" }));
+  await assert.rejects(card({ id: "../other" }));
+  await assert.rejects(
+    preview(
+      {},
+      {
+        ...ctx,
+        sessionManager: {
+          getEntries: () => [
+            entry,
+            { type: "custom", customType: "game-helper" },
+          ],
+        },
+      },
+    ),
+  );
+  await symlink(cwd, join(dir, "link"), "junction");
+  await assert.rejects(
+    preview({ out: file.replace("gem", "link/escape.png") }),
+  );
+  await writeFile(join(dir, "gem.sprite"), grid.replace("aaaa", "aa"));
+  await assert.rejects(preview(), /SPRITE/);
+});
+test("local package discovers two independent artists with preview access only", async () => {
+  const { discoverAgents } =
+    await import("../.pi/vendor/pi-subagents/src/agents/agents.js");
+  const { resolve } = await import("node:path");
+  const cwd = resolve(import.meta.dirname, "..");
+  const settings = JSON.parse(
+    await readFile(join(cwd, ".pi/settings.json"), "utf8"),
+  );
+  assert(settings.packages.includes("./vendor/pi-subagents"));
+  const { agents, agentDiagnostics } = discoverAgents(cwd, "project");
+  for (const role of ["item", "block"]) {
+    const agent = agents.find((a) => a.name === role + "-artist");
+    assert(agent, JSON.stringify(agentDiagnostics));
+    assert.deepEqual(agent.tools, [
+      "read",
+      "ls",
+      "bash",
+      "edit",
+      "write",
+      "preview_art",
+    ]);
+    assert.deepEqual(agent.defaultReads, ["docs/art/" + role + "-style.md"]);
+    assert.equal(agent.inheritSkills, false);
+    for (const path of agent.subagentOnlyExtensions)
+      await readFile(resolve(cwd, ".pi/agents", path));
+  }
+});
+test("face selection, tile repetition and lighting variants", async (t) => {
+  const { cwd, preview } = await setup(t);
+  for (const shape of [
+    "sphere",
+    "cylinder_upright",
+    "cylinder_side",
+    "bevel",
+  ]) {
+    await writeFile(join(cwd, file + ".sprite"), grid.replace("bevel", shape));
+    assert.equal(image(await preview({ view: "original" })).width, 4);
+  }
+  const sheet =
+    "palette colors\nr = #FF0000\ng = #00FF00\nb = #0000FF\n" +
+    ["r", "g", "b"]
+      .map((key) => "sprite " + key + " 1x1\n" + key + "\nend")
+      .join("\n");
+  await writeFile(join(cwd, file + ".sprite"), sheet);
+  await assert.rejects(preview(), /Select a sprite/);
+  for (const sprite of ["r", "g", "b"])
+    await preview({ sprite, out: file + sprite + ".png" });
+  const cube = image(
+    await preview({
+      input: file + "r.png",
+      top: file + "g.png",
+      right: file + "b.png",
+      view: "cube",
+      scale: 8,
+    }),
+  );
+  const sample = (x, y) => cube.rgba.readUInt32BE(4 * (x + cube.width * y));
+  assert.equal(sample(8, 4), 0x00ff00ff);
+  assert.equal(sample(4, 9), 0xeb0000ff);
+  assert.equal(sample(11, 9), 0x0000b8ff);
+  const tile = image(await preview({ sprite: "g", view: "tile", scale: 1 }));
+  for (let i = 0; i < 9; i++)
+    assert.equal(tile.rgba.readUInt32BE(i * 4), 0x00ff00ff);
+});

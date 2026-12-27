@@ -16,6 +16,7 @@ For an existing mod, implement clear change requests directly. Ask only about am
 ## Evidence and design choices
 
 Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
+For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.

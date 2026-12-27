@@ -3,6 +3,8 @@ import test from "node:test";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 
 const topics = {
+  "preview-art": [/PNG/, /grid/, /cube/, /out/],
+  "render-art-card": [/feedback/, /PNG/, /id/, /consumeFeedback/],
   "check-game-paths": [/planned/, /actual/, /read.only|without writing/i],
   "try-set-game-dir": [/default/, /workspace state/],
   "set-game-dir": [/profileKey/, /workspace state/],

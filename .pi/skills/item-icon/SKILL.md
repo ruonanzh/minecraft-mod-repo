@@ -11,18 +11,12 @@ Match the item model to its texture layers. Check canvas size, tint, transparent
 Check the current PNG and matching resource pack. For new vanilla-style art, start at 16 by 16 pixels unless the target suggests another size.
 See [item style](../../../docs/art/item-style.md) for visual considerations.
 
-## Delegate drawing
+## Draw the artwork
 
-Use `subagent` with `item-artist`. Send independent assets in parallel with `tasks`, one artist per asset.
+Draw the requested artwork yourself. Choose your own drawing method. For a character grid, see docs/art/pixel-grid.md.
 Keep aligned layers together.
 
-Pass the player's visual request in their own words.
-Include only required dimensions, output paths and supplied references.
-
-Leave unspecified visual details and drawing methods to the artist.
-Do not repeat the artist's instructions.
-
-For revisions, include the current image and the player's feedback.
+For revisions, start from the current image and apply the player's feedback. Preserve unrelated edits.
 
 ## Review and delivery
 
@@ -30,5 +24,6 @@ Inspect small-size readability and transparency with the inventory and zoom view
 Verify the intended layer and model reference.
 For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A simulated view cannot verify in-game appearance.
 
+As soon as you judge that a draft meets the player's request, share it on the Art Card. Let the player decide whether to refine it further.
 Deliver each item icon with `render_art_card` using kind `item`, the player's language and one stable ID per asset.
 Link related cards together using [mod-page](../mod-page/SKILL.md). Reuse each ID for revisions.

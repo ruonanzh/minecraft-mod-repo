@@ -64,7 +64,7 @@ async function setup(t) {
       },
       c,
     );
-  return { ctx, cwd, modPath, dir, preview, card, entry };
+  return { ctx, cwd, modPath, dir, preview, card, entry, tools };
 }
 const image = (r) =>
   decodePng(
@@ -129,7 +129,7 @@ test("same card updates in place with previous PNG and player comments", async (
     /3.*3.*[Tt]il/,
   );
 });
-test("bound child preview, invalid grid and file boundaries", async (t) => {
+test("unbound parent cannot authorize preview, invalid grid and file boundaries", async (t) => {
   const { ctx, cwd, entry, preview, card, dir } = await setup(t);
   const parent = join(cwd, "parent.jsonl");
   await writeFile(parent, JSON.stringify(entry));
@@ -140,7 +140,7 @@ test("bound child preview, invalid grid and file boundaries", async (t) => {
       getHeader: () => ({ parentSession: parent }),
     },
   };
-  await preview({ out: file + ".png" }, child);
+  await assert.rejects(preview({ out: file + ".png" }, child), /NO_BOUND_MOD/);
   await assert.rejects(card({}, child));
   await assert.rejects(preview({ input: "../other.png" }));
   await assert.rejects(preview({ out: "your_mods/other/file.png" }));
@@ -166,33 +166,54 @@ test("bound child preview, invalid grid and file boundaries", async (t) => {
   await writeFile(join(dir, "gem.sprite"), grid.replace("aaaa", "aa"));
   await assert.rejects(preview(), /SPRITE/);
 });
-test("local package discovers two independent artists with preview access only", async () => {
-  const { discoverAgents } =
-    await import("../.pi/vendor/pi-subagents/src/agents/agents.js");
-  const { resolve } = await import("node:path");
-  const cwd = resolve(import.meta.dirname, "..");
-  const settings = JSON.parse(
-    await readFile(join(cwd, ".pi/settings.json"), "utf8"),
-  );
-  assert(settings.packages.includes("./vendor/pi-subagents"));
-  const { agents, agentDiagnostics } = discoverAgents(cwd, "project");
-  for (const role of ["item", "block"]) {
-    const agent = agents.find((a) => a.name === role + "-artist");
-    assert(agent, JSON.stringify(agentDiagnostics));
-    assert.equal(agent.thinking, "low", agent.name);
-    assert.deepEqual(agent.tools, [
-      "read",
-      "ls",
-      "bash",
-      "edit",
-      "write",
-      "preview_art",
-    ]);
-    assert.deepEqual(agent.defaultReads, ["docs/art/" + role + "-style.md"]);
-    assert.equal(agent.inheritSkills, false);
-    for (const path of agent.subagentOnlyExtensions)
-      await readFile(resolve(cwd, ".pi/agents", path));
+test("art skills draw directly without a separate artist package", async () => {
+  const pi = join(import.meta.dirname, "../.pi");
+  for (const name of ["item-icon", "block-texture"]) {
+    const skill = await readFile(join(pi, "skills", name, "SKILL.md"), "utf8");
+    assert.doesNotMatch(skill, /subagent|Delegate drawing/);
+    assert.match(skill, /preview_art/);
+    assert.match(skill, /render_art_card/);
   }
+  for (const path of [
+    "agents/item-artist.md",
+    "agents/block-artist.md",
+    "vendor/pi-subagents/package.json",
+  ])
+    await assert.rejects(readFile(join(pi, path)), { code: "ENOENT" });
+});
+test("Code Mode receives the direct preview image and status for every view", async (t) => {
+  const { preview, tools } = await setup(t);
+  assert.ok(tools.preview_art.outputSchema);
+  for (const view of ["original", "zoom", "inventory", "tile", "cube"]) {
+    const result = await preview({ view });
+    assert.deepEqual(result.structuredContent, {
+      message: result.content[0].text,
+      image: result.content[1],
+    });
+    assert.equal(result.structuredContent.image.type, "image");
+    assert(image(result).width > 0);
+  }
+});
+test("card errors identify the field and keep the existing card unchanged", async (t) => {
+  const { cwd, dir, preview, card } = await setup(t);
+  await preview({ out: file + ".png" });
+  await card();
+  const page = join(dir, "art-gem.modpage.html");
+  const before = await readFile(page, "utf8");
+  await symlink(cwd, join(dir, "link"), "junction");
+  for (const [key, path] of [
+    ["input", "../escape.png"],
+    ["input", ".preview/gem.sprite"],
+    ["top", "your_mods/other/a.png"],
+    ["right", ".preview/link/b.png"],
+    ["input", "missing.png"],
+  ]) {
+    await assert.rejects(
+      card({ kind: "block", [key]: path }),
+      new RegExp("ART_.*: " + key + ".*NEXT:", "s"),
+    );
+  }
+  assert.equal(await readFile(page, "utf8"), before);
 });
 test("face selection, tile repetition and lighting variants", async (t) => {
   const { cwd, preview } = await setup(t);
@@ -232,20 +253,11 @@ test("face selection, tile repetition and lighting variants", async (t) => {
     assert.equal(tile.rgba.readUInt32BE(i * 4), 0x00ff00ff);
 });
 
-test("artists can mix mod and workspace paths without changing the card contract", async (t) => {
-  const { cwd, dir, entry, preview, card } = await setup(t);
-  const parent = join(cwd, "bound.jsonl");
-  await writeFile(parent, JSON.stringify(entry));
-  const child = {
-    cwd,
-    sessionManager: {
-      getEntries: () => [],
-      getHeader: () => ({ parentSession: parent }),
-    },
-  };
+test("preview and delivery share mod and workspace paths", async (t) => {
+  const { dir, preview, card } = await setup(t);
   const input = ".preview/gem.sprite";
   const out = ".preview/gem.png";
-  const local = await preview({ input, out, view: "zoom", scale: 12 }, child);
+  const local = await preview({ input, out, view: "zoom", scale: 12 });
   assert.equal(image(local).width, 48);
   assert.equal(decodePng(await readFile(join(dir, "gem.png"))).width, 4);
   const mixed = await preview({ input, out: file + ".png" });
@@ -265,7 +277,19 @@ test("artists can mix mod and workspace paths without changing the card contract
     image(await preview({ input: "src/main/resources/stone.png" })),
     image(mixed),
   );
-  await assert.rejects(card({ input: out }));
+  const block = {
+    kind: "block",
+    input: out,
+    top: file + ".png",
+    right: ".preview\\gem.png",
+  };
+  const first = await card(block);
+  const page = join(dir, "art-gem.modpage.html");
+  const original = await readFile(page, "utf8");
+  assert(original.includes("your_mods/example/.preview/gem.png"));
+  const other = await card({ ...block, input: file + ".png", top: out });
+  assert.deepEqual(other.details, first.details);
+  assert.equal(await readFile(page, "utf8"), original);
   assert.match(
     local.content[0].text,
     /your_mods\/example\/\.preview\/gem\.sprite/,

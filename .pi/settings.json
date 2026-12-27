@@ -1,9 +1,0 @@
-{
-  "packages": ["./vendor/pi-subagents"],
-  "subagents": {
-    "agentOverrides": {
-      "item-artist": { "thinking": "low" },
-      "block-artist": { "thinking": "low" }
-    }
-  }
-}

@@ -45,7 +45,7 @@ async function existing(target: string) {
 }
 export async function render(ctx: ExtensionContext, p: Card) {
   if (!/^[a-z0-9_-]{1,80}$/.test(p.id)) throw Error("ART_ID");
-  const files = await artFiles(ctx, true);
+  const files = await artFiles(ctx);
   const target = files.path(
     join(files.mod, ".preview", "art-" + p.id + ".modpage.html"),
     ".html",
@@ -56,8 +56,14 @@ export async function render(ctx: ExtensionContext, p: Card) {
       throw Error("ART_CARD_CONFLICT");
     if (old.includes('id="pi-page-feedback"') && !p.consumeFeedback)
       throw Error("ART_FEEDBACK_PENDING");
-    const bytes = await readFile(files.path(p.input, ".png"));
-    const image = decodePng(bytes);
+    const { bytes, image, input } = await files.access(
+      "input",
+      p.input,
+      async (target) => {
+        const bytes = await readFile(target);
+        return { bytes, image: decodePng(bytes), input: files.display(target) };
+      },
+    );
     const current = bytes.toString("base64");
     const previous = old.match(
       /data-current src="data:image\/png;base64,([\w+/=]+)"/,
@@ -107,7 +113,7 @@ export async function render(ctx: ExtensionContext, p: Card) {
 <body><main class="mc-art"><header>ART CARD · ${image.width} × ${image.height} PX</header>
 <h1>${escape(p.name)}</h1>${escape(p.note ?? "")}
 <section>${last ? frame(before, last, "data-previous") : ""}${frame(now, current, "data-current")}${p.kind === "item" ? frame(slot, view("inventory")) : frame(tile, view("tile")) + frame(cube, view("cube"))}</section>
-<small>${native} <img src="data:image/png;base64,${current}" alt="${native}"> · ${escape(p.input)}</small>
+<small>${native} <img src="data:image/png;base64,${current}" alt="${native}"> · ${escape(input)}</small>
 <p><label>${comment}<textarea name="feedback" rows="4"></textarea></label></p></main></body></html>`;
     if ((await existing(target)) !== old) throw Error("ART_CARD_CHANGED");
     await replaceArt(target, html);

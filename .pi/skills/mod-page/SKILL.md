@@ -55,7 +55,7 @@ A single checkbox returns its value as a string when checked and an empty string
 
 ## Artwork feedback
 
-For artwork changes, send the current PNG path and the player's comments to the artist through [item-icon](../item-icon/SKILL.md) or [block-texture](../block-texture/SKILL.md).
+For artwork changes, use the current PNG and the player's comments with [item-icon](../item-icon/SKILL.md) or [block-texture](../block-texture/SKILL.md).
 Check the latest page again for new comments. Preserve any feedback that still needs attention.
 Update the original card with `render_art_card` and the same ID. Set `consumeFeedback` only when the revision addresses the saved feedback.
 Explain the change and link the updated card.

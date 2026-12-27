@@ -17,7 +17,9 @@ export default function (pi: ExtensionAPI) {
         pattern: "^[a-z0-9_-]{1,80}$",
         description: "Stable asset ID.",
       }),
-      input: Type.String({ description: "Workspace-relative PNG path." }),
+      input: Type.String({
+        description: "PNG path relative to the bound mod or workspace root.",
+      }),
       name: Type.String({
         description: "Asset title in the player's language.",
       }),
@@ -35,10 +37,16 @@ export default function (pi: ExtensionAPI) {
         }),
       ),
       top: Type.Optional(
-        Type.String({ description: "Optional cube top PNG." }),
+        Type.String({
+          description:
+            "Optional cube top PNG relative to the bound mod or workspace root.",
+        }),
       ),
       right: Type.Optional(
-        Type.String({ description: "Optional cube right face PNG." }),
+        Type.String({
+          description:
+            "Optional cube right face PNG relative to the bound mod or workspace root.",
+        }),
       ),
       consumeFeedback: Type.Optional(
         Type.Boolean({

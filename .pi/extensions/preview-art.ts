@@ -10,8 +10,16 @@ export default function (pi: ExtensionAPI) {
     promptSnippet:
       "Inspect pixels, inventory scale, tiling or a cube without creating a card.",
     promptGuidelines: [
-      "`preview_art` defaults to zoom. Inventory and cube views simulate appearance. The scale changes only the preview.",
+      "`preview_art` defaults to zoom. Inventory and cube views simulate appearance. The scale changes only the preview. In Code Mode, use image(result.image) to show the preview and text(result.message) for its status. Do not print the whole result.",
     ],
+    outputSchema: Type.Object({
+      message: Type.String(),
+      image: Type.Object({
+        type: Type.Literal("image"),
+        data: Type.String(),
+        mimeType: Type.Literal("image/png"),
+      }),
+    }),
     parameters: Type.Object({
       input: Type.String(),
       view: Type.Optional(
@@ -43,23 +51,17 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(_id, p, _s, _u, ctx) {
       const { data, ...details } = await preview(ctx, p);
+      const message =
+        `PASS: ${details.input} ${details.width}x${details.height} view=${details.view}` +
+        (details.out ? " exported=" + details.out : "");
+      const image = {
+        type: "image" as const,
+        data,
+        mimeType: "image/png" as const,
+      };
       return {
-        content: [
-          {
-            type: "text" as const,
-            text:
-              "PASS: " +
-              details.input +
-              " " +
-              details.width +
-              "x" +
-              details.height +
-              " view=" +
-              details.view +
-              (details.out ? " exported=" + details.out : ""),
-          },
-          { type: "image" as const, data, mimeType: "image/png" },
-        ],
+        content: [{ type: "text" as const, text: message }, image],
+        structuredContent: { message, image },
         details,
       };
     },

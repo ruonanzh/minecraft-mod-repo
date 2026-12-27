@@ -18,7 +18,7 @@ const files = [];
 (function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name) || join(dir, entry.name) === join(root, ".pi", "vendor", "pi-subagents")) continue;
+      if (SKIP_DIRS.has(entry.name)) continue;
       walk(join(dir, entry.name));
     } else if (entry.name.endsWith(".md")) {
       const abs = join(dir, entry.name);

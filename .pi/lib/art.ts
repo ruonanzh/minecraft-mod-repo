@@ -9,33 +9,25 @@ import {
   isAbsolute,
 } from "node:path";
 import { boundModDirectory } from "./bound-mod.ts";
-import { readParentMod, isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { safe } from "./runtime-files.ts";
 import { parseSpriteSheet, renderSprite } from "./png-sprite-grid.ts";
 import { MAX_IMAGE_PIXELS, decodePng, encodePng } from "./png.ts";
 import { artView, type View } from "./art-views.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-export async function artFiles(ctx: ExtensionContext, delivery = false) {
-  const parent = ctx.sessionManager.getHeader()?.parentSession;
-  const entries = ctx.sessionManager.getEntries();
-  const local = entries.some(
-    (e) =>
-      e.type === "custom" &&
-      (e.customType === "mod" || e.customType === "game-helper"),
+function isWithinDirectory(directory: string, target: string) {
+  const location = relative(directory, target);
+  return (
+    location !== ".." &&
+    !location.startsWith(`..${sep}`) &&
+    !isAbsolute(location)
   );
-  if (parent && !local && delivery) throw Error("ART_PARENT_REQUIRED");
+}
+
+async function boundArtFiles(ctx: ExtensionContext) {
   const { workspace, mod } = await boundModDirectory(
     ctx.cwd,
-    parent && !local
-      ? [
-          {
-            type: "custom",
-            customType: "mod",
-            data: { modPath: await readParentMod(parent) },
-          },
-        ]
-      : entries,
+    ctx.sessionManager.getEntries(),
     "Art requires a mod session.",
   );
   function path(input: string, extension: string) {
@@ -50,16 +42,7 @@ export async function artFiles(ctx: ExtensionContext, delivery = false) {
       throw Error("ART_FILE: " + input);
     return target;
   }
-  async function png(input: string) {
-    return decodePng(await readFile(path(input, ".png")));
-  }
-  async function faces(p: { top?: string; right?: string }) {
-    return {
-      top: p.top ? await png(p.top) : undefined,
-      right: p.right ? await png(p.right) : undefined,
-    };
-  }
-  return { workspace, mod, path, png, faces };
+  return { workspace, mod, path };
 }
 export async function replaceArt(target: string, data: Buffer | string) {
   await mkdir(dirname(target), { recursive: true });
@@ -81,9 +64,8 @@ export type Preview = {
   top?: string;
   right?: string;
 };
-export async function preview(ctx: ExtensionContext, p: Preview) {
-  const files = await artFiles(ctx);
-  const view = p.view ?? "zoom";
+export async function artFiles(ctx: ExtensionContext, previewParams?: Preview) {
+  const files = await boundArtFiles(ctx);
   const display = (path: string) =>
     relative(files.workspace, path).split(sep).join("/");
   const root = display(files.mod);
@@ -105,8 +87,9 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
         : resolve(base, path);
     const name = display(target);
     const extension = extname(target).toLowerCase();
-    const grid = field === "input" && extension === ".sprite";
-    const expected = field === "input" ? ".sprite or .png" : ".png";
+    const acceptsGrid = field === "input" && previewParams !== undefined;
+    const grid = acceptsGrid && extension === ".sprite";
+    const expected = acceptsGrid ? ".sprite or .png" : ".png";
     const example = ".preview/icon" + (grid ? ".sprite" : ".png");
     const hint = "Use " + example + " or " + root + "/" + example + ".";
     function fail(code: string, reason: string, next: string): never {
@@ -119,9 +102,9 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
     if (!grid && extension !== ".png")
       fail("ART_PATH", "requires a " + expected + " path.", hint);
     if (
-      field === "input" &&
+      acceptsGrid &&
       !grid &&
-      (p.out !== undefined || p.sprite !== undefined)
+      (previewParams.out !== undefined || previewParams.sprite !== undefined)
     )
       fail(
         "SPRITE_INPUT_REQUIRED",
@@ -174,6 +157,19 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
     }
   }
   const png = (target: string) => readFile(target).then(decodePng);
+  async function faces(p: { top?: string; right?: string }) {
+    return {
+      top: p.top === undefined ? undefined : await access("top", p.top, png),
+      right:
+        p.right === undefined ? undefined : await access("right", p.right, png),
+    };
+  }
+  return { ...files, access, display, png, faces };
+}
+
+export async function preview(ctx: ExtensionContext, p: Preview) {
+  const { access, display, png, faces } = await artFiles(ctx, p);
+  const view = p.view ?? "zoom";
   let input = "";
   let out: string | undefined;
   async function source() {
@@ -202,11 +198,7 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
   }
   const image = await source();
   const data = encodePng(
-    artView(image, view, p.scale, {
-      top: p.top === undefined ? undefined : await access("top", p.top, png),
-      right:
-        p.right === undefined ? undefined : await access("right", p.right, png),
-    }),
+    artView(image, view, p.scale, await faces(p)),
   ).toString("base64");
   if (p.out !== undefined)
     await access("out", p.out, async (target) => {

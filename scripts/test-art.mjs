@@ -179,6 +179,7 @@ test("local package discovers two independent artists with preview access only",
   for (const role of ["item", "block"]) {
     const agent = agents.find((a) => a.name === role + "-artist");
     assert(agent, JSON.stringify(agentDiagnostics));
+    assert.equal(agent.thinking, "low", agent.name);
     assert.deepEqual(agent.tools, [
       "read",
       "ls",

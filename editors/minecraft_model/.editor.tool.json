@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "minecraft_model",
+  "name": "Minecraft · Model studio",
+  "mode": "edit",
+  "entry": "index.html",
+  "match": [
+    "your_mods/*/src/main/resources/assets/*/models/**.json"
+  ],
+  "readScope": "mod"
+}

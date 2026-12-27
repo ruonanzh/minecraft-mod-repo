@@ -1,0 +1,8 @@
+type Model = { elements: unknown[]; textures: Record<string, string>; chain: string[] };
+type Geometry = { missing: Set<string> };
+type PixelImage = { w: number; h: number; p: Uint8Array | Uint8ClampedArray };
+export type ModelView = "four" | "perspective" | "front" | "back" | "left" | "right" | "top" | "bottom";
+export declare function resolve(json: unknown, lookup?: (path: string) => unknown): Model;
+export declare function scene(m: Model, textures: Record<string, PixelImage>): Geometry;
+export declare function modelTextures(m: Model): string[];
+export declare function renderView(geometry: Geometry, view?: ModelView): Uint8ClampedArray;

@@ -145,6 +145,22 @@ function withBlock(content, nextComments, controls) {
 
 /* ---------- Render the page ---------- */
 
+// The page lives in .preview. The host opens paths from this mod's root.
+function modelPath(href) {
+  const mod = pagePath.replaceAll("\\", "/").match(/(?:^|\/)your_mods\/([^/]+)\/\.preview\/[^/]+$/)?.[1];
+  if (!mod) return null;
+  let path;
+  try {
+    path = decodeURIComponent(href);
+  } catch {
+    return null;
+  }
+  const prefix = "your_mods/" + mod + "/";
+  path = path.startsWith(prefix) ? path.slice(prefix.length) : path.replace(/^\.\.\//, "");
+  if (path.includes("\\") || path.split("/").includes("..")) return null;
+  return /^src\/main\/resources\/assets\/[^/]+\/models\/.+\.json$/.test(path) ? path : null;
+}
+
 function renderPage(content) {
   const doc = new DOMParser().parseFromString(content, "text/html");
   doc.querySelector(`#${FEEDBACK_ID}`)?.remove();
@@ -492,6 +508,16 @@ page.addEventListener("change", () => {
 
 page.addEventListener("click", (event) => {
   const mark = event.target.closest?.("mark[data-comment]");
+  const href = event.target.closest?.("a[href]")?.getAttribute("href")?.trim();
+  if (href?.endsWith(".json") && !href.startsWith("#")) {
+    event.preventDefault();
+    if (!mark) {
+      const path = modelPath(href);
+      if (path) post({ type: "editor:openFile", requestId: "model-" + ++seq, path });
+      else say("modelOpenFailed");
+      return;
+    }
+  }
   selectedId = mark ? mark.dataset.comment : null;
   if (selectedId) {
     const found = comments.find((item) => item.id === selectedId);
@@ -651,6 +677,10 @@ window.addEventListener("message", (event) => {
     return;
   }
   if (data.type === "editor:saved" || data.type === "editor:sent" || data.type === "editor:error") {
+    if (data.type === "editor:error" && data.requestId?.startsWith("model-")) {
+      if (data.code !== "CANCELLED") say("modelOpenFailed");
+      return;
+    }
     if (data.type === "editor:error" && readRequestId !== null && data.requestId === readRequestId) {
       readRequestId = null;
       pendingReload = null;

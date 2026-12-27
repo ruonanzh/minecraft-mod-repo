@@ -7,5 +7,6 @@
   ],
   "entry": "index.html",
   "mode": "edit",
+  "readScope": "mod",
   "description": "Show a generated mod page, collect player comments and choices, and save them."
 }

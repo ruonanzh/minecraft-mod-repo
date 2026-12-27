@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>像素模型工坊</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="32" height="34" viewBox="0 0 32 34">
+          <path fill="#ffcb70" d="M1 9 16 1l15 8-15 8Z" />
+          <path fill="#f49950" d="m1 11 14 8v14L1 25Z" />
+          <path fill="#78c6af" d="m17 19 14-8v14l-14 8Z" />
+          <path fill="#194739" d="m8 6 5-3 14 8-5 3Z" /></svg
+        ><b>像素模型工坊</b>
+      </div>
+      <div class="doc"><span id="filename">模型 JSON</span><span id="state">读取中</span></div>
+      <div class="actions">
+        <button id="undo" data-icon="undo" title="撤销 Ctrl Z"></button
+        ><button id="redo" data-icon="redo" title="重做 Ctrl Shift Z"></button><i class="bar"></i
+        ><button id="open" data-icon="copy" title="复制当前 JSON"><span>复制 JSON</span></button
+        ><button id="views" data-icon="image" title="查看四视图"><span>四视图</span></button
+        ><button id="save" data-icon="save"><span>保存</span></button>
+      </div>
+    </header>
+    <main>
+      <aside id="left">
+        <div class="row heading">
+          <strong>模型部件</strong><small id="count">0</small><span class="spacer"></span
+          ><button id="add" data-icon="plus" title="添加方块" aria-label="添加方块"><span>添加</span></button>
+        </div>
+        <div class="search">
+          <i data-icon="search"></i
+          ><input placeholder="搜索部件" type="search" id="filter" aria-label="搜索部件" />
+        </div>
+        <section id="parts"></section>
+        <div class="foot">
+          <button id="show" data-icon="eye">显示全部</button
+          ><button id="reset" data-icon="reset">恢复原稿</button>
+        </div>
+      </aside>
+      <section id="stage">
+        <canvas id="view" aria-label="模型 3D 视窗"></canvas>
+        <div id="normal" aria-hidden="true" hidden>
+          <svg viewBox="-13 -13 64 26">
+            <path class="shaft" d="M0 0 H41 M32 -8 L41 0 32 8" />
+            <circle r="8" />
+            <circle class="tip" r="3" />
+            <path class="cross" d="M-3 -3L3 3M3 -3L-3 3" />
+          </svg>
+        </div>
+        <div class="float presets">
+          <button id="home" data-icon="cube" title="重置视角">立体</button><button data-angle="0">正面</button
+          ><button data-angle="90">侧面</button><button data-angle="180">背面</button
+          ><button data-angle="top">顶部</button>
+        </div>
+        <div class="float tools">
+          <button id="grid" data-icon="grid" class="active" title="显示或隐藏网格"></button
+          ><button id="before" data-icon="compare" title="切换原稿和当前效果">对比原稿</button>
+        </div>
+        <div class="float zoom">
+          <button id="less" data-icon="minus" title="缩小"></button
+          ><button id="scale" title="重置缩放">100%</button
+          ><button id="more" data-icon="plus" title="放大"></button>
+        </div>
+        <div class="axis"><canvas id="axis" width="160" height="160"></canvas></div>
+        <div class="hint" id="hint"></div>
+        <div id="movement" hidden></div>
+        <div id="warn" hidden></div>
+        <div id="toast" role="status" hidden></div>
+      </section>
+      <aside id="right">
+        <div class="row heading">
+          <strong id="propertyTitle">部件属性</strong><span class="spacer"></span
+          ><button id="copy" data-icon="copy" title="复制部件"></button
+          ><button id="reviewJump" title="查看修改意见" data-icon="note">批注 <b id="number">0</b></button>
+        </div>
+        <div id="properties">
+          <div id="details"></div>
+          <section id="review">
+            <div class="sectionLabel">
+              修改意见<span class="spacer"></span><button id="annotate" data-icon="plus">部件批注</button>
+            </div>
+            <textarea
+              rows="2"
+              id="note"
+              aria-label="整体建议"
+              placeholder="对整个模型有什么建议？"
+            ></textarea>
+            <div id="comments"></div>
+            <button class="wide" id="share" data-icon="note"><span>发到会话</span></button>
+          </section>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span class="dot"></span><span id="mode">Pi Desktop</span><i class="bar"></i><span>Java 1.21.1</span
+      ><span class="spacer"></span><span id="inherit"></span
+      ><button id="help" data-icon="help">使用说明</button>
+    </footer>
+    <div id="partMenu" role="menu" aria-label="部件操作" hidden>
+      <div id="menuTitle"></div>
+      <button id="menuAdd" role="menuitem" data-icon="plus">添加方块</button>
+      <button id="menuTexture" role="menuitem" data-icon="image">更换贴图</button>
+      <button id="menuNote" role="menuitem" data-icon="note">添加批注</button>
+      <button id="menuDuplicate" role="menuitem" data-icon="copy">复制部件</button>
+      <button id="menuDelete" role="menuitem" data-icon="trash">删除方块</button>
+    </div>
+    <dialog id="commentDialog" aria-labelledby="commentTitle">
+      <div id="commentForm">
+        <div class="row">
+          <strong id="commentTitle">添加批注</strong><span class="spacer"></span
+          ><span id="commentTarget"></span>
+        </div>
+        <textarea
+          id="commentText"
+          aria-label="部件批注"
+          rows="4"
+          placeholder="这个部件希望怎么改？"
+          required
+        ></textarea>
+        <div class="row">
+          <span class="fine">Ctrl + Enter 提交</span><span class="spacer"></span
+          ><button id="commentCancel" type="button">取消</button
+          ><button class="primary" id="commentOK" type="button">添加批注</button>
+        </div>
+      </div>
+    </dialog>
+    <template id="emptyPanel">
+      <div class="name overview">
+        <i data-icon="cube"></i>
+        <div>
+          <h2>未选中</h2>
+          <span class="fine">单击模型或左侧的部件</span>
+        </div>
+      </div>
+      <section class="guide">
+        <div class="sectionLabel">操作指南</div>
+        <div><span>选择一个面</span><kbd>单击</kbd></div>
+        <div><span>选整个部件</span><kbd>Alt + 单击</kbd></div>
+        <div><span>拉伸所选面</span><kbd>滚轮</kbd></div>
+        <div><span>移动部件</span><kbd>Shift + 左拖</kbd></div>
+        <div><span>旋转视角</span><kbd>左拖</kbd></div>
+        <div><span>缩放视图</span><kbd>Shift + 滚轮</kbd></div>
+        <div><span>操作菜单</span><kbd>右键</kbd></div>
+        <div><span>取消选择</span><kbd>Esc</kbd></div>
+        <div class="stepRow">
+          吸附步长<select id="snap" aria-label="移动和拉伸吸附步长">
+            <option>1</option>
+            <option>0.5</option>
+            <option>0.25</option>
+            <option>0.125</option>
+          </select>
+        </div>
+      </section>
+    </template>
+    <dialog id="manual">
+      <h2>模型工坊</h2>
+      <p>
+        点选部件的顶面。滚轮向上，顶面向外增加一格。向下滚动，顶面向内收缩一格，底面始终固定。不能收缩到零。
+      </p>
+      <p>
+        滚轮和尺寸输入都会同步调整侧面的取图范围，保持纹理像素大小。碰到贴图边缘时，取图范围会平移。整张贴图仍不够时，请另加方块。
+      </p>
+      <p>
+        坐标以部件的最小角为原点。尺寸从这个角向正方向延伸。16
+        个单位等于一个方块。旋转沿用原有轴心，新旋转默认以部件中心为轴心。
+      </p>
+      <p>
+        左键单击选面，Alt + 左键选整个部件。按住
+        Shift，用左键拖动部件，沿最接近屏幕的坐标平面移动。改变视角即可换平面。吸附步长决定每格的距离。按 Esc
+        取消拖动或清空选择。单击空白处也能取消选择。
+      </p>
+      <p>
+        左键或中键拖动旋转视角，每档 5°。未选中或选中整个部件时，滚轮缩放视图。按住 Shift
+        滚动时始终缩放视图，每档
+        10%。箭头标示面朝向，圆点表示朝向你，叉号表示背向你。右键拖动平移，双击空白恢复视角。眼睛只影响预览。可撤销最近
+        50 步。
+      </p>
+      <p>
+        右键空白处可添加方块。右键选中的面或部件，可以批注、换贴图、复制或删除。复制和删除始终作用于整个部件。修改意见框写整体建议。单击批注定位到部件。批注只在本次编辑中保留，请在重新打开文件前复制或发送。
+      </p>
+      <p id="manualSave">保存只写当前模型 JSON。其他应用修改文件时，编辑器会停止写入。</p>
+      <p>
+        编辑器从当前模组读取父模型和贴图。首次修改继承部件会写入子模型的
+        elements。粉黑格表示未找到贴图。这里的光照是预览效果。
+      </p>
+      <p>
+        四视图从左到右、从上到下依次为立体、正面、侧面、背面斜视。批注附有部件和坐标。面的批注还会标明方向。
+      </p>
+      <button id="closeHelp" class="primary">知道了</button>
+    </dialog>
+  </body>
+</html>

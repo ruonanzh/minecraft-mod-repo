@@ -59,6 +59,7 @@ Local art guides
 - [Vanilla textures and color changes](art/vanilla-textures.md) covers local search, models, masks, gradients, batch edits and inner outlines.
 - [Item icons](art/item-style.md) covers silhouettes, layers, transparency and inventory scale.
 - [Block textures](art/block-style.md) covers tiling, seams, face direction and cube previews.
+- [Static models](art/models.md) covers model JSON, local textures, UV density, preview angles and editable links.
 - [Optional pixel grids](art/pixel-grid.md) covers palette keys, shading, previews and PNG export.
 
 - [Textures](wiki/neoforged/versioned_docs/version-1.21.1/resources/client/textures.md) — Choose PNG dimensions and configure animation frames and timing in texture `.mcmeta` files.

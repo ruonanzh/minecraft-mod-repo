@@ -243,7 +243,34 @@ controls.push(first, second, single);
 reload("r8", "<body></body>");
 const absolute = "D:\\test folder\\" + pagePath.replaceAll("/", "\\");
 message({type:"editor:init", writable:true, file:{path:absolute}});
+assert.equal(outgoing.at(-1).type, "editor:readFile");
+assert.equal(outgoing.at(-1).path, undefined, "read the opened page, not a mod-relative asset");
 message({type:"editor:fileContent", requestId:outgoing.at(-1).requestId, revision:"r9", data:"<body></body>"});
+const model = "src/main/resources/assets/lantern/models/block/hanging/lamp.json";
+function clickLink(href) {
+  const start = outgoing.length;
+  let prevented = false;
+  const anchor = { getAttribute: () => href };
+  get("page").listeners.get("click")({
+    target: { closest: selector => selector === "a[href]" ? anchor : null },
+    preventDefault() { prevented = true; },
+  });
+  return { prevented, opened: outgoing.slice(start).filter(m => m.type === "editor:openFile").map(m => m.path) };
+}
+for (const href of ["../" + model, "your_mods/Waystation%20Lamp/" + model]) {
+  assert.deepEqual(clickLink(href), { prevented: true, opened: [model] }, href);
+}
+assert.equal(manifest.readScope, "mod");
+for (const href of [
+  "your_mods/other/" + model,
+  "../../other/" + model,
+  "../" + model.replace("hanging", "%2e%2e"),
+  "../" + model.replace("models", "blockstates"),
+  "https://example.com/" + model,
+]) {
+  assert.deepEqual(clickLink(href), { prevented: true, opened: [] }, href);
+}
+assert.deepEqual(clickLink("#notes"), { prevented: false, opened: [] });
 second.checked = single.checked = true;
 const round = async revision => {
   const pending = get("save").listeners.get("click")();

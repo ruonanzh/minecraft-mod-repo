@@ -30,6 +30,8 @@ The editor follows the host language (`zh-CN`, `en-US` or `zh-TW`). Write the pa
 4. Include a named textarea with four rows for comments. Keep control names stable across revisions.
 5. Show only choices relevant to this request. Explain what the player will notice for each choice.
 6. For a result, distinguish the isolated check from installation and play. Include a field for the next request.
+7. Link each finished model JSON on the result page with a localized label. Use the HTML link from `preview_model`.
+   Example from `.preview/`: `<a href="../src/main/resources/assets/example/models/block/vase.json">Vase model</a>`.
 
 ## Checkbox values
 

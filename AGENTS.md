@@ -9,8 +9,10 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `reference/` contains the Hello Pi and Waystation Lamp example mods.
 - [The documentation index](docs/INDEX.md) links to the task wiki, tool references and optional examples.
 - `editors/minecraft_recipe/` opens recipe source files in bound projects.
+- `editors/minecraft_model/` opens editable model JSON files from chat and result pages.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `item-icon` and `block-texture` cover artwork.
+- `block-model` covers static models. `preview_model` renders local model views and returns links to the source JSON.
 - `find_game_asset` locates vanilla textures and models. `process_2d_asset` recolors and outlines PNG files.
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.

@@ -17,6 +17,8 @@ For an existing mod, implement clear change requests directly. Ask only about am
 
 Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
 For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
+For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
+For a model alone, deliver the editable artwork and result page. Runtime setup, builds and gameplay checks apply to playable mods.
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.
@@ -42,6 +44,7 @@ Distinguish setup errors from gameplay failures. Correct the cause within scope.
 If evidence remains incomplete, identify the unverified behavior and withhold installation.
 
 Use `mod-page` to report observations and limits. Link the result in chat.
+Link each finished model JSON in chat and on the result page.
 For editable recipes, identify the source file on the page and link it directly in chat using `how-to-speak`.
 Use its full workspace-relative path under `your_mods/`. A saved edit needs fresh build and test evidence.
 For requested installation, use `mod-installer`.

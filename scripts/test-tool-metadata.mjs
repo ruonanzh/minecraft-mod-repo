@@ -6,6 +6,7 @@ const topics = {
   "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i],
   "process-2d-asset": [/map/, /hue/, /gradient/, /mask/, /outline/],
   "preview-art": [/PNG/, /grid/, /cube/, /out/],
+  "preview-model": [/JSON/i, /four/i, /bottom/i, /links/i],
   "render-art-card": [/feedback/, /PNG/, /id/, /consumeFeedback/],
   "check-game-paths": [/planned/, /actual/, /read.only|without writing/i],
   "try-set-game-dir": [/default/, /workspace state/],

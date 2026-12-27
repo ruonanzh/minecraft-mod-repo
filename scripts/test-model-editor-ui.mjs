@@ -1,0 +1,143 @@
+// Chrome, with the sibling pi-desktop development dependencies.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(new URL("../../pi-desktop/package.json", import.meta.url))(
+  "playwright-core",
+);
+const source = new URL("../editors/minecraft_model/", import.meta.url);
+const png = readFileSync(
+  new URL(
+    "../reference/pi-lamp/src/main/resources/assets/pi_lamp/textures/block/copper.png",
+    import.meta.url,
+  ),
+  "base64",
+);
+const base = {
+  elements: [
+    {
+      name: "Table",
+      from: [2, 4, 3],
+      to: [14, 7, 13],
+      faces: {
+        north: { uv: [0, 0, 12, 3], texture: "#side", neoforge_data: { block_light: 8 } },
+        east: { texture: "#side" },
+      },
+    },
+  ],
+};
+const file = {
+  parent: "woods:block/table",
+  textures: { side: "woods:block/copper" },
+  custom: { flag: true },
+};
+const filePath = "your_mods/woods/src/main/resources/assets/woods/models/item/desk.json";
+const browser = await chromium.launch({ channel: "chrome", args: ["--disable-webgl"] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } }),
+    errors = [];
+  page.setDefaultTimeout(3800);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (r) => {
+    const name = new URL(r.request().url()).pathname.slice(1);
+    if (name === "host")
+      return r.fulfill({
+        contentType: "text/html",
+        body: '<iframe style="width:100%;height:98vh" sandbox="allow-scripts" src="index.html"></iframe>',
+      });
+    if (!["index.html", "app.js", "style.css"].includes(name)) return r.abort();
+    return r.fulfill({ path: fileURLToPath(new URL(name, source)) });
+  });
+  await page.goto("https://model.invalid/host");
+  await page.evaluate(
+    ({ file, base, png, filePath }) => {
+      window.disk = file;
+      window.version = 1;
+      window.saveCount = 0;
+      const iframe = document.querySelector("iframe");
+      window.send = (type, payload = {}) => iframe.contentWindow.postMessage({ type, ...payload }, "*");
+      window.init = () => send("editor:init", { file: { path: filePath }, writable: true });
+      addEventListener("message", ({ data: m }) => {
+        const { path, requestId } = m;
+        if (m.type === "editor:readFile") {
+          const d = !path
+            ? disk
+            : path === "src/main/resources/assets/woods/models/block/table.json"
+              ? base
+              : path === "src/main/resources/assets/woods/textures/block/copper.png"
+                ? png
+                : null;
+          if (!d) return send("editor:error", { requestId, code: "MISSING" });
+          send("editor:fileContent", {
+            requestId,
+            revision: String(version),
+            encoding: d === png ? "base64" : "utf8",
+            data: d === png ? d : JSON.stringify(d),
+          });
+        } else if (m.type === "editor:save") {
+          if (m.baseRevision !== String(version))
+            return send("editor:error", { requestId, code: "CONFLICT" });
+          window.disk = JSON.parse(m.data);
+          window.saveCount++;
+          send("editor:saved", { revision: String(++version), requestId });
+        } else if (m.type === "editor:sendPrompt") {
+          window.feedback = m.text;
+          send("editor:sent", { requestId });
+        }
+      });
+      init();
+    },
+    { file, base, png, filePath },
+  );
+  const frame = page.frameLocator("iframe");
+  const click = (sel) => frame.locator(sel).click();
+  const value = async (n) => {
+    const field = frame.locator("#size0");
+    await field.fill(String(n));
+    await field.press("Enter");
+  };
+  await frame.locator('body[data-ready="1"][data-textures="1"]').waitFor();
+  await click('[data-part="0"]');
+  await value(13);
+  await click("#undo");
+  assert.equal(await frame.locator("#size0").inputValue(), "12");
+  await click("#redo");
+  await click("#save");
+  await page.waitForFunction(() => window.saveCount === 1);
+  const expected = structuredClone({ ...file, ...base });
+  expected.elements[0].to[0] = 15;
+  expected.elements[0].faces.north.uv[2] = 13;
+  assert.deepEqual(await page.evaluate(() => window.disk), expected);
+  await click("#one");
+  await click("#annotate");
+  await frame.locator("#commentText").fill("Use brass here");
+  await click("#commentOK");
+  await click("#share");
+  await page.waitForFunction(() => window.feedback);
+  const feedback = await page.evaluate(() => window.feedback);
+  assert.ok(feedback.includes(filePath));
+  assert.match(feedback, /north/);
+  assert.match(feedback, /Use brass here/);
+  await page.evaluate(() => {
+    window.disk.elements[0].name = "Revised";
+    version++;
+    send("editor:fileChanged");
+  });
+  await frame.locator("[data-part]").filter({ hasText: "Revised" }).waitFor();
+  await click('[data-part="0"]');
+  await value(11);
+  await page.evaluate(() => {
+    version++;
+    send("editor:fileChanged");
+  });
+  await frame.locator("#warn").filter({ hasText: "原文件已变动" }).waitFor();
+  assert.ok(await frame.locator("#save").isDisabled());
+  assert.equal(await frame.locator("#size0").inputValue(), "11");
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS sandbox model editor, local parent and PNG, resize, undo, save, feedback, refresh and conflict",
+  );
+} finally {
+  await browser.close();
+}

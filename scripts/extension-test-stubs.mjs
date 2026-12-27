@@ -3,6 +3,8 @@ import { registerHooks } from "node:module";
 const schema = (kind) => (options) => ({ kind, ...options });
 export const Type = {
   Object: schema("Object"),
+  Record: (keys,values,options)=>({kind:"Record",keys,values,...options}),
+  Array: (items, options) => ({kind:"Array",items,...options}),
   String: schema("String"),
   Boolean: schema("Boolean"),
   Number: schema("Number"),

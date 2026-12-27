@@ -1,0 +1,349 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
+import { zip } from "./mod-artifact-fixture.mjs";
+import { importTestExtension } from "./extension-test-stubs.mjs";
+import { setGameDir } from "../.pi/lib/game-paths.ts";
+import { encodePng, decodePng } from "../.pi/lib/png.ts";
+
+const hash = (b) => createHash("sha1").update(b).digest("hex");
+const pixels = (width, rgba) =>
+  encodePng({
+    width,
+    height: rgba.length / 4 / width,
+    rgba: Buffer.from(rgba),
+  });
+const sample = pixels(3, [255, 0, 0, 255, 255, 0, 0, 128, 99, 99, 99, 255]);
+function put(f, b) {
+  fs.mkdirSync(dirname(f), { recursive: true });
+  fs.writeFileSync(f, b);
+}
+async function setup(t, kind = "find") {
+  const cwd = fs.mkdtempSync(join(tmpdir(), "mc-art-index-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const mod = join(cwd, "your_mods/demo"),
+    root = join(cwd, "launcher"),
+    base = "1.21.1";
+  put(join(mod, "a.png"), sample);
+  const parts = {
+    "lang/en_us.json": JSON.stringify({
+      "item.minecraft.ruby": "Red Ruby",
+      "item.minecraft.gem": "Ruby Gem",
+      "block.minecraft.end": "End",
+      "block.minecraft.pillar": "Oak Pillar",
+    }),
+    "textures/item/ruby.png": sample,
+    "textures/item/gem.png": sample,
+    "textures/block/side.png": sample,
+    "textures/block/pillar_top.png": sample,
+    "textures/block/end.png": sample,
+    "textures/block/end.png.mcmeta": '{"animation":{}}',
+    "models/block/column.json": JSON.stringify({
+      textures: { particle: "#side", alias: "#end" },
+      elements: [
+        {
+          faces: {
+            up: { texture: "#alias" },
+            north: { texture: "#side", tintindex: 0 },
+          },
+        },
+      ],
+    }),
+    "models/block/pillar.json": JSON.stringify({
+      parent: "minecraft:block/column",
+      textures: {
+        end: "block/end",
+        side: "minecraft:block/side",
+        cap: "block/pillar_top",
+      },
+    }),
+    "models/item/pillar.json": JSON.stringify({ parent: "block/pillar" }),
+    "models/item/loop.json": JSON.stringify({ parent: "item/loop" }),
+    "models/item/alt.json": JSON.stringify({
+      textures: { layer0: "item/ruby" },
+      overrides: [{ predicate: { time: 1 }, model: "item/pillar" }],
+    }),
+    "models/item/bad.json": JSON.stringify({ textures: { a: "#b", b: "#a" } }),
+    "blockstates/pillar.json": JSON.stringify({
+      variants: { "axis=y": { model: "block/pillar" } },
+    }),
+  };
+  const jar = zip(
+    Object.fromEntries(
+      Object.entries(parts).map(([k, v]) => ["assets/minecraft/" + k, v]),
+    ),
+  );
+  put(join(root, "launcher_profiles.json"), '{"profiles":{}}');
+  const version = join(root, "versions", base, base);
+  put(version + ".jar", jar);
+  put(
+    version + ".json",
+    JSON.stringify({
+      id: base,
+      assetIndex: { id: "17" },
+      downloads: { client: { size: jar.length, sha1: hash(jar) } },
+    }),
+  );
+  const zh = JSON.stringify({
+      "item.minecraft.ruby": "红宝石",
+      "item.minecraft.gem": "铁矿石",
+      "block.minecraft.pillar": "橡木柱",
+    }),
+    h = hash(zh);
+  put(
+    join(root, "assets/indexes/17.json"),
+    JSON.stringify({ objects: { "minecraft/lang/zh_cn.json": { hash: h } } }),
+  );
+  const language = join(root, "assets/objects", h.slice(0, 2), h);
+  put(language, zh);
+  setGameDir(cwd, { path: root });
+  const ctx = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [
+        { type: "custom", customType: "mod", data: { modPath: mod } },
+      ],
+    },
+  };
+  const ext = await importTestExtension(
+    kind === "find"
+      ? "../.pi/extensions/find-game-asset.ts"
+      : "../.pi/extensions/process-2d-asset.ts",
+  );
+  let tool;
+  ext.default({ registerTool: (x) => (tool = x) });
+  const run = (args, c = ctx) =>
+    tool.execute("test", args, undefined, undefined, c);
+  return {
+    cwd,
+    mod,
+    language,
+    run,
+    empty: { cwd, sessionManager: { getEntries: () => [] } },
+    read: (f) => decodePng(fs.readFileSync(join(mod, f))).rgba,
+  };
+}
+test("search supports both languages, typo, resource keys and missing optional locale", async (t) => {
+  const { run, language, empty } = await setup(t);
+  for (const query of [
+    "红宝石",
+    "red ruby",
+    "red rubi",
+    "minecraft:item/ruby",
+    "item/ruby",
+  ]) {
+    const r = await run({ action: "search", query }, empty);
+    assert.equal(r.details.items[0].key, "item/ruby", query);
+  }
+  const results = (
+    await run({ action: "search", query: "橡木柱", type: "block" })
+  ).details.items;
+  assert.equal(results.length, 3);
+  assert.equal(results[0].key, "block/pillar_top");
+  assert(results[0].models.includes("block/pillar"));
+  assert.deepEqual(
+    (await run({ action: "search", query: "zzzzzzzzz" })).details.items,
+    [],
+  );
+  assert.deepEqual(
+    (await run({ action: "search", query: "红宝石" })).details.items.map(
+      (x) => x.key,
+    ),
+    ["item/ruby"],
+  );
+  assert.deepEqual(
+    (await run({ action: "search", query: "item/ruby" })).details.items.map(
+      (x) => x.key,
+    ),
+    ["item/ruby"],
+  );
+  assert.deepEqual(
+    (await run({ action: "search", query: "red unrelated" })).details.items,
+    [],
+  );
+  fs.unlinkSync(language);
+  assert.equal(
+    (await run({ action: "search", query: "Red Ruby" })).details.chinese,
+    false,
+  );
+});
+test("model parents, face aliases, tint indices, state variants, overrides and cycles", async (t) => {
+  const { run } = await setup(t);
+  const model = async (key) => (await run({ action: "model", key })).details;
+  const r = await model("minecraft:item/pillar");
+  assert.equal(r.textures.particle, "block/side");
+  assert.equal(r.textures.alias, "block/end");
+  assert(
+    r.faces.some(
+      (f) =>
+        f.face === "north" && f.texture === "block/side" && f.tintindex === 0,
+    ),
+  );
+  assert(r.faces.some((f) => f.face === "up" && f.texture === "block/end"));
+  assert.equal((await model("item/alt")).overrides[0].model, "item/pillar");
+  assert(
+    (await model("block/pillar")).variants.some(
+      (v) => v.model === "block/pillar",
+    ),
+  );
+  for (const key of ["item/bad", "item/loop"])
+    await assert.rejects(model(key), /cycle/i);
+});
+test("numbered preview, metadata and lossless batch extraction stay in the mod", async (t) => {
+  const { run, cwd, empty } = await setup(t),
+    keys = ["item/ruby", "block/end"];
+  const r = await run({ action: "preview", keys }, empty);
+  assert.equal(r.structuredContent.image.type, "image");
+  assert.equal(r.details.items[1].position, 2);
+  assert.equal(
+    (await run({ action: "info", key: keys[0] })).details.items[0].width,
+    3,
+  );
+  await assert.rejects(
+    run({ action: "extract", key: keys[0] }, empty),
+    /NO_BOUND_MOD/,
+  );
+  await assert.rejects(run({ action: "batch", keys: [...keys, "../bad"] }));
+  const batch = await run({ action: "batch", keys });
+  for (const item of batch.details.items)
+    assert.deepEqual(fs.readFileSync(join(cwd, item.png)), sample);
+  assert.equal(
+    fs.readFileSync(join(cwd, batch.details.items[1].png + ".mcmeta"), "utf8"),
+    '{"animation":{}}',
+  );
+  const again = await run({ action: "extract", key: keys[0] });
+  assert(again.details.items[0].cacheHit);
+  put(join(cwd, again.details.items[0].png), "edited");
+  await assert.rejects(run({ action: "extract", key: keys[0] }), /conflict/i);
+});
+test("recolor uses exact maps, hue or gradients and respects transparent mask pixels", async (t) => {
+  const { mod, read, run } = await setup(t, "process");
+  put(join(mod, "mask.png"), pixels(3, [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]));
+  const color = (args) =>
+    run({ action: "recolor", source: "a.png", out: "out.png", ...args });
+  const r = await color({
+    mode: "map",
+    map: { "#FF0000": "#0000FF" },
+    mask: "mask.png",
+  });
+  assert.equal(r.details.items[0].changed, 1);
+  assert.deepEqual(
+    [...read("out.png")],
+    [255, 0, 0, 255, 0, 0, 255, 128, 99, 99, 99, 255],
+  );
+  await color({ mode: "hue", targetColor: "#00CC00" });
+  assert.deepEqual(
+    [...read("out.png")],
+    [0, 255, 0, 255, 0, 255, 0, 128, 99, 99, 99, 255],
+  );
+  await color({ mode: "gradient", gradient: ["#000000", "#0000FF"] });
+  assert.deepEqual([...read("out.png").slice(-4)], [0, 0, 99, 255]);
+  await assert.rejects(color({ mode: "hue", targetColor: "#aaaaaa" }), /gray/);
+  put(join(mod, "bad.png"), pixels(1, [1, 2, 3, 255]));
+  await assert.rejects(
+    color({ mode: "map", map: { "#FF0000": "#FFFFFF" }, mask: "bad.png" }),
+    /MASK/,
+  );
+  assert.deepEqual(fs.readFileSync(join(mod, "a.png")), sample);
+});
+test("batch supports separate outputs, metadata, preflight and path protection", async (t) => {
+  const { run, mod } = await setup(t, "process");
+  put(join(mod, "a.png.mcmeta"), "{}");
+  const job = (out) => ({
+    source: "a.png",
+    mode: "hue",
+    targetColor: "#3388FF",
+    out,
+  });
+  const batch = (jobs) => run({ action: "batch", jobs });
+  for (const bad of [
+    "../no.png",
+    "your_mods/other/b.png",
+    "a.png",
+    "your_mods/demo/b.png",
+  ]) {
+    await assert.rejects(batch([job("b.png"), job(bad)]));
+    assert(!fs.existsSync(join(mod, "b.png")));
+  }
+  await assert.rejects(
+    batch([job("b.png"), { ...job("c.png"), mask: "missing.png" }]),
+  );
+  assert(!fs.existsSync(join(mod, "b.png")));
+  const r = await batch([job("b.png"), job("your_mods/demo/c.png")]);
+  assert.equal(r.details.items.length, 2);
+  assert.equal(fs.readFileSync(join(mod, "b.png.mcmeta"), "utf8"), "{}");
+});
+test("uniform and adaptive inner outlines use one Minecraft pixel without changing alpha", async (t) => {
+  const { mod, read, run } = await setup(t, "process");
+  put(
+    join(mod, "square.png"),
+    pixels(3, Array(9).fill([200, 100, 50, 128]).flat()),
+  );
+  for (const outline of ["uniform", "adaptive"]) {
+    await run({
+      action: "outline",
+      source: "square.png",
+      out: "edge.png",
+      outline,
+    });
+    const buf = read("edge.png");
+    assert.equal(buf[16], 200);
+    assert(buf[0] < 200);
+    assert.equal(buf[3], 128);
+    assert.equal(buf.length, 36);
+  }
+});
+
+test("animation outlines stop at frame edges and preserve metadata and partial alpha", async (t) => {
+  const { run, mod, read } = await setup(t, "process");
+  put(
+    join(mod, "sheet.png"),
+    pixels(3, Array(18).fill([100, 110, 200, 160]).flat()),
+  );
+  const metadata = '{"animation":{"frametime":3}}';
+  put(join(mod, "sheet.png.mcmeta"), metadata);
+  await run({
+    action: "outline",
+    outline: "uniform",
+    source: "sheet.png",
+    out: "lined.png",
+  });
+  const out = read("lined.png");
+  for (let y = 0; y < 6; y++) {
+    const i = 4 * (3 * y + 1);
+    assert.equal(out[i], y % 3 === 1 ? 100 : 52);
+    assert.equal(out[i + 3], 160);
+  }
+  assert.equal(
+    fs.readFileSync(join(mod, "lined.png.mcmeta"), "utf8"),
+    metadata,
+  );
+});
+test("unbound lookup, linked output and bad masks report failures without writing", async (t) => {
+  const { run, cwd, mod } = await setup(t);
+  fs.unlinkSync(join(cwd, ".gamer-agent.local.json"));
+  const failure = await run({ action: "search", query: "ruby" });
+  assert.equal(failure.details.status, "FAIL");
+  assert.match(failure.content[0].text, /NEXT:/);
+  const work = await setup(t, "process");
+  fs.symlinkSync(mod, join(work.mod, "outside"), "junction");
+  await assert.rejects(
+    work.run({ action: "outline", source: "a.png", out: "outside/file.png" }),
+    /link|junction/,
+  );
+  assert.equal(fs.existsSync(join(mod, "file.png")), false);
+});
+test("both art skills cover searching, recoloring and an original drawing option", () => {
+  for (const name of ["item-icon", "block-texture"]) {
+    const s = fs.readFileSync(
+      join(import.meta.dirname, "../.pi/skills", name, "SKILL.md"),
+      "utf8",
+    );
+    assert.match(s, /find_game_asset/);
+    assert.match(s, /process_2d_asset/);
+    assert.match(s, /draw/i);
+  }
+});

@@ -29,4 +29,6 @@ Paths for `input`, `out`, `top` and `right` can start at the bound mod or the wo
 For a mod named `example`, `.preview/icon.png` and `your_mods/example/.preview/icon.png` refer to the same file.
 Export writes the original dimensions regardless of the preview scale. A new export replaces the destination.
 The reader accepts noninterlaced PNGs with 1-, 2-, 4- or 8-bit indexed color or 8-bit RGB or RGBA. Indexed colors retain palette transparency.
+Grayscale PNGs support 1, 2, 4, 8 and 16 bits. Grayscale with alpha supports 8 and 16 bits per channel.
+Previews and processed PNGs use 8-bit RGBA.
 Views include `original`, `zoom`, `inventory`, `tile` and `cube`. No view creates a delivery page.

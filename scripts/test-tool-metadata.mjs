@@ -3,6 +3,8 @@ import test from "node:test";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 
 const topics = {
+  "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i],
+  "process-2d-asset": [/map/, /hue/, /gradient/, /mask/, /outline/],
   "preview-art": [/PNG/, /grid/, /cube/, /out/],
   "render-art-card": [/feedback/, /PNG/, /id/, /consumeFeedback/],
   "check-game-paths": [/planned/, /actual/, /read.only|without writing/i],

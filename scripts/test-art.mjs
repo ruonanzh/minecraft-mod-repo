@@ -336,6 +336,7 @@ test("preview errors identify the parameter and recovery without writing outside
 function indexedPng({
   width = 1,
   depth = 4,
+  type = 3,
   rows = [[0, 0]],
   palette = [20, 30, 40, 228, 124, 15],
   alpha,
@@ -344,7 +345,7 @@ function indexedPng({
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(rows.length, 4);
-  header.set([depth, 3, 0, 0, interlace], 8);
+  header.set([depth, type, 0, 0, interlace], 8);
   function chunk(name, bytes) {
     const data = Buffer.concat([Buffer.from(name), Buffer.from(bytes)]);
     const length = Buffer.alloc(4);
@@ -363,6 +364,44 @@ function indexedPng({
   ]);
 }
 
+test("grayscale, transparency keys and grayscale alpha preserve sample range", () => {
+  for (const [depth, row, mid] of [
+    [1, [0x40], 0],
+    [2, [0x70], 85],
+    [4, [0x8f], 136],
+    [8, [101, 255], 101],
+    [16, [0x80, 0, 255, 255], 128],
+  ]) {
+    const png = indexedPng({
+      width: 2,
+      depth,
+      type: 0,
+      rows: [[0, ...row]],
+      palette: null,
+      alpha: [0, 0],
+    });
+    assert.deepEqual(
+      [...decodePng(png).rgba],
+      [mid, mid, mid, mid === 0 ? 0 : 255, 255, 255, 255, 255],
+    );
+  }
+  for (const [depth, row] of [
+    [8, [90, 121]],
+    [16, [90, 90, 121, 121]],
+  ]) {
+    const png = indexedPng({
+      depth,
+      type: 4,
+      rows: [[0, ...row]],
+      palette: null,
+    });
+    assert.deepEqual([...decodePng(png).rgba], [90, 90, 90, 121]);
+  }
+  assert.throws(
+    () => decodePng(indexedPng({ type: 4, depth: 2, palette: null })),
+    /bit depth/,
+  );
+});
 test("indexed PNG rows restart on byte boundaries at all four bit depths", () => {
   const dark = [20, 30, 40, 160];
   const orange = [228, 124, 15, 255];

@@ -11,9 +11,17 @@ Match the block state and model to each visible face. Check UVs, rotation, share
 Check the current PNG and matching resource pack. For new vanilla-style art, start at 16 by 16 pixels unless the target suggests another size.
 See [block style](../../../docs/art/block-style.md) for visual considerations.
 
-## Draw the artwork
+## Choose the artwork
 
-Draw the requested artwork yourself. Choose your own drawing method. For a character grid, see docs/art/pixel-grid.md.
+Prefer a suitable vanilla texture when it fits the player's request.
+Use `find_game_asset` to locate or compare candidates by shape and purpose, even when the colors differ.
+Match the material and how the faces meet. Inspect model face assignments, tint, variants and rotation.
+Reuse the original resource key if the appearance already fits.
+For color changes, prefer `process_2d_asset` on a copy. A mask can protect unrelated details.
+See [vanilla textures and color changes](../../../docs/art/vanilla-textures.md) for model lookup, batch edits and outlines.
+
+For an original design or a missing match, draw the artwork yourself. Choose your own drawing method.
+For a character grid, see [pixel grids](../../../docs/art/pixel-grid.md).
 Keep related faces together when they share edges or direction.
 
 For revisions, start from the current image and apply the player's feedback. Preserve unrelated edits.

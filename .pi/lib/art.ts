@@ -69,7 +69,7 @@ export async function artFiles(ctx: ExtensionContext, previewParams?: Preview) {
   const display = (path: string) =>
     relative(files.workspace, path).split(sep).join("/");
   const root = display(files.mod);
-  type Field = "input" | "out" | "top" | "right";
+  type Field = "input" | "out" | "top" | "right" | "mask";
   async function access<T>(
     field: Field,
     raw: string,
@@ -151,7 +151,7 @@ export async function artFiles(ctx: ExtensionContext, previewParams?: Preview) {
         fail(
           "ART_PNG",
           "cannot decode " + name + ": " + err.message,
-          "Use a noninterlaced PNG with 1-, 2-, 4- or 8-bit indexed color or 8-bit RGB or RGBA.",
+          "Use a noninterlaced indexed, grayscale, grayscale-alpha, 8-bit RGB or 8-bit RGBA PNG.",
         );
       throw e;
     }

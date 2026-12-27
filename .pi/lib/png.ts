@@ -7,7 +7,7 @@ export interface PngImage {
 }
 
 export interface DecodedPng extends PngImage {
-  colorType: 2 | 3 | 6;
+  colorType: 0 | 2 | 3 | 4 | 6;
 }
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -89,6 +89,9 @@ export function decodePng(buf: Buffer): DecodedPng {
     } else if (type === "tRNS" && ihdr?.colorType === 3) {
       if (!palette || transparency || idat.length) throw new Error("invalid indexed PNG transparency table");
       transparency = data;
+    } else if (type === "tRNS" && ihdr?.colorType === 0) {
+      if (transparency || idat.length || data.length !== 2) throw new Error("invalid grayscale transparency");
+      transparency = data;
     } else if (type === "IDAT") idat.push(data);
     else if (type === "IEND") break;
     at += 12 + len;
@@ -97,15 +100,16 @@ export function decodePng(buf: Buffer): DecodedPng {
   const { width, height, bitDepth, colorType, interlace } = ihdr;
   checkDimensions(width, height);
   if (interlace) throw new Error("interlaced PNG is not supported");
-  if (colorType !== 6 && colorType !== 2 && colorType !== 3) {
-    throw new Error(`only RGB, RGBA and indexed PNG are supported, got colorType ${colorType}`);
+  if (colorType !== 6 && colorType !== 2 && colorType !== 3 && colorType !== 0 && colorType !== 4) {
+    throw new Error(`unsupported PNG colorType ${colorType}`);
   }
-  if (colorType === 3 ? ![1, 2, 4, 8].includes(bitDepth) : bitDepth !== 8) {
+  const depths = {0:[1,2,4,8,16],2:[8],3:[1,2,4,8],4:[8,16],6:[8]};
+  if (!depths[colorType].includes(bitDepth)) {
     throw new Error(`unsupported bit depth ${bitDepth} for PNG colorType ${colorType}`);
   }
   if (idat.length === 0) throw new Error("no IDAT");
 
-  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 1;
+  const channels = {0:1,2:3,3:1,4:2,6:4}[colorType];
   const bpp = Math.ceil(channels * bitDepth / 8);
   const stride = Math.ceil(width * channels * bitDepth / 8);
   const expected = ihdr.height * (stride + 1);
@@ -136,6 +140,27 @@ export function decodePng(buf: Buffer): DecodedPng {
       else if (filter !== 0) throw new Error(`unknown row filter ${filter}`);
       cur[x] = value & 0xff;
     }
+  }
+
+  if (colorType === 0 || colorType === 4) {
+    const rgba = Buffer.alloc(width * height * 4);
+    const max = (1 << bitDepth) - 1;
+    const key = transparency?.readUInt16BE();
+    if (key !== undefined && key > max) throw Error("invalid grayscale transparency");
+    const sample = (row:number, n:number) => {
+      const bit = n * bitDepth;
+      const offset = row + Math.floor(bit / 8);
+      return bitDepth === 16 ? out.readUInt16BE(offset) : (out[offset] >> (8 - bitDepth - bit % 8)) & max;
+    };
+    for (let y=0; y<height; y++) {
+      for(let x=0; x<width; x++) {
+        const v=sample(y*stride,x*channels);
+        const at=(y*width+x)*4;
+        rgba[at]=rgba[at+1]=rgba[at+2]=Math.round(255*v/max);
+        rgba[at+3]=colorType===4?Math.round(255*sample(y*stride,x*channels+1)/max):v===key?0:255;
+      }
+    }
+    return {width,height,colorType,rgba};
   }
 
   if (colorType === 3) {

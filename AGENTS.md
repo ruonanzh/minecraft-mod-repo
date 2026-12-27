@@ -11,6 +11,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `editors/minecraft_recipe/` opens recipe source files in bound projects.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `item-icon` and `block-texture` cover artwork.
+- `find_game_asset` locates vanilla textures and models. `process_2d_asset` recolors and outlines PNG files.
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.
 - `editors/minecraft_mod_page/` handles feedback on pages in the bound mod directory under `.preview/`.

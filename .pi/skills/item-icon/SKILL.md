@@ -15,9 +15,14 @@ See [item style](../../../docs/art/item-style.md) for visual considerations.
 
 Use `subagent` with `item-artist`. Send independent assets in parallel with `tasks`, one artist per asset.
 Keep aligned layers together.
-Describe the look, dimensions, mod path, output path and purpose of any references in the task.
-For a revision, include the latest PNG path and player feedback. Preserve unrelated edits.
-Leave technique to the artist. Exchange paths and observations in conversation.
+
+Pass the player's visual request in their own words.
+Include only required dimensions, output paths and supplied references.
+
+Leave unspecified visual details and drawing methods to the artist.
+Do not repeat the artist's instructions.
+
+For revisions, include the current image and the player's feedback.
 
 ## Review and delivery
 

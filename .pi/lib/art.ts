@@ -1,6 +1,13 @@
 import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { dirname, resolve, extname } from "node:path";
+import {
+  dirname,
+  resolve,
+  extname,
+  relative,
+  sep,
+  isAbsolute,
+} from "node:path";
 import { boundModDirectory } from "./bound-mod.ts";
 import { readParentMod, isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { safe } from "./runtime-files.ts";
@@ -77,14 +84,109 @@ export type Preview = {
 export async function preview(ctx: ExtensionContext, p: Preview) {
   const files = await artFiles(ctx);
   const view = p.view ?? "zoom";
-  async function source() {
-    if (p.input.toLowerCase().endsWith(".png")) {
-      if (p.out || p.sprite) throw Error("SPRITE_INPUT_REQUIRED");
-      return files.png(p.input);
+  const display = (path: string) =>
+    relative(files.workspace, path).split(sep).join("/");
+  const root = display(files.mod);
+  type Field = "input" | "out" | "top" | "right";
+  async function access<T>(
+    field: Field,
+    raw: string,
+    action: (target: string) => Promise<T>,
+  ) {
+    // Reserve your_mods for workspace paths, even when the named mod is missing.
+    const path = raw.replaceAll("\\", "/");
+    const base = /^(?:\.\/+)*your_mods(?:\/|$)/i.test(path)
+      ? files.workspace
+      : files.mod;
+    // ctx.cwd may use the Windows short name of the real workspace.
+    const target =
+      isAbsolute(path) && isWithinDirectory(ctx.cwd, path)
+        ? resolve(files.workspace, relative(ctx.cwd, path))
+        : resolve(base, path);
+    const name = display(target);
+    const extension = extname(target).toLowerCase();
+    const grid = field === "input" && extension === ".sprite";
+    const expected = field === "input" ? ".sprite or .png" : ".png";
+    const example = ".preview/icon" + (grid ? ".sprite" : ".png");
+    const hint = "Use " + example + " or " + root + "/" + example + ".";
+    function fail(code: string, reason: string, next: string): never {
+      throw Error(
+        `${code}: ${field} ${JSON.stringify(raw)} ${reason}\nNEXT: ${next}`,
+      );
     }
-    const grid = await readFile(files.path(p.input, ".sprite"), "utf8");
+    if (!isWithinDirectory(files.mod, target))
+      fail("ART_PATH", "is outside the bound mod " + root + ".", hint);
+    if (!grid && extension !== ".png")
+      fail("ART_PATH", "requires a " + expected + " path.", hint);
+    if (
+      field === "input" &&
+      !grid &&
+      (p.out !== undefined || p.sprite !== undefined)
+    )
+      fail(
+        "SPRITE_INPUT_REQUIRED",
+        "is a PNG. Only grids support out and sprite.",
+        "Omit out and sprite or select a .sprite input.",
+      );
     try {
-      const { sprites } = parseSpriteSheet(grid, p.input);
+      return await action(files.path(target, extension));
+    } catch (e) {
+      const err = e as NodeJS.ErrnoException;
+      if (err.message === "REDIRECTED_RUNTIME_PATH")
+        fail(
+          "ART_PATH",
+          "uses a symbolic link or junction.",
+          "Choose a direct path inside " + root + ".",
+        );
+      if (err.message.startsWith("ART_FILE:"))
+        fail(
+          "ART_FILE",
+          "is a directory, special file or larger than 32 MiB.",
+          "Choose a regular file up to 32 MiB.",
+        );
+      if (err.code === "ENOENT")
+        fail(
+          "ART_NOT_FOUND",
+          "was not found at " + name + ".",
+          "Check the filename and directory under " + root + ".",
+        );
+      if (err.code === "EACCES" || err.code === "EPERM" || err.code === "EBUSY")
+        fail(
+          "ART_ACCESS",
+          "cannot access " + name + " (" + err.code + ").",
+          "Check permissions and close any program locking the file.",
+        );
+      if (err.code === "ENOTDIR")
+        fail("ART_PATH", "has a parent that is not a directory.", hint);
+      if (err.code)
+        fail(
+          "ART_FILE",
+          "failed at " + name + " (" + err.code + ").",
+          "Check the path and filesystem access under " + root + ".",
+        );
+      if (field !== "out" && !grid)
+        fail(
+          "ART_PNG",
+          "cannot decode " + name + ": " + err.message,
+          "Use a noninterlaced 8-bit RGB or RGBA PNG.",
+        );
+      throw e;
+    }
+  }
+  const png = (target: string) => readFile(target).then(decodePng);
+  let input = "";
+  let out: string | undefined;
+  async function source() {
+    const source = await access("input", p.input, async (target) => {
+      input = display(target);
+      if (input.toLowerCase().endsWith(".png")) {
+        return png(target);
+      }
+      return readFile(target, "utf8");
+    });
+    if (typeof source !== "string") return source;
+    try {
+      const { sprites } = parseSpriteSheet(source, input);
       const block = p.sprite
         ? sprites.find((s) => s.name === p.sprite)
         : sprites.length === 1
@@ -100,8 +202,16 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
   }
   const image = await source();
   const data = encodePng(
-    artView(image, view, p.scale, await files.faces(p)),
+    artView(image, view, p.scale, {
+      top: p.top === undefined ? undefined : await access("top", p.top, png),
+      right:
+        p.right === undefined ? undefined : await access("right", p.right, png),
+    }),
   ).toString("base64");
-  if (p.out) await replaceArt(files.path(p.out, ".png"), encodePng(image));
-  return { data, width: image.width, height: image.height, view };
+  if (p.out !== undefined)
+    await access("out", p.out, async (target) => {
+      await replaceArt(target, encodePng(image));
+      out = display(target);
+    });
+  return { data, input, out, width: image.width, height: image.height, view };
 }

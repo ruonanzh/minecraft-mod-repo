@@ -25,7 +25,8 @@ An optional shade line follows the rows. Give the shape, left column, top row, w
 Coordinates start at zero. The keys represent dark, base and light. Shading affects the base key inside the rectangle.
 Shapes include `sphere`, `bevel`, `cylinder_upright` and `cylinder_side`.
 
-The `input` and optional PNG output `out` are workspace-relative paths in the bound mod.
+Paths for `input`, `out`, `top` and `right` can start at the bound mod or the workspace root.
+For a mod named `example`, `.preview/icon.png` and `your_mods/example/.preview/icon.png` refer to the same file.
 Export writes the original dimensions regardless of the preview scale. A new export replaces the destination.
 The reader accepts noninterlaced 8-bit RGB and RGBA PNGs.
 Views include `original`, `zoom`, `inventory`, `tile` and `cube`. No view creates a delivery page.

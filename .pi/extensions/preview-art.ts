@@ -6,7 +6,7 @@ export default function (pi: ExtensionAPI) {
     name: "preview_art",
     label: "Preview art",
     description:
-      "Preview a PNG or .sprite grid from the bound mod. Paths are relative to the workspace. Optional out writes the original grid pixels to a PNG.",
+      "Preview a PNG or .sprite grid from the bound mod. Paths can be relative to the bound mod or the workspace root. Optional out writes the original grid pixels to a PNG.",
     promptSnippet:
       "Inspect pixels, inventory scale, tiling or a cube without creating a card.",
     promptGuidelines: [
@@ -49,14 +49,14 @@ export default function (pi: ExtensionAPI) {
             type: "text" as const,
             text:
               "PASS: " +
-              p.input +
+              details.input +
               " " +
               details.width +
               "x" +
               details.height +
               " view=" +
               details.view +
-              (p.out ? " exported=" + p.out : ""),
+              (details.out ? " exported=" + details.out : ""),
           },
           { type: "image" as const, data, mimeType: "image/png" },
         ],

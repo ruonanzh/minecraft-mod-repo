@@ -230,3 +230,79 @@ test("face selection, tile repetition and lighting variants", async (t) => {
   for (let i = 0; i < 9; i++)
     assert.equal(tile.rgba.readUInt32BE(i * 4), 0x00ff00ff);
 });
+
+test("artists can mix mod and workspace paths without changing the card contract", async (t) => {
+  const { cwd, dir, entry, preview, card } = await setup(t);
+  const parent = join(cwd, "bound.jsonl");
+  await writeFile(parent, JSON.stringify(entry));
+  const child = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession: parent }),
+    },
+  };
+  const input = ".preview/gem.sprite";
+  const out = ".preview/gem.png";
+  const local = await preview({ input, out, view: "zoom", scale: 12 }, child);
+  assert.equal(image(local).width, 48);
+  assert.equal(decodePng(await readFile(join(dir, "gem.png"))).width, 4);
+  const mixed = await preview({ input, out: file + ".png" });
+  assert.deepEqual(image(mixed), image(await preview({ out })));
+  const cube = await preview({
+    input: out,
+    top: "./your_mods/example/.preview/gem.png",
+    right: ".preview\\gem.png",
+    view: "cube",
+  });
+  assert.deepEqual(
+    image(cube),
+    image(await preview({ input: join(dir, "gem.png"), view: "cube" })),
+  );
+  await preview({ out: "src/main/resources/stone.png" });
+  assert.deepEqual(
+    image(await preview({ input: "src/main/resources/stone.png" })),
+    image(mixed),
+  );
+  await assert.rejects(card({ input: out }));
+  assert.match(
+    local.content[0].text,
+    /your_mods\/example\/\.preview\/gem\.sprite/,
+  );
+  assert.match(
+    local.content[0].text,
+    /exported=your_mods\/example\/\.preview\/gem\.png/,
+  );
+});
+test("preview errors identify the parameter and recovery without writing outside the mod", async (t) => {
+  const { preview, dir, cwd } = await setup(t);
+  await symlink(cwd, join(dir, "redirect"), "junction");
+  await writeFile(join(dir, "invalid.png"), "not PNG");
+  await mkdir(join(dir, "directory.png"));
+  for (const [arg, value, reason] of [
+    ["input", "missing.sprite", /your_mods\/example\/missing\.sprite/],
+    ["input", ".preview/invalid.png", /PNG/],
+    ["input", "../other/a.sprite", /bound mod/i],
+    ["out", "./your_mods/other/other.png", /bound mod/i],
+    ["out", "your_mods\\other\\a.png", /bound mod/i],
+    ["out", ".preview/redirect/out.png", /link|junction/i],
+    ["out", ".preview/directory.png", /file/i],
+    ["out", ".preview/bad.jpg", /\.png/],
+    ["top", "missing.png", /your_mods\/example\/missing\.png/],
+    ["right", "other.jpg", /\.png/],
+    ["input", "", /\.sprite/],
+  ]) {
+    await assert.rejects(preview({ [arg]: value, view: "cube" }), (e) => {
+      assert.match(e.message, new RegExp(arg));
+      assert.match(e.message, reason);
+      assert.match(e.message, /NEXT:/);
+      return true;
+    });
+  }
+  await assert.rejects(
+    preview({ input: ".preview/invalid.png", out: "target.png" }),
+    /SPRITE_INPUT_REQUIRED.*out.*NEXT:/s,
+  );
+  assert.deepEqual(await readdir(join(cwd, "your_mods")), ["example"]);
+  assert.deepEqual(await readdir(join(cwd, "your_mods/example")), [".preview"]);
+});

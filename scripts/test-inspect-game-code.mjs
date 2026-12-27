@@ -238,6 +238,10 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "resolves simple names and disambiguates nested types",
     async () => {
       assert.equal((await ask("members", "Match")).className, "net.Match");
+      assert.deepEqual(
+        await ask("members", "Match", { member: "" }),
+        await ask("members", "Match"),
+      );
       assert.equal((await ask("members", "Use")).className, "net.Other$Use");
       assert.equal(
         (await ask("members", "Other$Use")).className,
@@ -254,7 +258,7 @@ test("mapped and cached game files stay version-specific", async (t) => {
       );
       assert.equal((await ask("members", "Absent")).notFound, true);
       await assert.rejects(
-        ask("members", "Match", { member: " " }),
+        ask("members", "Match", { member: "a()" }),
         /INVALID_QUERY/,
       );
       await assert.rejects(

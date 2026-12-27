@@ -81,7 +81,7 @@ export async function inspectGame(
     (q.member !== undefined &&
       (action !== "members" ||
         typeof q.member !== "string" ||
-        !/^[\w$]{1,512}$/.test(q.member))) ||
+        !/^[\w$]{0,512}$/.test(q.member))) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     !Number.isInteger(limit) ||

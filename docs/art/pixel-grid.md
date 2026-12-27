@@ -28,5 +28,5 @@ Shapes include `sphere`, `bevel`, `cylinder_upright` and `cylinder_side`.
 Paths for `input`, `out`, `top` and `right` can start at the bound mod or the workspace root.
 For a mod named `example`, `.preview/icon.png` and `your_mods/example/.preview/icon.png` refer to the same file.
 Export writes the original dimensions regardless of the preview scale. A new export replaces the destination.
-The reader accepts noninterlaced 8-bit RGB and RGBA PNGs.
+The reader accepts noninterlaced PNGs with 1-, 2-, 4- or 8-bit indexed color or 8-bit RGB or RGBA. Indexed colors retain palette transparency.
 Views include `original`, `zoom`, `inventory`, `tile` and `cube`. No view creates a delivery page.

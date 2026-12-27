@@ -151,7 +151,7 @@ export async function artFiles(ctx: ExtensionContext, previewParams?: Preview) {
         fail(
           "ART_PNG",
           "cannot decode " + name + ": " + err.message,
-          "Use a noninterlaced 8-bit RGB or RGBA PNG.",
+          "Use a noninterlaced PNG with 1-, 2-, 4- or 8-bit indexed color or 8-bit RGB or RGBA.",
         );
       throw e;
     }

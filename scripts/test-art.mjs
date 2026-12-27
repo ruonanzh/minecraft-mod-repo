@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from "node:zlib";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -330,4 +331,111 @@ test("preview errors identify the parameter and recovery without writing outside
   );
   assert.deepEqual(await readdir(join(cwd, "your_mods")), ["example"]);
   assert.deepEqual(await readdir(join(cwd, "your_mods/example")), [".preview"]);
+});
+
+function indexedPng({
+  width = 1,
+  depth = 4,
+  rows = [[0, 0]],
+  palette = [20, 30, 40, 228, 124, 15],
+  alpha,
+  interlace = 0,
+} = {}) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(rows.length, 4);
+  header.set([depth, 3, 0, 0, interlace], 8);
+  function chunk(name, bytes) {
+    const data = Buffer.concat([Buffer.from(name), Buffer.from(bytes)]);
+    const length = Buffer.alloc(4);
+    const crc = Buffer.alloc(4);
+    length.writeUInt32BE(bytes.length);
+    crc.writeUInt32BE(crc32(data));
+    return Buffer.concat([length, data, crc]);
+  }
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", header),
+    ...(palette ? [chunk("PLTE", palette)] : []),
+    ...(alpha ? [chunk("tRNS", alpha)] : []),
+    chunk("IDAT", deflateSync(Buffer.from(rows.flat()))),
+    chunk("IEND", []),
+  ]);
+}
+
+test("indexed PNG rows restart on byte boundaries at all four bit depths", () => {
+  const dark = [20, 30, 40, 160];
+  const orange = [228, 124, 15, 255];
+  for (const [depth, packed] of [
+    [1, [0x48, 0xff]],
+    [2, [0x10, 0x40, 0x7f]],
+    [4, [0x01, 0, 0x10, 0, 0x1f]],
+    [8, [0, 1, 0, 0, 1, 0, 0, 0, 1]],
+  ]) {
+    const decoded = decodePng(
+      indexedPng({
+        width: 9,
+        depth,
+        rows: [
+          [0, ...packed],
+          [0, ...packed],
+        ],
+        alpha: [160],
+      }),
+    );
+    assert.equal(decoded.colorType, 3);
+    const row = [dark, orange, dark, dark, orange, dark, dark, dark, orange];
+    assert.deepEqual(decoded.rgba, Buffer.from([...row, ...row].flat()));
+  }
+  assert.deepEqual([...decodePng(indexedPng()).rgba], [20, 30, 40, 255]);
+});
+
+test("a trailing alpha of 10 stays translucent after a transparent palette entry", () => {
+  const png = indexedPng({ width: 2, rows: [[0, 0x01]], alpha: [0, 10] });
+  assert.deepEqual([...decodePng(png).rgba], [20, 30, 40, 0, 228, 124, 15, 10]);
+});
+
+test("preview and card use packed palette indices after Sub and Up filtering", async (t) => {
+  const { preview, card, dir } = await setup(t);
+  const png = indexedPng({
+    width: 3,
+    rows: [
+      [1, 0x12, 0xee],
+      [2, 0x0e, 0x10],
+    ],
+    palette: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    alpha: [0, 128],
+  });
+  await writeFile(join(dir, "gem.png"), png);
+  const input = ".preview/gem.png";
+  const result = await preview({ input, view: "original" });
+  const a = [1, 2, 3, 0],
+    b = [4, 5, 6, 128],
+    c = [7, 8, 9, 255];
+  assert.deepEqual(image(result).rgba, Buffer.from([b, c, a, c, a, b].flat()));
+  assert.deepEqual(result.structuredContent.image, result.content[1]);
+  await preview({ input, view: "cube", top: input, right: input });
+  await card({ input });
+  assert.deepEqual(await readFile(join(dir, "gem.png")), png);
+});
+
+test("invalid palette data and unsupported interlacing fail before delivery", async (t) => {
+  const { preview, dir } = await setup(t);
+  for (const [options, reason] of [
+    [{ palette: null }, /palette/],
+    [{ palette: [1, 2] }, /palette/],
+    [{ depth: 1, palette: Array(9).fill(0) }, /palette/],
+    [{ alpha: [1, 2, 3] }, /transparency table/],
+    [{ rows: [[0, 0x20]] }, /undefined palette entry/],
+    [{ depth: 3 }, /bit depth/],
+    [{ interlace: 1 }, /interlaced/],
+  ]) {
+    const png = indexedPng(options);
+    assert.throws(() => decodePng(png), reason);
+    await writeFile(join(dir, "gem.png"), png);
+    await assert.rejects(
+      preview({ input: ".preview/gem.png" }),
+      /ART_PNG: input.*NEXT:.*indexed/s,
+    );
+  }
 });

@@ -35,7 +35,7 @@ const cache = gradleHome && join(gradleHome, "caches");
 const resources =
   action === "translate" ||
   action === "search" ||
-  /^(assets|data)\//.test(query);
+  (action === "read" && /^(assets|data)\//.test(query));
 if (resources) {
   add(base + ".jar");
   if (!archives.length && cache)
@@ -59,9 +59,13 @@ if (action !== "translate") {
     for (const folder of folders(versions))
       add(join(folder, name + "-sources.jar"));
   }
+  if (action === "search_source") {
+    if (!archives.length) missing.push(name + "-sources.jar");
+    else source.push(...archives);
+  }
   // The project is disposable. NeoForm retains the combined mapped binary
   // and its input coordinates in the version-scoped Gradle user home.
-  if (cache) {
+  if (cache && action !== "search_source") {
     const home =
       paths.neoFormHome && existsSync(paths.neoFormHome)
         ? paths.neoFormHome
@@ -99,7 +103,12 @@ if (action !== "translate") {
     else if (candidates.length > 1)
       missing.push("Unique mapped development JAR");
   }
-  if (archives.length === before && (!resources || action === "search"))
+  if (
+    action !== "search_source" &&
+    archives.length === before &&
+    (!resources || action === "search") &&
+    !missing.length
+  )
     missing.push("Matching development JAR");
 }
 function translate(buffer, path) {
@@ -132,8 +141,25 @@ if (
     }
   }
 }
-let classFile;
-for (const file of archives) {
+function* sourceLines() {
+  for (const [i, file] of archives.entries()) {
+    const zip = openZip(file);
+    for (const path of zip.names) {
+      if (!path.endsWith(".java")) continue;
+      const text = zip.read(path).toString("utf8");
+      if (!text.toLowerCase().includes(key)) continue;
+      for (const [n, line] of text.split(/\r?\n/).entries()) {
+        const at = line.toLowerCase().indexOf(key);
+        if (at < 0) continue;
+        const excerpt = at > 1000 ? "..." + line.slice(at - 100) : line.trim();
+        yield `[${i + 1}] ${path}:${n + 1}: ${excerpt}`;
+      }
+    }
+  }
+}
+
+let classFile, className, ambiguous, notFound;
+for (const file of action === "search_source" ? [] : archives) {
   if (action === "translate" && source.length) break;
   const zip = openZip(file);
   if (action === "search") {
@@ -144,8 +170,27 @@ for (const file of archives) {
   } else if (action === "translate" && zip.names.includes(lang)) {
     translate(zip.read(lang), file + "!" + lang);
     break;
-  } else if (action === "members" && zip.names.includes(member)) {
-    source.push(file + "!" + member);
+  } else if (action === "members") {
+    const matches = zip.names.filter(
+      (path) =>
+        !path.startsWith("META-INF/") &&
+        (member.includes("/")
+          ? path === member
+          : path === member ||
+            path.endsWith("/" + member) ||
+            path.endsWith("$" + member)),
+    );
+    const names = matches.map((path) => path.slice(0, -6).replaceAll("/", "."));
+    if (matches.length !== 1) {
+      source.push(file);
+      if (matches.length) {
+        ambiguous = true;
+        rows.push(...names.sort());
+      } else notFound = true;
+      break;
+    }
+    source.push(file + "!" + matches[0]);
+    className = names[0];
     classFile = file;
     if (!paths.javap) missing.push("JDK javap");
     break;
@@ -164,8 +209,14 @@ for (const file of archives) {
     break;
   }
 }
-if (!source.length && action !== "search")
-  missing.push(
-    action === "translate" ? lang : action === "members" ? member : query,
-  );
-parentPort.postMessage({ ...paginate(rows, q), source, missing, classFile });
+if (!source.length && (action === "translate" || action === "read"))
+  missing.push(action === "translate" ? lang : query);
+parentPort.postMessage({
+  ...paginate(action === "search_source" ? sourceLines() : rows, q),
+  source,
+  missing,
+  classFile,
+  className,
+  ambiguous,
+  notFound,
+});

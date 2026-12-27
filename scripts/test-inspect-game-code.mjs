@@ -90,6 +90,72 @@ test("local evidence, paging and cancellation", async (t) => {
   controller.abort();
   await assert.rejects(pending);
 });
+test("literal search uses only matching NeoForge Java sources with line numbers", async (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "neo-source-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const paths = {
+    launcherRoot: root,
+    gradleHome: root,
+    minecraftVersion: "1.21.1",
+    loaderVersion: "21.1.268",
+  };
+  const ask = (query, extra = {}) =>
+    inspectGame(paths, { action: "search_source", query, ...extra });
+  function sources(v) {
+    const folder = join(
+      root,
+      "caches/modules-2/files-2.1/net.neoforged/neoforge",
+      v,
+      "abc",
+    );
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      join(folder, "neoforge-" + v + "-sources.jar"),
+      zip({
+        "x/A.java": "// comment\r\n  Hit::handle();\r\nother\nHit::handle();",
+        "x/A.json": "Hit::handle();",
+        "x/B.java": "hit::handle();",
+        "x/Long.java": "a".repeat(2100) + "needleAtEnd",
+      }),
+    );
+  }
+  sources("21.1.267");
+  assert.match((await ask("handle")).missing.join(), /sources/);
+  sources("21.1.268");
+  const first = await ask("Hit::handle()", { limit: 1 });
+  assert.equal(first.total, 3);
+  assert.equal(first.next, 1);
+  assert.match(first.page[0], /x\/A\.java:2: .*Hit::handle/);
+  assert.match(first.source[0], /268-sources.jar/);
+  const rest = await ask("Hit::handle()", { offset: first.next });
+  assert.match(rest.page[0], /A\.java:4:/);
+  assert.match(rest.page[1], /B\.java:1:/);
+  assert.equal(rest.next, null);
+  assert.match(
+    (await ask("needleAtEnd")).page[0],
+    /Long.java:1: .*needleAtEnd/,
+  );
+  const none = await ask(".*");
+  assert.equal(none.total, 0);
+  assert.deepEqual(none.missing, []);
+  assert.equal((await ask("// comment")).total, 1);
+});
+test("filter javap by member name only and keep overloads before paging", async () => {
+  const { memberRows } = await import("../.pi/lib/inspect.ts");
+  const lines = [
+    'Compiled from "Test.java"',
+    "public class net.Test {",
+    "  private int count;",
+    "  public void count(int);",
+    "  public void count(long);",
+    "  public net.Count other(net.Count);",
+    "  static {};",
+    "}",
+  ];
+  assert.deepEqual(memberRows(lines.join("\r\n"), "CoUnT"), lines.slice(2, 5));
+  assert.deepEqual(memberRows(lines.join("\n"), "absent"), []);
+  assert.deepEqual(memberRows(lines.join("\n")), lines);
+});
 test("registers one read-only query tool", async () => {
   const { importTestExtension } = await import("./extension-test-stubs.mjs");
   const ext = await importTestExtension(
@@ -98,10 +164,16 @@ test("registers one read-only query tool", async () => {
   const tools = [];
   ext.default({
     registerTool(tool) {
-      tools.push(tool.name);
+      tools.push(tool);
     },
   });
-  assert.deepEqual(tools, ["inspect_game_code"]);
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ["inspect_game_code"],
+  );
+  const params = tools[0].parameters;
+  assert.ok(params.action.members.some((a) => a.value === "search_source"));
+  assert.equal(params.member.inner.kind, "String");
 });
 test("mapped and cached game files stay version-specific", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "mapped-"));
@@ -118,7 +190,8 @@ test("mapped and cached game files stay version-specific", async (t) => {
     fs.mkdirSync(join(dest, ".."), { recursive: true });
     fs.writeFileSync(dest, zip(parts));
   };
-  const ask = (action, query) => inspectGame(paths, { action, query });
+  const ask = (action, query, extra = {}) =>
+    inspectGame(paths, { action, query, ...extra });
   const dir = "mod/build/moddev/artifacts/neoforge-21.1.";
   put(dir + "267.jar", { "net/Wrong.class": "bad" });
   put(dir + "268.jar", { "net/Wrong.class": "stale" });
@@ -127,6 +200,10 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "caches/neoformruntime/intermediate_results/binaryWithNeoForge_" + hash;
   put(prefix + "_output.jar", {
     "net/Match.class": "mapped",
+    "net/Outer$Click.class": "nested",
+    "org/Outer$Click.class": "second",
+    "net/Other$Use.class": "another",
+    "net/Decoy.java": "Hit::handle()",
     "net/neoforged/Event.class": "neo",
   });
   fs.writeFileSync(
@@ -150,11 +227,41 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "data/minecraft/recipe/oak_planks.json": "{}",
   });
   assert.equal((await ask("search", "Wrong")).total, 0);
+  assert.equal((await ask("search_source", "Hit::handle")).total, 0);
   assert.match((await ask("read", "net/Match.java")).page.join(""), /Match/);
   assert.deepEqual((await ask("members", "net.Match")).missing, ["JDK javap"]);
   assert.match(
     (await ask("members", "net.neoforged.Event")).classFile,
     /binaryWithNeoForge/,
+  );
+  await t.test(
+    "resolves simple names and disambiguates nested types",
+    async () => {
+      assert.equal((await ask("members", "Match")).className, "net.Match");
+      assert.equal((await ask("members", "Use")).className, "net.Other$Use");
+      assert.equal(
+        (await ask("members", "Other$Use")).className,
+        "net.Other$Use",
+      );
+      const choice = await ask("members", "Click", { limit: 1 });
+      assert.equal(choice.ambiguous, true);
+      assert.equal(choice.next, 1);
+      assert.deepEqual(choice.page, ["net.Outer$Click"]);
+      assert.equal(choice.classFile, undefined);
+      assert.equal(
+        (await ask("members", "net.Outer$Click")).className,
+        "net.Outer$Click",
+      );
+      assert.equal((await ask("members", "Absent")).notFound, true);
+      await assert.rejects(
+        ask("members", "Match", { member: " " }),
+        /INVALID_QUERY/,
+      );
+      await assert.rejects(
+        ask("search", "Match", { member: "a" }),
+        /INVALID_QUERY/,
+      );
+    },
   );
   paths.neoFormHome = join(root, "caches/neoformruntime-launcher-matched");
   fs.cpSync(join(root, "caches/neoformruntime"), paths.neoFormHome, {

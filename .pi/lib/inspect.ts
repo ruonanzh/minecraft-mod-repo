@@ -16,6 +16,7 @@ type Query = {
   offset?: number;
   limit?: number;
   locale?: string;
+  member?: string;
 };
 interface Result {
   page: string[];
@@ -24,21 +25,39 @@ interface Result {
   source: string[];
   missing: string[];
   classFile?: string;
+  className?: string;
+  ambiguous?: boolean;
+  notFound?: boolean;
 }
-export function paginate(rows: string[], q: Query) {
+export function memberRows(output: string, member?: string) {
+  const lines = output.trimEnd().split(/\r?\n/);
+  if (!member) return lines;
+  const key = member.toLowerCase();
+  return lines.filter((line) => {
+    // Match the declaration name, never a return type, parameter or throws clause.
+    const name = /([\w$]+)(?:\(|;$)/.exec(line)?.[1];
+    return name?.toLowerCase().includes(key);
+  });
+}
+
+export function paginate(rows: Iterable<string>, q: Query) {
   const start = q.offset ?? 0;
   const page: string[] = [];
   let bytes = 0;
-  for (const row of rows.slice(start, start + (q.limit ?? 40))) {
+  let total = 0;
+  for (const row of rows) {
+    // Count all hits but retain only the requested page of source lines.
+    if (total++ < start || page.length >= (q.limit ?? 40) || bytes > 24000)
+      continue;
     const line = row.length > 2000 ? row.slice(0, 2000) + "..." : row;
     bytes += Buffer.byteLength(line) + 1;
-    if (bytes > 24000) break;
+    if (bytes > 24000) continue;
     page.push(line);
   }
   return {
     page,
-    total: rows.length,
-    next: start + page.length < rows.length ? start + page.length : null,
+    total,
+    next: start + page.length < total ? start + page.length : null,
   };
 }
 export async function inspectGame(
@@ -50,13 +69,19 @@ export async function inspectGame(
   signal?.throwIfAborted();
   const { query, action, offset = 0, limit = 40, locale = "en_us" } = q;
   if (
-    !["search", "read", "translate", "members"].includes(action) ||
+    !["search", "search_source", "read", "translate", "members"].includes(
+      action,
+    ) ||
     typeof query !== "string" ||
     !query.trim() ||
     query.length > 512 ||
-    query.includes("..") ||
-    /[\\:\x00-\x1f]/.test(query) ||
-    query.startsWith("/") ||
+    /[\x00-\x1f]/.test(query) ||
+    (action !== "search_source" &&
+      (query.includes("..") || /[\\:]/.test(query) || query.startsWith("/"))) ||
+    (q.member !== undefined &&
+      (action !== "members" ||
+        typeof q.member !== "string" ||
+        !/^[\w$]{1,512}$/.test(q.member))) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     !Number.isInteger(limit) ||
@@ -66,7 +91,7 @@ export async function inspectGame(
     (action === "members" && !/^[\w$]+(?:[./][\w$]+)*$/.test(query))
   )
     throw Error(
-      "INVALID_QUERY: Check the action, query, locale and page range.",
+      "INVALID_QUERY: Check the action, query, member, locale and page range.",
     );
   // AOTA pack reader pattern. Keep archive parsing off the host thread.
   const result = await new Promise<Result>((resolve, reject) => {
@@ -86,9 +111,9 @@ export async function inspectGame(
       reject(Error("INSPECT_FAILED: Reader stopped."));
     });
   });
-  if (result.classFile && paths.javap) {
+  if (result.classFile && result.className && paths.javap) {
     const file = result.classFile;
-    const type = query.replace(/\.class$/, "").replaceAll("/", ".");
+    const type = result.className;
     const proc = await runProcess(
       paths.javap,
       ["-p", "-classpath", file, type],
@@ -96,7 +121,7 @@ export async function inspectGame(
     );
     if (proc.code !== 0)
       throw Error("JAVAP_FAILED: " + proc.stderr.slice(-1000));
-    Object.assign(result, paginate(proc.stdout.trimEnd().split(/\r?\n/), q));
+    Object.assign(result, paginate(memberRows(proc.stdout, q.member), q));
   }
   return result;
 }

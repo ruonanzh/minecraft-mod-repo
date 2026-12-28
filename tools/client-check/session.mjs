@@ -56,7 +56,7 @@ export async function serve(index, key, run, idleMs = 180000) {
       send({ result: await run(id, controller.signal) });
     } catch (error) {
       send({ error: error.message });
-      if (!error.message.startsWith("HELPER_BUILD_FAILED")) retire();
+      if (!error.message.startsWith("BEHAVIOR_COMPILE_FAILED:")) retire();
     } finally {
       busy = false;
       if (server.listening) reset();

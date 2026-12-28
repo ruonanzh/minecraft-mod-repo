@@ -48,4 +48,5 @@ If evidence remains incomplete, identify the unverified behavior and withhold in
 For each completed mod or revision, create or update its result page with [mod-page](../mod-page/SKILL.md).
 If the player also requests installation, use [mod-installer](../mod-installer/SKILL.md) and include the outcome in the same delivery.
 Finish with [how-to-speak](../how-to-speak/SKILL.md) and the deliverables from the relevant skills.
-A saved source edit needs a fresh build and test before installation.
+After changing mod sources or resources, rebuild and test before installation.
+After changing only `Behavior.java`, rerun the test directly.

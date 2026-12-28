@@ -75,11 +75,11 @@ async function compile(folder, id, signal) {
   if (value !== "OK") {
     if (value !== "ERROR")
       throw Error(compiler.diagnostic || "CLIENT_PROCESS_FAILED");
+    const diagnostic = firstDiagnostic(
+      fs.readFileSync(safePath(folder, "diagnostics.txt"), "utf8"),
+    ).replaceAll(join(folder, "Behavior.java"), "Behavior.java");
     throw Error(
-      "HELPER_BUILD_FAILED: " +
-        firstDiagnostic(
-          fs.readFileSync(safePath(folder, "diagnostics.txt"), "utf8"),
-        ),
+      "BEHAVIOR_COMPILE_FAILED: Check .preview/Behavior.java.\n" + diagnostic,
     );
   }
   return Math.round(performance.now() - start);

@@ -34,6 +34,24 @@ test("a local client handles separate commands, rejects a changed build and reti
   assert.equal(await submit(index, "changed", a), undefined);
 });
 
+test("a behavior compile error keeps the session available for a corrected script", async (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "mc-retry-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const index = join(root, "client");
+  const first = "20261215T171532773Z-3a0a10fe";
+  const retry = "20261215T171532773Z-3a0a10ff";
+  const server = await serve(index, "same-build", async (id) => {
+    if (id === first) throw Error("BEHAVIOR_COMPILE_FAILED: bad Java");
+    return { id };
+  });
+  t.after(() => server.close());
+  await assert.rejects(
+    submit(index, "same-build", first),
+    /BEHAVIOR_COMPILE_FAILED/,
+  );
+  assert.deepEqual(await submit(index, "same-build", retry), { id: retry });
+});
+
 test("abandoning an active command cancels its game", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "mc-cancel-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

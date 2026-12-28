@@ -78,7 +78,12 @@ export function verify(folder, input, context, io = fs.readFileSync) {
     input.sha256,
     "JAR_CHANGED",
   );
-  assert.equal(report.loadedFrom, path.join(folder, "mods", input.jar));
+  let game = folder;
+  if (context.clientRun !== undefined) {
+    assert.match(context.clientRun, /^\d{8}T\d{9}Z-[a-f0-9]{8}$/);
+    game = path.resolve(folder, "../..", context.clientRun, "game");
+  }
+  assert.equal(report.loadedFrom, path.join(game, "mods", input.jar));
   const { minecraft, neoforge } = readRuntimeTargets();
   assert.equal(report.minecraft, minecraft);
   assert.equal(report.neoforge, neoforge);

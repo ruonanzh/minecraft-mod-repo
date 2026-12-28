@@ -1,5 +1,13 @@
 import fs from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { assertGameBinding } from "./game-paths.ts";
@@ -51,7 +59,7 @@ function preparationIdentity(paths: Paths) {
   const { binding, gradleHome, javaHome, launcherGame } = paths;
   const { toolchainSha256 } = readBuildIdentity();
   return {
-    version: 4,
+    version: 5,
     binding,
     gradleHome,
     javaHome,
@@ -193,7 +201,13 @@ export async function checkedBuild(
     .update(JSON.stringify(record))
     .update(fs.readFileSync(join(paths.javaHome, "release")))
     .digest("hex");
-  return { key, helper: record.helper };
+  return {
+    key,
+    helper: record.helper,
+    classpath: record.dependencies!.map(({ path }) =>
+      join(paths.gradleHome, path),
+    ),
+  };
 }
 
 export async function buildReadinessMissing(
@@ -357,11 +371,34 @@ export async function prepareBuild(
       .readFileSync(join(project, classpath), "utf8")
       .split(/\r?\n/)
       .filter(Boolean);
-    const cached = new Set(
-      entries
-        .map((entry) => relative(paths.gradleHome, entry))
-        .filter(inGradleHome),
-    );
+    // ModDevGradle puts the mapped game JAR in the disposable project.
+    // Preserve javac's search order and keep that JAR beside the Gradle cache.
+    const cached = new Set<string>();
+    for (const entry of entries) {
+      const relativePath = relative(paths.gradleHome, entry);
+      if (inGradleHome(relativePath)) {
+        cached.add(relativePath);
+        continue;
+      }
+      if (!inGradleHome(relative(project, entry)) || !safe(entry)?.isFile())
+        throw incomplete("Client compile classpath");
+      const sha = await digest(entry, "sha256", signal);
+      const file = join(paths.gradleHome, "caches", "pi-client", sha + ".jar");
+      if (
+        !safe(file)?.isFile() ||
+        (await digest(file, "sha256", signal)) !== sha
+      ) {
+        fs.mkdirSync(dirname(file), { recursive: true });
+        const tmp = file + "." + randomUUID();
+        try {
+          fs.copyFileSync(entry, tmp, fs.constants.COPYFILE_EXCL);
+          fs.renameSync(tmp, file);
+        } finally {
+          fs.rmSync(tmp, { force: true });
+        }
+      }
+      cached.add(relative(paths.gradleHome, file));
+    }
     neoFormFiles = await neoFormEvidence(paths, signal);
     if (!neoFormFiles) {
       const missing = buildNeoFormArtifacts(
@@ -378,7 +415,7 @@ export async function prepareBuild(
     for (const { path } of neoFormFiles) cached.delete(path);
     if (!cached.size)
       throw incomplete("Client build dependencies in the Gradle cache");
-    dependencies = [...cached].sort().map((path) => {
+    dependencies = [...cached].map((path) => {
       const file = dependencyFile(paths.gradleHome, path);
       if (!file) throw incomplete(basename(path));
       return file;

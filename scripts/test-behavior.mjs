@@ -47,6 +47,27 @@ test("behavior independently checks values and binds all requested checks to thi
           : Buffer.from("bytes");
   const run = () => verify(folder, input, { ...input, exit: 0 }, read);
   assert.equal(run().status, "PASS");
+  const clientRun = "20261215T171532773Z-3a0a10fe";
+  const original = report.loadedFrom;
+  report.loadedFrom = path.resolve(
+    folder,
+    "../../",
+    clientRun,
+    "game/mods",
+    input.jar,
+  );
+  const warm = () =>
+    verify(folder, input, { ...input, exit: 0, clientRun }, read);
+  assert.equal(warm().status, "PASS");
+  report.loadedFrom = path.resolve(
+    folder,
+    "../../",
+    input.runId,
+    "game/mods",
+    input.jar,
+  );
+  assert.throws(warm);
+  report.loadedFrom = original;
   warning = "[Render thread/WARN] Unable to load model: otherprobe:item/foo";
   assert.equal(run().status, "PASS");
   for (const problem of [

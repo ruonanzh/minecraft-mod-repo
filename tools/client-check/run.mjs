@@ -11,6 +11,7 @@ import { preparedHelper } from "../../.pi/lib/build-runtime.ts";
 import { safe, digest } from "../../.pi/lib/runtime-files.ts";
 import { direct } from "./direct.mjs";
 import { withModLens } from "./modlens.mjs";
+import { runSession } from "./session.mjs";
 
 export async function compileProbe(
   paths,
@@ -66,8 +67,30 @@ export async function compileProbe(
   return { file, sha, reused: false };
 }
 
-// Reuse compilation only. Each run has its own client, input channel and world.
+async function stageHelper(folder, helper, signal) {
+  const dest = join(folder, "mods", "pi-check-helper.jar");
+  fs.copyFileSync(helper.file, dest, fs.constants.COPYFILE_EXCL);
+  if ((await digest(dest, "sha256", signal)) !== helper.sha)
+    throw Error("HELPER_CHANGED");
+}
+
 export async function runProbe(paths, id, folder, signal, offline = false) {
+  if (id === "behavior") {
+    const sha = paths.build.helper;
+    await stageHelper(
+      folder,
+      { file: preparedHelper(paths, sha), sha },
+      signal,
+    );
+    const result = await runSession(paths, folder, signal, offline);
+    return {
+      ...result,
+      helperSha256: sha,
+      reused: true,
+      stdout: fs.readFileSync(join(folder, "logs/latest.log"), "utf8"),
+      stderr: "",
+    };
+  }
   const kind = id === "title-clock" ? "acceptance" : "world-check";
   const source = join(import.meta.dirname, kind);
   const project = fs.mkdtempSync(join(paths.buildRoot, "check-"));
@@ -80,12 +103,6 @@ export async function runProbe(paths, id, folder, signal, offline = false) {
       "gradle.properties",
     ])
       fs.cpSync(join(source, file), join(project, file), { recursive: true });
-    if (id === "behavior")
-      fs.copyFileSync(
-        join(folder, "Behavior.java"),
-        join(project, "src/main/java/dev/gameragent/checks/Behavior.java"),
-        fs.constants.COPYFILE_EXCL,
-      );
     const limit = AbortSignal.timeout(900000);
     const abort = signal ? AbortSignal.any([signal, limit]) : limit;
     const start = Date.now();
@@ -98,10 +115,7 @@ export async function runProbe(paths, id, folder, signal, offline = false) {
           }
         : await compileProbe(paths, project, abort, offline);
     const compileMs = Date.now() - start;
-    const dest = join(folder, "mods", "pi-check-helper.jar");
-    fs.copyFileSync(helper.file, dest, fs.constants.COPYFILE_EXCL);
-    if ((await digest(dest, "sha256", abort)) !== helper.sha)
-      throw Error("HELPER_CHANGED");
+    await stageHelper(folder, helper, abort);
     const result = await withModLens(
       paths,
       project,

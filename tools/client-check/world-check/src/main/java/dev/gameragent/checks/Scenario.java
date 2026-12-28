@@ -78,6 +78,7 @@ public abstract class Scenario {
         done.get(90,TimeUnit.SECONDS);
     }
 
+    private static final java.util.concurrent.atomic.AtomicInteger commands = new java.util.concurrent.atomic.AtomicInteger();
     private final String channel=System.getenv("PI_CHECK_INPUT");
     private final List<Map<String,Object>> inputs=new ArrayList<>();
     private volatile boolean holding;
@@ -98,7 +99,7 @@ public abstract class Scenario {
                 if(mc.screen!=null || mc.player==null || mc.options.keyUse.isDown())
                     throw new IllegalStateException("INPUT_NOT_READY");
             });
-            int seq=inputs.size()+1;
+            int seq=commands.incrementAndGet();
             Path tmp=Path.of(channel,seq+".tmp"), ack=Path.of(channel,seq+".sent");
             holding=true;
             Files.writeString(tmp,Integer.toString(ms));

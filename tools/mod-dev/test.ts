@@ -165,9 +165,23 @@ export async function runTest(
         ].join("\n"),
       );
       const build = await checkedBuild(cwd, paths, signal);
-      const { code, stdout, stderr, helperSha256, reused, compileMs } =
-        await runProbe({ ...paths, build }, plan.id, folder, signal, offline);
-      Object.assign(context, { helperSha256, reused, compileMs });
+      const {
+        code,
+        stdout,
+        stderr,
+        helperSha256,
+        reused,
+        compileMs,
+        clientRun,
+        clientReused,
+      } = await runProbe({ ...paths, build }, plan.id, folder, signal, offline);
+      Object.assign(context, {
+        helperSha256,
+        reused,
+        compileMs,
+        clientRun,
+        clientReused,
+      });
       context.exit = code;
       context.ms = Date.now() - start;
       write(

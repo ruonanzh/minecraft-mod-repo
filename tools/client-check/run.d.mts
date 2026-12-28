@@ -1,7 +1,7 @@
 import type { developmentPaths } from "../../.pi/lib/runtime.ts";
 export function runProbe(
   paths: Awaited<ReturnType<typeof developmentPaths>> & {
-    build: { key: string; helper: string };
+    build: { key: string; helper: string; classpath: string[] };
   },
   id: string,
   folder: string,
@@ -14,4 +14,6 @@ export function runProbe(
   helperSha256: string;
   reused: boolean;
   compileMs: number;
+  clientRun?: string;
+  clientReused?: boolean;
 }>;

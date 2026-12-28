@@ -131,6 +131,7 @@ export async function direct({
   abort,
   input,
   setup,
+  persistent = false,
 }) {
   const game = paths.launcherGame,
     root = game.launcherRoot;
@@ -192,6 +193,7 @@ export async function direct({
       PI_CHECK_INPUT: input,
     },
     signal: abort,
-    timeoutMs: 300000,
+    // The session worker bounds each request and closes the idle client.
+    timeoutMs: persistent ? 2_147_483_647 : 300000,
   });
 }

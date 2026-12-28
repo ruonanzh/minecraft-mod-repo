@@ -250,7 +250,7 @@ test("Client build preparation records only completed work for the bound instanc
       return next(specifier, context);
     },
   });
-  const { buildReadinessMissing, prepareBuild } = await import(
+  const { buildReadinessMissing, prepareBuild, checkedBuild } = await import(
     buildRuntime.href
   ).finally(() => hooks.deregister());
   const buildRoot = join(cwd, "cache"),
@@ -330,7 +330,12 @@ test("Client build preparation records only completed work for the bound instanc
     for (const file of artifacts)
       if (!leavePartial || file !== artifact) write(file, "artifact");
     write(partial, "partial");
-    write(join(project, "build/compile-classpath.txt"), dependency + "\n");
+    const mapped = join(project, "build/moddev/artifacts/neoforge.jar");
+    write(mapped, "mapped");
+    write(
+      join(project, "build/compile-classpath.txt"),
+      [mapped, dependency, ""].join("\n"),
+    );
     if (abort) controller.abort();
     return { code, stdout: output, stderr: "" };
   };
@@ -362,6 +367,16 @@ test("Client build preparation records only completed work for the bound instanc
   assert.deepEqual(await buildReadinessMissing(cwd, paths), []);
   assert.throws(() => statSync(lastRepository), { code: "ENOENT" });
   assert.equal(receiptCount(), 1);
+  assert.equal(await hasPreparation(), true);
+  write(join(cwd, "release"), "21");
+  const { classpath } = await checkedBuild(cwd, paths);
+  assert.deepEqual(
+    classpath?.map((file) => readFileSync(file, "utf8")),
+    ["mapped", "valid"],
+  );
+  rmSync(classpath[0]);
+  assert.equal(await hasPreparation(), false);
+  await prepareBuild(cwd, paths);
   assert.equal(await hasPreparation(), true);
   const probeJar = join(
     buildRoot,

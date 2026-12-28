@@ -54,13 +54,15 @@ public final class WorldCheck {
     record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light, String id, String behaviorSha256) {}
     record Sample(String id, boolean lit, int emission, int source, int adjacent,
                   int sky, int adjacentSky, boolean air, String held) {}
-    private final Scenario scenario;
+    private Scenario scenario;
+    private java.net.URLClassLoader loader;
     private CompletableFuture<Void> execution;
-    private final Path dir, evidence;
-    private final Plan plan;
-    private final String worldId;
+    private final Path dir;
+    private Path round, evidence;
+    private Plan plan;
+    private String worldId;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private final long start = System.nanoTime();
+    private long start = System.nanoTime();
     private final Map<String,Object> report = new LinkedHashMap<>();
     private final List<Map<String,Object>> frames = new ArrayList<>(), actions = new ArrayList<>();
     private long since, settled, surveyAt, stableFrom, titleAt;
@@ -76,24 +78,30 @@ public final class WorldCheck {
 
     public WorldCheck() throws IOException {
         dir = Path.of("").toRealPath();
-        plan = gson.fromJson(Files.readString(dir.resolve("scenario.json")),Plan.class);
-        require((dir.getFileName().toString().equals("client") ? dir.getParent() : dir).getFileName().toString().equals(plan.runId()),"WRONG_RUN_ID");
-        if("behavior".equals(plan.id())){
+        if(Files.isRegularFile(dir.resolve("next"))){
             ID=recipe=null;
-            evidence=Files.createDirectory(dir.resolve("evidence"));
-            worldId="Check-"+plan.runId().substring(plan.runId().length()-8);
-            try{
-                require(sha(dir.resolve("Behavior.java")).equals(plan.behaviorSha256()),"SOURCE_CHANGED");
-                scenario=(Scenario)Class.forName("dev.gameragent.checks.Behavior").getConstructor().newInstance();
-            }catch(Exception e){throw new IOException(e);}
-            report.put("behaviorSha256",plan.behaviorSha256());
+            phase="idle";
         }else{
-            scenario=null;
+            round=dir;
+            plan = gson.fromJson(Files.readString(dir.resolve("scenario.json")),Plan.class);
+            require((dir.getFileName().toString().equals("client") ? dir.getParent() : dir).getFileName().toString().equals(plan.runId()),"WRONG_RUN_ID");
             ID = ResourceLocation.parse(plan.block());
             recipe = ResourceLocation.parse(plan.recipe());
             evidence=Files.createDirectory(dir.resolve("evidence"));
             worldId="Lamp-"+plan.runId().substring(plan.runId().length()-8);
+            beginReport();
         }
+        NeoForge.EVENT_BUS.addListener(this::frame);
+        // This probe is loaded only in a dedicated, disposable test client.
+        NeoForge.EVENT_BUS.addListener(this::ignoreMouse);
+        NeoForge.EVENT_BUS.addListener(this::ignoreWheel);
+        NeoForge.EVENT_BUS.addListener(this::ignoreManualUse);
+        NeoForge.EVENT_BUS.addListener(this::ignoreMovement);
+    }
+
+    private void beginReport(){
+        report.clear();
+        frames.clear();
         report.put("runId",plan.runId());
         report.put("world",worldId);
         report.put("control",plan.control());
@@ -103,12 +111,32 @@ public final class WorldCheck {
             report.put("actions",actions);
         }
         report.put("frames",frames);
-        NeoForge.EVENT_BUS.addListener(this::frame);
-        // This probe is loaded only in a dedicated, disposable test client.
-        NeoForge.EVENT_BUS.addListener(this::ignoreMouse);
-        NeoForge.EVENT_BUS.addListener(this::ignoreWheel);
-        NeoForge.EVENT_BUS.addListener(this::ignoreManualUse);
-        NeoForge.EVENT_BUS.addListener(this::ignoreMovement);
+    }
+
+    private void nextRound(Minecraft mc) throws Exception {
+        if(Files.exists(dir.resolve("stop")) || ms()-since>240000){mc.stop();return;}
+        Path next=dir.resolve("next");
+        if(!Files.isRegularFile(next))return;
+        String id=Files.readString(next);
+        Files.delete(next);
+        require(id.matches("[0-9]{8}T[0-9]{9}Z-[a-f0-9]{8}"),"WRONG_RUN_ID");
+        round=dir.getParent().getParent().resolve(id).resolve("client");
+        plan=gson.fromJson(Files.readString(round.resolve("scenario.json")),Plan.class);
+        require(id.equals(plan.runId()) && "behavior".equals(plan.id()),"WRONG_RUN_ID");
+        require(sha(round.resolve("Behavior.java")).equals(plan.behaviorSha256()),"SOURCE_CHANGED");
+        evidence=Files.createDirectory(round.resolve("evidence"));
+        worldId="Check-"+id.substring(id.length()-8);
+        start=System.nanoTime();
+        titleAt=0;
+        loader=new java.net.URLClassLoader(new java.net.URL[]{round.resolve("classes").toUri().toURL()},Scenario.class.getClassLoader());
+        var cls=Class.forName("dev.gameragent.checks.Behavior",true,loader);
+        require(cls.getClassLoader()==loader,"SOURCE_CHANGED");
+        scenario=(Scenario)cls.getConstructor().newInstance();
+        beginReport();
+        report.put("behaviorSha256",plan.behaviorSha256());
+        report.put("pid",ProcessHandle.current().pid());
+        report.put("loadMs",ms());
+        enter("title");
     }
 
     private boolean testing() {
@@ -137,7 +165,7 @@ public final class WorldCheck {
     }
     private void enter(String next){
         phase=next;since=ms();settled=0;stableFrom=0;surveyAt=0;remote=null;serverView=null;
-        LogUtils.getLogger().info("[Lamp check] {} {} at {} ms",plan.runId(),next,since);
+        LogUtils.getLogger().info((scenario==null?"[Lamp check] ":"[Behavior check] ")+"{} {} at {} ms",plan.runId(),next,since);
     }
     private void open(Minecraft mc,TitleScreen title) throws Exception{
         require(mc.level==null && mc.gameDirectory.toPath().toRealPath().equals(dir),"GAME_DIRECTORY");
@@ -311,6 +339,11 @@ public final class WorldCheck {
         busy=true;
         Minecraft mc=Minecraft.getInstance();
         try{
+            if(phase.equals("idle")){
+                try{nextRound(mc);}
+                catch(Throwable e){LogUtils.getLogger().error("[Behavior check] Load failed",e);mc.stop();}
+                return;
+            }
             long elapsed=ms()-since;
             if(elapsed>(phase.equals("behavior")?180000:phase.equals("joining")?105000:phase.equals("title")?65000:20000))
                 throw new IllegalStateException("TIMEOUT_"+phase);
@@ -369,10 +402,10 @@ public final class WorldCheck {
             }
             captureAndUse(mc);
         }catch(Exception e){
-            LogUtils.getLogger().error("[Lamp check] Step failed: "+phase,e);
+            LogUtils.getLogger().error("[Client check] Step failed: "+phase,e);
             report.put("screen",mc.screen==null?"none":mc.screen.getClass().getSimpleName());
             if(mc.player!=null)report.put("lastPlayer",mc.player.position().toString());
-            if(mc.level!=null&&mc.player!=null){
+            if(scenario==null && mc.level!=null&&mc.player!=null){
                 report.put("support",mc.level.getBlockState(BASE).toString());
                 if(mc.level.getBlockState(BASE).is(Blocks.CHISELED_SANDSTONE))
                     report.put("lastClient",sample(mc.level,mc.player));
@@ -388,10 +421,28 @@ public final class WorldCheck {
         report.put("phase",phase);report.put("status",state);report.put("durationMs",ms());
         if(reason!=null)report.put("reason",reason);
         try{
-            Files.writeString(dir.resolve("report.tmp"),gson.toJson(report));
-            Files.move(dir.resolve("report.tmp"),dir.resolve("report.json"),StandardCopyOption.ATOMIC_MOVE);
+            boolean reusable=scenario!=null && execution!=null && execution.isDone();
+            if(scenario!=null){
+                if(mc.level!=null)mc.level.disconnect();
+                mc.disconnect();
+                mc.setScreen(new TitleScreen());
+                loader.close();
+            }
             LogUtils.getLogger().info((scenario==null?"[Lamp check] ":"[Behavior check] ")+"{} {} frames={}",plan.runId(),state,frames.size());
-        }catch(Exception ex){LogUtils.getLogger().error("[Lamp check] report failed",ex);}
-        finally{mc.stop();}
+            if(scenario!=null && !reusable)report.put("retired",true);
+            Files.writeString(round.resolve("report.tmp"),gson.toJson(report));
+            Files.move(round.resolve("report.tmp"),round.resolve("report.json"),StandardCopyOption.ATOMIC_MOVE);
+            if(reusable){
+                execution=null;
+                scenario=null;
+                loader=null;
+                server=null;
+                finished=false;
+                phase="idle";
+                since=ms();
+                return;
+            }
+        }catch(Exception ex){LogUtils.getLogger().error("[Client check] report failed",ex);}
+        mc.stop();
     }
 }

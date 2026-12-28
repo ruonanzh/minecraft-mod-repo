@@ -2,11 +2,12 @@
 
 Choose observations from the requested effects and the behavior to preserve. Include boundaries and cases where nothing should change.
 Review trusted UTF-8 Java sources under `your_mods/<mod_directory_name>/.preview/`. Keep them outside the mod source tree.
-The runner loads the current main JAR and a separate test helper in a fresh game directory. See [project commands](project-commands.md) for flags and prerequisites.
+The runner loads the current main JAR and a separate test helper in an isolated game directory. See [project commands](project-commands.md) for flags and prerequisites.
 
 ## Isolated client
 
 Use `Behavior.java` for game logic, recipes, controls, screens and rendering. The client opens a fresh flat survival world on peaceful difficulty.
+Each run gets a new test class and save. Static fields in the main mod can persist while the client stays open.
 The [Scenario API](../tools/client-check/world-check/src/main/java/dev/gameragent/checks/Scenario.java) coordinates the render thread and integrated server.
 The following declaration checks only a precondition.
 
@@ -56,6 +57,7 @@ Use these inside a server callback. The full game API remains available.
 
 Under `.preview/test-runs/<runId>/`, `plan.json` binds the requested IDs, sources, tools and the build before launch.
 The top-level `verdict.json` records the result. The `client/` directory keeps the source snapshot, helper JAR, process record and logs.
+In `client/process.json`, `clientRun` identifies the run that started the game. `clientReused` indicates whether the game was already running.
 
 - In `client/`, inspect `report.json` for checks, ticks, sessions and frames. Compare screenshots in `evidence/` with the requested appearance.
 - For input, inspect `inputs` entries for `commandId`, `holdMs`, `pressed`, `released` and `using`. Compare these with the observed effects.

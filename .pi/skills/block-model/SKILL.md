@@ -10,8 +10,7 @@ Choose how to build the geometry. Reuse a suitable parent or write the elements 
 For format questions, see [models and textures](../../../docs/INDEX.md#textures-and-models) and [local previews](../../../docs/art/models.md).
 Keep editable geometry in the project's model JSON. Give parts recognizable names for player feedback.
 
-Keep texel density consistent across faces and parts so each material's grain appears at the same scale throughout the model.
-Match UV regions to face dimensions to avoid stretching or compressing the full texture over faces of different sizes.
+Keep the visual scale of the same material consistent across surfaces. Choose texture resolution and UV mapping freely to preserve fine details.
 
 For revisions, reread the model and its textures. Match comments to the named part or face.
 Preserve unrelated changes, including edits the player saved in the editor.

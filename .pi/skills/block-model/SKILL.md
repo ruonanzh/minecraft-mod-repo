@@ -20,6 +20,6 @@ Inspect the shape and material placement with `preview_model`. Choose additional
 A preview shows local assets. It cannot establish in-game behavior.
 For a model request, deliver the artwork. For a playable mod, use [mod-creator](../mod-creator/SKILL.md) for integration.
 
-Link each finished model JSON in chat and on the [result page](../mod-page/SKILL.md).
+Show a preview of each finished model. Link its editable JSON in chat and on the [result page](../mod-page/SKILL.md).
 Use the player's language for the link labels. The preview returns both link formats.
 Link the result page in chat too. Keep the links current after revisions.

@@ -1,5 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { basename } from "node:path";
+import { chatLink, pageLink } from "../lib/delivery-links.ts";
 import { render } from "../../tools/art-card/render.ts";
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
@@ -57,19 +59,22 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(_id, p, _s, _u, ctx) {
       const details = await render(ctx, p);
+      const [open, label] = p.lang === "zh-TW"
+        ? ["開啟", p.name + "設計卡"]
+        : p.lang === "zh-CN"
+          ? ["打开", p.name + "设计卡"]
+          : ["Open ", p.name + " design card"];
+      const text = [
+        "PASS: " + details.path + " " + details.width + "x" + details.height,
+        "Show the finished image and its Art Card together in chat.",
+        "!" + chatLink(details.input, p.name),
+        "",
+        chatLink(details.path, open + label),
+        "",
+        "Final Mod Page: " + pageLink(basename(details.path), label),
+      ].join("\n");
       return {
-        content: [
-          {
-            type: "text" as const,
-            text:
-              "PASS: " +
-              details.path +
-              " " +
-              details.width +
-              "x" +
-              details.height,
-          },
-        ],
+        content: [{ type: "text" as const, text }],
         details,
       };
     },

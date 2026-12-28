@@ -34,4 +34,5 @@ For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A s
 
 As soon as you judge that a draft meets the player's request, share it on the Art Card. Let the player decide whether to refine it further.
 Deliver each item icon with `render_art_card` using kind `item`, the player's language and one stable ID per asset.
-Link related cards together using [mod-page](../mod-page/SKILL.md). Reuse each ID for revisions.
+Show the finished PNG and its Art Card together using [how-to-speak](../how-to-speak/SKILL.md).
+Include the icon and card on the mod's [result page](../mod-page/SKILL.md). Reuse the card ID for revisions.

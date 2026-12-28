@@ -40,10 +40,15 @@ assert.doesNotMatch(readFileSync("AGENTS.md", "utf8"), /^## Rules|proposal|confi
 assert.match(page, /## Read feedback and revise[\s\S]+pi-page-feedback[\s\S]+same page/);
 assert.match(page, /\.preview\/.+\.modpage\.html/);
 const installer = skill("mod-installer");
-assert.match(installer, /installation or uninstallation only.+other file changes.+report in text only/);
+assert.match(installer, /installation or uninstallation (only|alone).+other file changes.+report in text only/i);
 assert.match(installer, /install_mod.+receipt.+other files unchanged/);
-assert.match(installer, /update the result page.+only if.+permits page edits.+writable/);
-assert.doesNotMatch(installer, /Update the result page through `mod-page` when writable/i);
+assert.doesNotMatch(installer, /result page|mod-page/i);
+assert.match(creator, /result page.+mod-page/i);
+assert.match(page, /Art Card/i);
+assert.match(page, /recipe\/.+\.json/i);
+const speech = skill("how-to-speak");
+assert.match(speech, /result page.+final reply|final reply.+result page/i);
+assert.match(speech, /!\[.+?\]\(your_mods\/.+\.png\)\s+\[.+?\]\(your_mods\/.+\.modpage\.html\)/);
 assert.match(skill("how-to-speak"), /Isolated client[\s\S]+multiplayer/);
 assert.match(creator, /Behavior\.java.+isolated client/);
 assert.match(installer, /latest.+isolated client/i);
@@ -67,7 +72,7 @@ for (const file of ["INDEX.md", "project-commands.md", "behavior-checks.md"]) {
   assert.ok(creator.includes("](../../../docs/" + file + ")"), file);
 }
 assert.doesNotMatch(creator, /\]\(\.\.\/\.\.\/\.\.\/docs\/wiki\//);
-for (const term of ["create_mod_folder", "player edits", "source file", "your_mods/", "existing project"]) {
+for (const term of ["create_mod_folder", "player edits", "existing project"]) {
   assert.ok(creator.includes(term), term);
 }
 assert.match(creator, /first version.+proposal.+confirm/i);

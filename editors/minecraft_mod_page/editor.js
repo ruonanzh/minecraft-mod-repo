@@ -145,20 +145,49 @@ function withBlock(content, nextComments, controls) {
 
 /* ---------- Render the page ---------- */
 
-// The page lives in .preview. The host opens paths from this mod's root.
-function modelPath(href) {
+// Resolve page-relative URLs for the host, which reads from this mod's root.
+function modPath(href) {
   const mod = pagePath.replaceAll("\\", "/").match(/(?:^|\/)your_mods\/([^/]+)\/\.preview\/[^/]+$/)?.[1];
   if (!mod) return null;
   let path;
   try {
+    if (/%2f|%5c/i.test(href)) return null;
     path = decodeURIComponent(href);
   } catch {
     return null;
   }
   const prefix = "your_mods/" + mod + "/";
-  path = path.startsWith(prefix) ? path.slice(prefix.length) : path.replace(/^\.\.\//, "");
-  if (path.includes("\\") || path.split("/").includes("..")) return null;
-  return /^src\/main\/resources\/assets\/[^/]+\/models\/.+\.json$/.test(path) ? path : null;
+  if (path.startsWith("your_mods/")) {
+    if (!path.startsWith(prefix)) return null;
+    path = path.slice(prefix.length);
+  } else if (path.startsWith("../")) path = path.slice(3);
+  else if (!path.startsWith("src/") && !path.startsWith(".preview/"))
+    path = ".preview/" + path.replace(/^\.\//, "");
+  if (path.split("/").some(s => !s || /[\\:\x00-\x1f?#]|[. ]$/.test(s))) return null;
+  return path;
+}
+
+function pageFile(path) {
+  return path && (
+    /^src\/main\/resources\/(?:assets\/[^/]+\/models|data\/[^/]+\/recipe)\/.+\.json$/.test(path) ||
+    /^\.preview\/[^/]+\.modpage\.html$/.test(path) ||
+    /\.png$/i.test(path)
+  );
+}
+
+async function loadPreviewImage(image, reads) {
+  const src = image.getAttribute("src").trim();
+  if (/^data:/i.test(src)) return;
+  image.removeAttribute("src");
+  const path = modPath(src);
+  const failed = () => image.replaceWith(t("imageFailed", { name: src }));
+  if (!path || !/\.png$/i.test(path)) return failed();
+  if (!reads.has(path)) reads.set(path, request("editor:readFile", { path }));
+  const result = await reads.get(path);
+  if (!image.isConnected) return;
+  if (result.encoding !== "base64" || !result.data) return failed();
+  image.addEventListener("error", failed, { once: true });
+  image.src = "data:image/png;base64," + result.data;
 }
 
 function renderPage(content) {
@@ -168,7 +197,10 @@ function renderPage(content) {
 
   page.replaceChildren();
   doc.head.querySelectorAll("style").forEach((element) => page.append(element.cloneNode(true)));
-  Array.from(doc.body.childNodes).forEach((node) => page.append(node.cloneNode(true)));
+  const reads = new Map();
+  doc.querySelectorAll("[srcset]").forEach(element => element.removeAttribute("srcset"));
+  doc.querySelectorAll("img[src]").forEach(image => loadPreviewImage(image, reads));
+  Array.from(doc.body.childNodes).forEach(node => page.append(node));
 }
 
 /* ---------- Form controls ---------- */
@@ -509,12 +541,12 @@ page.addEventListener("change", () => {
 page.addEventListener("click", (event) => {
   const mark = event.target.closest?.("mark[data-comment]");
   const href = event.target.closest?.("a[href]")?.getAttribute("href")?.trim();
-  if (href?.endsWith(".json") && !href.startsWith("#")) {
+  if (href && !href.startsWith("#")) {
     event.preventDefault();
     if (!mark) {
-      const path = modelPath(href);
-      if (path) post({ type: "editor:openFile", requestId: "model-" + ++seq, path });
-      else say("modelOpenFailed");
+      const path = modPath(href);
+      if (pageFile(path)) post({ type: "editor:openFile", requestId: "file-" + ++seq, path });
+      else say("fileOpenFailed");
       return;
     }
   }
@@ -630,7 +662,7 @@ window.addEventListener("message", (event) => {
     return;
   }
   if (data.type === "editor:fileContent") {
-    if (!readRequestId || data.requestId !== readRequestId) return;
+    if (!readRequestId || data.requestId !== readRequestId) return settle(data.requestId, data);
     readRequestId = null;
     const reload = pendingReload?.reason;
     const discard = reload === "manual" && pendingReload.discard === draftSnapshot();
@@ -677,8 +709,8 @@ window.addEventListener("message", (event) => {
     return;
   }
   if (data.type === "editor:saved" || data.type === "editor:sent" || data.type === "editor:error") {
-    if (data.type === "editor:error" && data.requestId?.startsWith("model-")) {
-      if (data.code !== "CANCELLED") say("modelOpenFailed");
+    if (data.type === "editor:error" && data.requestId?.startsWith("file-")) {
+      if (data.code !== "CANCELLED") say("fileOpenFailed");
       return;
     }
     if (data.type === "editor:error" && readRequestId !== null && data.requestId === readRequestId) {

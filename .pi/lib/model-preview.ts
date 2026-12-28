@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import * as renderer from "../../vendor/minecraft-model/render.js";
 import { safe } from "./runtime-files.ts";
+import { chatLink, pageLink } from "./delivery-links.ts";
 import { decodePng, encodePng } from "./png.ts";
 
 export const views = [
@@ -15,25 +16,6 @@ export const views = [
   "bottom",
 ] as const;
 export type PreviewModel = { input: string; view?: string; name?: string };
-
-function links(model: string, local: string, name: string) {
-  const markdown = name.replace(/[\\[\]]/g, "\\$&");
-  const html = name
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-  const url = (path: string) =>
-    path
-      .split("/")
-      .map(encodeURIComponent)
-      .join("/")
-      .replaceAll("(", "%28")
-      .replaceAll(")", "%29");
-  return {
-    chat: "[" + markdown + "](" + url(model) + ")",
-    page: '<a href="../' + url(local) + '">' + html + "</a>",
-  };
-}
 
 export function previewModel(workspace: string, mod: string, p: PreviewModel) {
   const input = p.input.replaceAll("\\", "/");
@@ -100,7 +82,8 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
     );
     const label =
       p.name?.trim() || basename(file, ".json").replaceAll("_", " ");
-    const { chat, page } = links(model, local, label);
+    const chat = chatLink(model, label);
+    const page = pageLink("../" + local, label);
     const details = {
       model,
       view,

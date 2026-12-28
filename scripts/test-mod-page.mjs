@@ -260,8 +260,25 @@ function clickLink(href) {
 for (const href of ["../" + model, "your_mods/Waystation%20Lamp/" + model]) {
   assert.deepEqual(clickLink(href), { prevented: true, opened: [model] }, href);
 }
+const recipe = "src/main/resources/data/lantern/recipe/items/wick.json";
+for (const [href, path] of [
+  ["../" + recipe, recipe],
+  ["your_mods/Waystation%20Lamp/" + recipe, recipe],
+  ["art-wick.modpage.html", ".preview/art-wick.modpage.html"],
+  ["./art%20card.modpage.html", ".preview/art card.modpage.html"],
+  ["test-runs/one/client/evidence/view.png", ".preview/test-runs/one/client/evidence/view.png"],
+]) {
+  assert.deepEqual(clickLink(href), { prevented: true, opened: [path] }, href);
+}
 assert.equal(manifest.readScope, "mod");
 for (const href of [
+  "your_mods/other/.preview/art.modpage.html",
+  "../../other/.preview/art.modpage.html",
+  "../" + recipe.replace("items", "%2e%2e"),
+  "nested/art.modpage.html",
+  "file:///C:/test.png",
+  "//example.org/view.png",
+  "%2e%2e%2foutside.png",
   "your_mods/other/" + model,
   "../../other/" + model,
   "../" + model.replace("hanging", "%2e%2e"),

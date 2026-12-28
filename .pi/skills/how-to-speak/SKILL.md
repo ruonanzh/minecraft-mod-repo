@@ -17,6 +17,21 @@ description: "Use before every player reply or mod page, including questions, de
 6. Include the complete workspace-relative path from `your_mods/` in each mod link. Use absolute paths for external files when necessary.
 7. Show a checked screenshot inline with Markdown image syntax. Identify the run it illustrates.
 
+## Show the work in chat
+
+For a completed mod or revision, link the result page in the final reply. This also applies when the player requested installation with the work.
+Explain the effect, how to use it and any limits. Link the editable files directly, including recipe and model JSON when relevant.
+Show finished artwork inline with its Art Card link in the same message. Use the links from the tool result.
+Use the player's language for all labels and the actual workspace paths. For example:
+
+```md
+![Vase texture](your_mods/pottery/src/main/resources/assets/pottery/textures/block/vase.png)
+
+[Open the vase design card](your_mods/pottery/.preview/art-vase.modpage.html)
+
+[View the finished mod](your_mods/pottery/.preview/result.modpage.html)
+```
+
 ## Report evidence separately
 
 | Stage | What the player can conclude |

@@ -94,6 +94,20 @@ test("grid, lighting, PNG export and all views stay independent of delivery", as
   }
   assert.deepEqual((await readdir(dir)).sort(), ["gem.png", "gem.sprite"]);
 });
+test("card delivery pairs the actual PNG and card in chat and links the card from the result page", async (t) => {
+  const { preview, card } = await setup(t);
+  const input = ".preview/ice (2).png";
+  await preview({ out: input });
+  const first = await card({ input, name: "冰晶" });
+  const text = first.content[0].text;
+  assert.ok(text.includes("![冰晶](your_mods/example/.preview/ice%20%282%29.png)"), text);
+  assert.ok(text.includes("[打开冰晶设计卡](your_mods/example/.preview/art-gem.modpage.html)"));
+  assert.ok(text.includes('<a href="art-gem.modpage.html">冰晶设计卡</a>'));
+  const again = await card({ input: "your_mods/example/" + input, name: "Ice & Snow", kind: "block", lang: "en-US" });
+  assert.equal(again.details.path, first.details.path);
+  assert.match(again.content[0].text, /Ice &amp; Snow design card<\/a>/);
+  assert.ok(again.content[0].text.includes("[Open Ice & Snow design card]("));
+});
 test("same card updates in place with previous PNG and player comments", async (t) => {
   const { cwd, dir, preview, card } = await setup(t);
   await preview({ out: file + ".png" });

@@ -56,7 +56,7 @@ try {
     (file) => {
       window.disk = file;
       addEventListener("message", ({ data: m }) => {
-        if (m.type === "editor:readFile")
+        if (m.type === "editor:readFile" && !m.path)
           postMessage(
             {
               type: "editor:fileContent",
@@ -81,6 +81,43 @@ try {
     "../editors/minecraft_mod_page/index.html",
     import.meta.url,
   );
+  await page.goto(editor.href);
+  const png = (await readFile(join(cwd, input))).toString("base64");
+  await page.evaluate((data) => {
+    window.paths = [];
+    window.disk = `<img src="machine.png"><img src="./machine.png">
+      <img src="test-runs/run/client/evidence/view.png">
+      <img src="your_mods/other/private.png"><img src="missing.png">
+      <img src="../src/main/resources/assets/example/textures/item/candy.png">
+      <textarea name="comment"></textarea>`;
+    addEventListener("message", (event) => {
+      const m = event.data;
+      if (m.type !== "editor:readFile" || !m.path) return;
+      window.paths.push(m.path);
+      postMessage(m.path === ".preview/missing.png"
+        ? { type: "editor:error", requestId: m.requestId, code: "READ_FAILED" }
+        : { type: "editor:fileContent", requestId: m.requestId, encoding: "base64", data }, "*");
+    });
+    postMessage({ type: "editor:init", writable: true, language: "en",
+      file: { path: "your_mods/example/.preview/result.modpage.html" } }, "*");
+  }, png);
+  await page.locator('#page textarea').fill("Keep the preview");
+  await page.waitForFunction(() => document.querySelectorAll('#page img[src^="data:"]').length === 4);
+  const sizes = await page.locator("#page img").evaluateAll(async (images) => {
+    await Promise.all(images.map(i => i.decode()));
+    return images.map(i => i.naturalWidth);
+  });
+  assert.deepEqual(sizes, [16, 16, 16, 16]);
+  assert.deepEqual(await page.evaluate(() => window.paths), [
+    ".preview/machine.png", ".preview/test-runs/run/client/evidence/view.png",
+    ".preview/missing.png", "src/main/resources/assets/example/textures/item/candy.png",
+  ]);
+  assert.match(await page.locator("#page").innerText(), /missing\.png/);
+  await page.click("#save");
+  await page.waitForFunction(() => window.disk.includes("Keep the preview"));
+  const original = await page.evaluate(() => window.disk);
+  assert.match(original, /src="machine\.png"/);
+  assert.doesNotMatch(original, /data:image/);
   async function open(file) {
     await page.goto(editor.href);
     await page.evaluate((data) => {

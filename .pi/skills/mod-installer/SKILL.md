@@ -27,6 +27,5 @@ For a play check, use a fresh launch of the selected profile and inspect this mo
 Check the requested effects and preserved behavior within authorization. After uninstallation, check absence without opening saves that depend on missing content.
 If blocked, report the missing observation. Ask only for actions that require the player.
 
-If the player requests installation or uninstallation only or forbids other file changes, report in text only.
-Let `install_mod` manage the main JAR and its receipt. Leave all other files unchanged, including the result page.
-Otherwise, update the result page through `mod-page` only if the request permits page edits and the page is writable.
+For installation or uninstallation alone, or when the player forbids other file changes, report in text only.
+Let `install_mod` manage the main JAR and its receipt. Leave other files unchanged.

@@ -34,4 +34,6 @@ For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A s
 
 As soon as you judge that a draft meets the player's request, share it on the Art Card. Let the player decide whether to refine it further.
 Deliver each block texture with `render_art_card` using kind `block`, the player's language and one stable ID per asset.
-Link related cards together using [mod-page](../mod-page/SKILL.md). Reuse each ID for revisions.
+Show the finished texture and its Art Card together using [how-to-speak](../how-to-speak/SKILL.md).
+Use the tile or cube preview to show how faces meet. Group related cards on the [result page](../mod-page/SKILL.md).
+Reuse each card ID for revisions.

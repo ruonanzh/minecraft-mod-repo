@@ -119,6 +119,7 @@ export async function render(ctx: ExtensionContext, p: Card) {
     await replaceArt(target, html);
     return {
       path: relative(files.workspace, target).replaceAll("\\", "/"),
+      input,
       width: image.width,
       height: image.height,
     };

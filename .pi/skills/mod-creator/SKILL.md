@@ -33,7 +33,7 @@ Use `setup-workspace` for missing development prerequisites.
 Use the authorized shell (`bash` or `powershell`) for [project commands](../../../docs/project-commands.md).
 If neither shell is available, report the blocker and stop shell work.
 
-## Completion
+## Build and verify a playable mod
 
 Require a current build and passing `validate_mod`. Check the current request and the behavior to preserve.
 Design [behavior checks](../../../docs/behavior-checks.md) around observable effects, relevant boundaries and cases where nothing should change.
@@ -43,8 +43,9 @@ Run authorized checks yourself. Match the current verdict and main JAR digest to
 Distinguish setup errors from gameplay failures. Correct the cause within scope. Keep all required observations when repeating an affected test run.
 If evidence remains incomplete, identify the unverified behavior and withhold installation.
 
-Use `mod-page` to report observations and limits. Link the result in chat.
-Link each finished model JSON in chat and on the result page.
-For editable recipes, identify the source file on the page and link it directly in chat using `how-to-speak`.
-Use its full workspace-relative path under `your_mods/`. A saved edit needs fresh build and test evidence.
-For requested installation, use `mod-installer`.
+## Deliver the mod
+
+For each completed mod or revision, create or update its result page with [mod-page](../mod-page/SKILL.md).
+If the player also requests installation, use [mod-installer](../mod-installer/SKILL.md) and include the outcome in the same delivery.
+Finish with [how-to-speak](../how-to-speak/SKILL.md) and the deliverables from the relevant skills.
+A saved source edit needs a fresh build and test before installation.

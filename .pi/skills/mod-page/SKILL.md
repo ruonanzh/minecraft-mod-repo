@@ -29,9 +29,29 @@ The editor follows the host language (`zh-CN`, `en-US` or `zh-TW`). Write the pa
 3. Use named radio buttons, checkboxes, selects or inputs for choices. Give each option a distinct value and label.
 4. Include a named textarea with four rows for comments. Keep control names stable across revisions.
 5. Show only choices relevant to this request. Explain what the player will notice for each choice.
-6. For a result, distinguish the isolated check from installation and play. Include a field for the next request.
-7. Link each finished model JSON on the result page with a localized label. Use the HTML link from `preview_model`.
-   Example from `.preview/`: `<a href="../src/main/resources/assets/example/models/block/vase.json">Vase model</a>`.
+
+## Final Mod Page
+
+Summarize the finished mod or revision on one result page. Reuse the result page for later revisions and preserve pending feedback.
+Describe what changed, how to use it and what stayed the same. Include only relevant results.
+
+| Content | Show the player |
+|---|---|
+| Items and blocks | Names, appearance, how to obtain them and how to use or place them. |
+| Crafting | Ingredients, layout, output and a link to the editable recipe source file when available. |
+| Artwork | Finished images and links to their Art Cards. Group related faces or variants. |
+| Static models | A preview and the editable model JSON for each finished model. Use the HTML link from `preview_model`. |
+| Verification | Observed effects, relevant screenshots and unchecked behavior. Distinguish previews, isolated tests, installation, loading and play. |
+
+Include the installation outcome when requested. Leave a field for the player's next change.
+Use localized labels. Embed images or link local PNGs and files relative to the page in `.preview/`.
+
+```html
+<img src="vase.png" alt="Vase preview">
+<a href="art-vase.modpage.html">Vase design card</a>
+<a href="../src/main/resources/data/example/recipe/vase.json">Vase recipe</a>
+<a href="../src/main/resources/assets/example/models/block/vase.json">Vase model</a>
+```
 
 ## Checkbox values
 

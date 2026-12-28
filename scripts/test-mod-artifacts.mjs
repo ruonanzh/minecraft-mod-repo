@@ -153,8 +153,8 @@ test("Upgrade, duplicate, external edits and uninstall", async (t) => {
 });
 
 import { importTestExtension } from "./extension-test-stubs.mjs";
-test("Extensions load, validation leaves files intact, installation requires binding and evidence", async (t) => {
-  const { cwd, mod, build } = project(t);
+test("A validated JAR needs no client run, but its latest known failure prevents installation", async (t) => {
+  const { cwd, mod, build, check, put } = project(t);
   build();
   const tools = {};
   for (const name of ["lint", "install"]) {
@@ -190,12 +190,39 @@ test("Extensions load, validation leaves files intact, installation requires bin
   );
   const { choose, profile, profiles } = fixture(cwd);
   choose();
+  const first = await install();
+  assert.equal(first.details.ok, true, first.content[0].text);
+  assert.equal(first.details.runId, undefined);
+  const file = join(profile.gameDir, "mods", "pi_lamp-1.0.0.jar");
+  assert.deepEqual(fs.readFileSync(file), fs.readFileSync((await check()).jar));
+  assert(!fs.existsSync(join(mod, ".preview")));
+  assert((await run("install_mod", { action: "uninstall" })).details.ok);
+  const { jarSha256: sha256 } = await check();
+  const record = (n, status, hash = sha256) => {
+    const runId = "20261215T171532773Z-0000000" + n;
+    put(
+      ".preview/test-runs/" + runId + "/verdict.json",
+      JSON.stringify({ runId, sha256: hash, status, reason: "bad recipe" }),
+    );
+    return runId;
+  };
+  record(1, "FAIL");
+  record(2, "PASS", "0".repeat(64));
   const failed = await install();
-  assert.equal(failed.details.reason, "TEST_REQUIRED");
-
-  assert(!fs.existsSync(join(profile.gameDir, "mods")));
+  assert.equal(failed.details.reason, "TEST_FAILED");
+  assert.match(failed.content[0].text, /bad recipe/);
+  assert(!fs.existsSync(file));
+  const passed = record(3, "PASS");
+  assert.equal((await install()).details.runId, passed);
+  record(4, "FAIL");
+  assert.equal((await install()).details.ok, false);
+  assert((await run("install_mod", { action: "uninstall" })).details.ok);
+  build(source + "\n");
+  assert.equal((await install()).details.ok, true);
+  put("src/changed.java", "changed");
+  assert.equal((await install()).details.ok, false);
   profiles({});
-  assert.notEqual((await install()).details.reason, "TEST_REQUIRED");
+  assert.equal((await install()).details.ok, false);
   entries.push({ type: "custom", customType: "game-helper" });
   await assert.rejects(install(), /READ_ONLY/);
 });

@@ -50,8 +50,10 @@ const speech = skill("how-to-speak");
 assert.match(speech, /result page.+final reply|final reply.+result page/i);
 assert.match(speech, /!\[.+?\]\(your_mods\/.+\.png\)\s+\[.+?\]\(your_mods\/.+\.modpage\.html\)/);
 assert.match(skill("how-to-speak"), /Isolated client[\s\S]+multiplayer/);
-assert.match(creator, /Behavior\.java.+isolated client/);
-assert.match(installer, /latest.+isolated client/i);
+assert.match(creator, /By default, deliver without launching Minecraft or writing gameplay tests/);
+assert.match(creator, /Run isolated .+when the player requests them/);
+assert.match(installer, /validated build.+without a client run/i);
+assert.match(installer, /Do not install.+known gameplay failure/);
 const setup = skill("setup-workspace");
 for (const body of [setup, creator, installer]) assert.doesNotMatch(body, /GameTest|target=|mode=|--both/i);
 assert.match(setup, /read-only.+check_game_paths.+check_runtime/);
@@ -64,9 +66,9 @@ assert.ok(setup.includes("](../../../docs/runtime-dependencies.md)"));
 for (const body of [creator, installer]) {
   assert.doesNotMatch(body, /pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
   assert.match(body, /validate_mod/);
-  assert.match(body, /main JAR digest/);
+  assert.doesNotMatch(body, /withhold installation until evidence|require a complete pass/i);
   assert.doesNotMatch(body, /confirmed proposal/i);
-  assert.match(body, /request.+(preserve|retain|keep)/i);
+  assert.match(body, /(?:request|player action).+(preserve|retain|keep)/i);
 }
 for (const file of ["INDEX.md", "project-commands.md", "behavior-checks.md"]) {
   assert.ok(creator.includes("](../../../docs/" + file + ")"), file);

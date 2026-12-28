@@ -62,7 +62,7 @@ In `client/process.json`, `clientRun` identifies the run that started the game. 
 - In `client/`, inspect `report.json` for checks, ticks, sessions and frames. Compare screenshots in `evidence/` with the requested appearance.
 - For input, inspect `inputs` entries for `commandId`, `holdMs`, `pressed`, `released` and `using`. Compare these with the observed effects.
 
-Installation rechecks the latest run. Missing, failed, interrupted or stale evidence blocks installation.
+Client tests are optional. A recorded failure blocks installation until the same JAR passes or a corrected build replaces it.
 Keep all previously required IDs for the same main JAR, including failed observations. Recheck the promised behavior after rebuilding.
-Older records remain available for comparison. Installation requires a fresh isolated client run.
+Older records remain available for comparison. Installation alone confirms no gameplay behavior.
 Report actual player loading, play and multiplayer results separately.

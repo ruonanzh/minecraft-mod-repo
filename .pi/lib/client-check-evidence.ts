@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { readRuntimeTargets } from "./runtime-pins.ts";
+import { runIds } from "./test-runs.ts";
+export { runIds };
 import { verify as behavior } from "../../tools/client-check/behavior/verify.mjs";
 import { verify as world } from "../../tools/client-check/world-check/verify.mjs";
 import { verify as menu } from "../../tools/client-check/acceptance/verify.mjs";
@@ -171,14 +173,6 @@ export function evaluate(folder: string, sha256: string) {
       : {}),
     reportSha256: digest(fs.readFileSync(safePath(folder, "report.json"))),
   };
-}
-
-export function runIds(root: string) {
-  return fs
-    .readdirSync(root)
-    .filter((s) => /^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(s))
-    .sort()
-    .reverse();
 }
 
 export function requirePreviousChecks(

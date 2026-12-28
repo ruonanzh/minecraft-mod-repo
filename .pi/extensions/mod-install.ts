@@ -7,7 +7,7 @@ export default function (pi: ExtensionAPI) {
     name: "install_mod",
     label: "Install or Uninstall Mod",
     description:
-      "Install the tested main JAR in the instance directory under `mods/`. Uninstall deletes the recorded copy.",
+      "Install the validated main JAR in the instance directory under `mods/`. Uninstall deletes the recorded copy.",
     promptSnippet:
       "Install or uninstall a mod for the bound instance.",
     promptGuidelines: [
@@ -51,7 +51,7 @@ export default function (pi: ExtensionAPI) {
           content: [
             {
               type: "text" as const,
-              text: reason === "TEST_REQUIRED"
+              text: reason === "TEST_FAILED"
                 ? `FAIL: ${message.slice(0, 500)}\nNEXT: Run all required checks on the current main JAR.`
                 : `FAIL: ${reason}\nNEXT: Check the selected instance, build and installed JAR.`,
             },

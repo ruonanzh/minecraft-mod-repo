@@ -19,7 +19,7 @@ To find a local page, search this index by English topic, API name or filename.
 
 - [Runtime dependencies](runtime-dependencies.md) — Prepare one NeoForge installation, compilation tools and ModLens. Find download sources, local cache paths and recovery actions.
 - [Project commands](project-commands.md) — Initialize, build and test a project. Run isolated client checks and migrate older tests.
-- [Behavior checks](behavior-checks.md) — Write `Behavior.java`. Check inventory and table crafting, remainders, ModLens input limits, timing, screenshots and installation evidence.
+- [Behavior checks](behavior-checks.md) — Optional client tests with `Behavior.java`. Check inventory and table crafting, remainders, ModLens input limits, timing and screenshots.
 - [Page workflow](../.pi/skills/mod-page/SKILL.md)
 - [Hello Pi](../reference/hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) — Toggle a clock from the title screen.
 - [Waystation Lamp](../reference/pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) — Toggle a lamp with an empty hand.

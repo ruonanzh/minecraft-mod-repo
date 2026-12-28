@@ -18,7 +18,7 @@ For an existing mod, implement clear change requests directly. Ask only about am
 Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
 For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
 For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
-For a model alone, deliver the editable artwork and result page. Runtime setup, builds and gameplay checks apply to playable mods.
+For a model alone, deliver the editable artwork and result page. Runtime setup and builds apply to playable mods.
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.
@@ -35,18 +35,16 @@ If neither shell is available, report the blocker and stop shell work.
 
 ## Build and verify a playable mod
 
-Require a current build and passing `validate_mod`. Check the current request and the behavior to preserve.
-Design [behavior checks](../../../docs/behavior-checks.md) around observable effects, relevant boundaries and cases where nothing should change.
-Use `.preview/Behavior.java` to verify the requested behavior in an isolated client. Cover the required observations together.
-For input, check what the game received and what changed. Inspect screenshots for visual claims.
-Run authorized checks yourself. Match the current verdict and main JAR digest to the tested build.
-Distinguish setup errors from gameplay failures. Correct the cause within scope. Keep all required observations when repeating an affected test run.
-If evidence remains incomplete, identify the unverified behavior and withhold installation.
+Build and validate the current mod. Require passing `validate_mod` results.
+By default, deliver without launching Minecraft or writing gameplay tests.
+Run isolated [behavior checks](../../../docs/behavior-checks.md) when the player requests them.
+State what was checked and what remains unverified.
+Distinguish setup errors from gameplay failures. Correct known failures within scope.
 
 ## Deliver the mod
 
 For each completed mod or revision, create or update its result page with [mod-page](../mod-page/SKILL.md).
 If the player also requests installation, use [mod-installer](../mod-installer/SKILL.md) and include the outcome in the same delivery.
 Finish with [how-to-speak](../how-to-speak/SKILL.md) and the deliverables from the relevant skills.
-After changing mod sources or resources, rebuild and test before installation.
+After changing mod sources or resources, rebuild and validate before installation.
 After changing only `Behavior.java`, rerun the test directly.

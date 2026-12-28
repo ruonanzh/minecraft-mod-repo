@@ -23,7 +23,7 @@ node tools/mod-dev/run.ts init NAME blank
 node tools/mod-dev/run.ts build NAME --offline
 ```
 
-## Test the current main JAR
+## Optional client test of the current main JAR
 
 Write the observations in `.preview/Behavior.java` using the [behavior checks](behavior-checks.md) interface.
 Review the Java source before running it. Supply a distinct `--check` ID for each observation.
@@ -49,7 +49,7 @@ The older `--client` option and explicit scenarios use the same isolated launche
 Move observations from `ServerChecks.java` into `Behavior.java` and retain existing client observations.
 Use the original assertion IDs. When names collide, use the reported `server.case.id` names.
 For old cases without assertion IDs, preserve their case names. Keep the original files for reference.
-The old `--both` flag and previous results cannot authorize installation.
+The old `--both` flag is unsupported. A validated build can be installed without a client run.
 
 ```sh
 node tools/mod-dev/run.ts test NAME --scenario behavior --check ID

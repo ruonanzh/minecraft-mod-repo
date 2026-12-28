@@ -5,7 +5,7 @@ Eight tools cover instance discovery, runtime setup, source inspection, package 
 
 - [Workspace references](docs/INDEX.md) index the official documentation and two sample mods.
 - [Project commands](docs/project-commands.md) initialize, build and test mods.
-- [Behavior checks](docs/behavior-checks.md) cover isolated client tests and installation evidence.
+- [Behavior checks](docs/behavior-checks.md) cover optional isolated client tests. Report gameplay and installation separately.
 - [Writing standard](scripts/prompt-standard.md) covers terminology and tool text.
 
 ## Maintainer checks

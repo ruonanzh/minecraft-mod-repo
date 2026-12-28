@@ -8,11 +8,11 @@ import { parse } from "../../vendor/smol-toml/index.cjs";
 import { hash, manifest, readFile, validateMod } from "./mod-artifacts.ts";
 import { openZip } from "./zip.ts";
 import { safe } from "./runtime-files.ts";
-import { verifiedRun } from "./test-evidence.ts";
+import { installationRun } from "./test-runs.ts";
 import { checkGamePaths } from "./game-paths.ts";
 import { boundModDirectory } from "./bound-mod.ts";
 import { resolveModDir } from "./mod-identity.ts";
-type Artifact = Awaited<ReturnType<typeof validateMod>> & { runId: string };
+type Artifact = Awaited<ReturnType<typeof validateMod>> & { runId?: string };
 type Instance = Pick<
   Binding,
   "launcherRoot" | "profileFile" | "profileKey" | "gameDir" | "versionId"
@@ -301,9 +301,7 @@ export async function changeInstallation(
   let artifact;
   if (action === "install") {
     const a = await validateMod(workspace, mod);
-    const runId = await verifiedRun(mod, a.jarSha256).catch((error) => {
-      throw Error("TEST_REQUIRED: " + error.message);
-    });
+    const runId = installationRun(mod, a.jarSha256);
     if ((await validateMod(workspace, mod)).jarSha256 !== a.jarSha256)
       throw Error("BUILD_CHANGED");
     artifact = { ...a, runId };

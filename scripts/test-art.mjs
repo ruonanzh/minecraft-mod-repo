@@ -211,7 +211,7 @@ test("artist discovery keeps model textures together and delivery with the paren
     const role = model ? "artist-3d" : "artist-2d";
     const artist = agents.find((a) => a.name === role);
     assert(artist, JSON.stringify(agentDiagnostics));
-    assert.equal(artist.thinking, "high");
+    assert.equal(artist.thinking, "low");
     assert.equal(artist.inheritSkills, false);
     assert(skill.includes(role));
     for (const tool of ["preview_art", "find_game_asset", "process_2d_asset"])

@@ -26,6 +26,22 @@ Use `artist-2d` for independent icons and textures. Keep each model and its matc
 Work on gameplay while the artists draw. Temporary vanilla references can stand in without writing to the artists' files.
 Integrate their finished assets and replace temporary references before the final build, checks and delivery.
 
+**Example of an art request**
+
+Describe what the player should see. Keep suggested details flexible and let each artist choose how to draw or model the asset.
+
+- Player —
+  A countertop candy machine for my sweet shop, with a cream base, a clear round jar of mint-green candies and a red front knob.
+  It dispenses green and white striped mints.
+- `artist-2d` —
+  Draw a 16×16 mint on a transparent background. Try a round candy with a mint-green and white swirl, a subtle outline and a small highlight.
+  Keep the stripes clear at inventory size.
+- `artist-3d` —
+  Model the machine and its textures. Keep it slightly smaller than a block so it fits on a shop counter.
+  Place the clear round jar above the cream base. Show the pile of mint-green candies through the glass and make the red knob stand out on the front.
+
+Keep Art Card delivery with the parent agent.
+
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.

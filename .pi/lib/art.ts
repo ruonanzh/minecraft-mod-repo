@@ -9,26 +9,40 @@ import {
   isAbsolute,
 } from "node:path";
 import { boundModDirectory } from "./bound-mod.ts";
+import { isWithinDirectory, readParentMod } from "./grid-artist-write-guard.ts";
 import { safe } from "./runtime-files.ts";
 import { parseSpriteSheet, renderSprite } from "./png-sprite-grid.ts";
 import { MAX_IMAGE_PIXELS, decodePng, encodePng } from "./png.ts";
 import { artView, type View } from "./art-views.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-function isWithinDirectory(directory: string, target: string) {
-  const location = relative(directory, target);
-  return (
-    location !== ".." &&
-    !location.startsWith(`..${sep}`) &&
-    !isAbsolute(location)
+export async function artDirectory(
+  ctx: ExtensionContext,
+  message: string,
+  delivery = false,
+) {
+  const entries = ctx.sessionManager.getEntries();
+  const local = entries.some(
+    (e) =>
+      e.type === "custom" &&
+      (e.customType === "mod" || e.customType === "game-helper"),
+  );
+  if (local || delivery) return boundModDirectory(ctx.cwd, entries, message);
+  const modPath = await readParentMod(
+    ctx.sessionManager.getHeader?.()?.parentSession,
+  );
+  return boundModDirectory(
+    ctx.cwd,
+    [{ type: "custom", customType: "mod", data: { modPath } }],
+    message,
   );
 }
 
-async function boundArtFiles(ctx: ExtensionContext) {
-  const { workspace, mod } = await boundModDirectory(
-    ctx.cwd,
-    ctx.sessionManager.getEntries(),
+async function boundArtFiles(ctx: ExtensionContext, delivery: boolean) {
+  const { workspace, mod } = await artDirectory(
+    ctx,
     "Art requires a mod session.",
+    delivery,
   );
   function path(input: string, extension: string) {
     const target = resolve(workspace, input);
@@ -64,8 +78,12 @@ export type Preview = {
   top?: string;
   right?: string;
 };
-export async function artFiles(ctx: ExtensionContext, previewParams?: Preview) {
-  const files = await boundArtFiles(ctx);
+export async function artFiles(
+  ctx: ExtensionContext,
+  previewParams?: Preview,
+  delivery = false,
+) {
+  const files = await boundArtFiles(ctx, delivery);
   const display = (path: string) =>
     relative(files.workspace, path).split(sep).join("/");
   const root = display(files.mod);

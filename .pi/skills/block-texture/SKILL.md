@@ -20,7 +20,8 @@ Reuse the original resource key if the appearance already fits.
 For color changes, prefer `process_2d_asset` on a copy. A mask can protect unrelated details.
 See [vanilla textures and color changes](../../../docs/art/vanilla-textures.md) for model lookup, batch edits and outlines.
 
-For an original design or a missing match, draw the artwork yourself. Choose your own drawing method.
+Delegate independent textures to `artist-2d` with `subagent`. Leave the drawing method to the artist.
+Keep textures for a custom model with its `artist-3d`.
 For a character grid, see [pixel grids](../../../docs/art/pixel-grid.md).
 Keep related faces together when they share edges or direction.
 

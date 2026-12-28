@@ -1,0 +1,9 @@
+{
+  "packages": ["./vendor/pi-subagents"],
+  "subagents": {
+    "agentOverrides": {
+      "artist-2d": { "thinking": "high" },
+      "artist-3d": { "thinking": "high" }
+    }
+  }
+}

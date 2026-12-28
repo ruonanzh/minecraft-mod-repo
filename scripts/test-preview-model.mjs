@@ -58,10 +58,30 @@ async function fixture(t) {
     registerTool: (t) => (tool = t),
   });
   assert.equal(tool.name, "preview_model");
-  const run = (params = {}) =>
-    tool.execute("test", { input, ...params }, undefined, undefined, ctx);
+  const run = (params = {}, session = ctx) =>
+    tool.execute("test", { input, ...params }, undefined, undefined, session);
   return { cwd, assets, run, put, modPath };
 }
+test("a model artist can inspect the parent's model and matching textures", async (t) => {
+  const { cwd, run, modPath } = await fixture(t);
+  const parentSession = join(cwd, "parent.jsonl");
+  await writeFile(
+    parentSession,
+    JSON.stringify({ type: "custom", customType: "mod", data: { modPath } }),
+  );
+  const child = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession }),
+    },
+  };
+  const params = { view: "front" };
+  assert.deepEqual(
+    (await run(params, child)).structuredContent,
+    (await run(params)).structuredContent,
+  );
+});
 test("four views and single bottom return pixels in Code Mode and share one editable model with both links", async (t) => {
   const { cwd, run, modPath } = await fixture(t);
   const original = await readFile(join(cwd, input));

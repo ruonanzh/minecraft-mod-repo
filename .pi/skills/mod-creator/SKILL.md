@@ -19,6 +19,13 @@ Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its key
 For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
 For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
 For a model alone, deliver the editable artwork and result page. Runtime setup, builds and gameplay checks apply to playable mods.
+
+After first-version confirmation, start the artwork with `subagent` and `async: true`. Group independent assignments in `tasks`.
+Send the player's visual request, shared resource IDs and necessary references. Give each asset to one artist.
+Use `artist-2d` for independent icons and textures. Keep each model and its matching textures together with `artist-3d`.
+Work on gameplay while the artists draw. Temporary vanilla references can stand in without writing to the artists' files.
+Integrate their finished assets and replace temporary references before the final build, checks and delivery.
+
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.

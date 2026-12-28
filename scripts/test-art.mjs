@@ -100,10 +100,22 @@ test("card delivery pairs the actual PNG and card in chat and links the card fro
   await preview({ out: input });
   const first = await card({ input, name: "冰晶" });
   const text = first.content[0].text;
-  assert.ok(text.includes("![冰晶](your_mods/example/.preview/ice%20%282%29.png)"), text);
-  assert.ok(text.includes("[打开冰晶设计卡](your_mods/example/.preview/art-gem.modpage.html)"));
+  assert.ok(
+    text.includes("![冰晶](your_mods/example/.preview/ice%20%282%29.png)"),
+    text,
+  );
+  assert.ok(
+    text.includes(
+      "[打开冰晶设计卡](your_mods/example/.preview/art-gem.modpage.html)",
+    ),
+  );
   assert.ok(text.includes('<a href="art-gem.modpage.html">冰晶设计卡</a>'));
-  const again = await card({ input: "your_mods/example/" + input, name: "Ice & Snow", kind: "block", lang: "en-US" });
+  const again = await card({
+    input: "your_mods/example/" + input,
+    name: "Ice & Snow",
+    kind: "block",
+    lang: "en-US",
+  });
   assert.equal(again.details.path, first.details.path);
   assert.match(again.content[0].text, /Ice &amp; Snow design card<\/a>/);
   assert.ok(again.content[0].text.includes("[Open Ice & Snow design card]("));
@@ -147,7 +159,7 @@ test("same card updates in place with previous PNG and player comments", async (
 test("unbound parent cannot authorize preview, invalid grid and file boundaries", async (t) => {
   const { ctx, cwd, entry, preview, card, dir } = await setup(t);
   const parent = join(cwd, "parent.jsonl");
-  await writeFile(parent, JSON.stringify(entry));
+  await writeFile(parent, JSON.stringify({ type: "session" }));
   const child = {
     cwd,
     sessionManager: {
@@ -181,20 +193,60 @@ test("unbound parent cannot authorize preview, invalid grid and file boundaries"
   await writeFile(join(dir, "gem.sprite"), grid.replace("aaaa", "aa"));
   await assert.rejects(preview(), /SPRITE/);
 });
-test("art skills draw directly without a separate artist package", async () => {
+test("artist discovery keeps model textures together and delivery with the parent", async () => {
   const pi = join(import.meta.dirname, "../.pi");
-  for (const name of ["item-icon", "block-texture"]) {
+  const { discoverAgents } =
+    await import("../.pi/vendor/pi-subagents/src/agents/agents.js");
+  const settings = JSON.parse(
+    await readFile(join(pi, "settings.json"), "utf8"),
+  );
+  assert(settings.packages.includes("./vendor/pi-subagents"));
+  const { agents, agentDiagnostics } = discoverAgents(
+    join(pi, ".."),
+    "project",
+  );
+  for (const name of ["item-icon", "block-texture", "block-model"]) {
     const skill = await readFile(join(pi, "skills", name, "SKILL.md"), "utf8");
-    assert.doesNotMatch(skill, /subagent|Delegate drawing/);
-    assert.match(skill, /preview_art/);
-    assert.match(skill, /render_art_card/);
+    const model = name === "block-model";
+    const role = model ? "artist-3d" : "artist-2d";
+    const artist = agents.find((a) => a.name === role);
+    assert(artist, JSON.stringify(agentDiagnostics));
+    assert.equal(artist.thinking, "high");
+    assert.equal(artist.inheritSkills, false);
+    assert(skill.includes(role));
+    for (const tool of ["preview_art", "find_game_asset", "process_2d_asset"])
+      assert(artist.tools.includes(tool));
+    assert.equal(artist.tools.includes("preview_model"), model);
+    assert(!artist.tools.includes("render_art_card"));
+    if (!model) assert.match(skill, /render_art_card/);
+    for (const path of artist.subagentOnlyExtensions) await readFile(path);
   }
-  for (const path of [
-    "agents/item-artist.md",
-    "agents/block-artist.md",
-    "vendor/pi-subagents/package.json",
-  ])
-    await assert.rejects(readFile(join(pi, path)), { code: "ENOENT" });
+  assert.match(
+    await readFile(join(pi, "skills/mod-creator/SKILL.md"), "utf8"),
+    /async: true/,
+  );
+});
+test("artist previews use the parent's mod but cannot deliver or bypass a read-only session", async (t) => {
+  const { cwd, entry, preview, card } = await setup(t);
+  const parentSession = join(cwd, "parent.jsonl");
+  await writeFile(parentSession, JSON.stringify(entry));
+  const child = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession }),
+    },
+  };
+  assert.equal(
+    image(await preview({ out: ".preview/gem.png", view: "original" }, child))
+      .width,
+    4,
+  );
+  await assert.rejects(card({}, child));
+  await assert.rejects(preview({ out: "../other/icon.png" }, child));
+  const helper = { type: "custom", customType: "game-helper" };
+  await writeFile(parentSession, "\n" + JSON.stringify(helper), { flag: "a" });
+  await assert.rejects(preview({}, child), /NO_BOUND_MOD|HELPER_READ_ONLY/);
 });
 test("Code Mode receives the direct preview image and status for every view", async (t) => {
   const { preview, tools } = await setup(t);

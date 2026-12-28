@@ -6,7 +6,8 @@ description: "Use for creating, previewing or revising static Minecraft block mo
 # Static models
 
 Match the player's silhouette, proportions, materials and viewing direction.
-Choose how to build the geometry. Reuse a suitable parent or write the elements directly.
+Delegate the model and its matching textures together to `artist-3d` with `subagent`.
+Let the artist choose the geometry and texture design.
 For format questions, see [models and textures](../../../docs/INDEX.md#textures-and-models) and [local previews](../../../docs/art/models.md).
 Keep editable geometry in the project's model JSON. Give parts recognizable names for player feedback.
 

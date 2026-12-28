@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { boundModDirectory } from "../lib/bound-mod.ts";
+import { artDirectory } from "../lib/art.ts";
 import { previewModel, views } from "../lib/model-preview.ts";
 
 export default function (pi: ExtensionAPI) {
@@ -36,9 +36,8 @@ export default function (pi: ExtensionAPI) {
       }),
     }),
     async execute(_id, p, _s, _u, ctx) {
-      const { workspace, mod } = await boundModDirectory(
-        ctx.cwd,
-        ctx.sessionManager.getEntries(),
+      const { workspace, mod } = await artDirectory(
+        ctx,
         "Model previews require a mod session.",
       );
       const { png, details, message } = previewModel(workspace, mod, p);

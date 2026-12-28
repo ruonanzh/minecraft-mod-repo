@@ -15,7 +15,12 @@ export const views = [
   "top",
   "bottom",
 ] as const;
-export type PreviewModel = { input: string; view?: string; name?: string };
+export type PreviewModel = {
+  input: string;
+  view?: string;
+  name?: string;
+  focus?: string;
+};
 
 export function previewModel(workspace: string, mod: string, p: PreviewModel) {
   const input = p.input.replaceAll("\\", "/");
@@ -63,6 +68,32 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
         return JSON.parse(bytes.toString("utf8"));
       },
     );
+    const focus = p.focus?.trim();
+    if (focus === "")
+      throw Error(
+        "MODEL_FOCUS: Supply a nonempty part name fragment or omit focus.",
+      );
+    const matches = new Set<number>();
+    if (focus) {
+      const part = focus.toLowerCase();
+      m.elements.forEach(({ name }, index) => {
+        if (typeof name === "string" && name.toLowerCase().includes(part))
+          matches.add(index);
+      });
+      if (!matches.size) {
+        const names = m.elements
+          .map(({ name }) => name)
+          .filter((name) => typeof name === "string" && name.trim())
+          .slice(0, 8);
+        throw Error(
+          "MODEL_FOCUS: No matching parts for " +
+            JSON.stringify(focus) +
+            "." +
+            (names.length ? " Parts: " + names.join(", ") + "." : "") +
+            " Use a part name fragment or omit focus.",
+        );
+      }
+    }
     const textures: Record<string, { w: number; h: number; p: Buffer }> = {};
     for (const id of renderer.modelTextures(m)) {
       const [ns, path] = id.split(":");
@@ -74,7 +105,11 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
     const geometry = renderer.scene(m, textures);
     for (const id of geometry.missing) missing.add(id);
     const rgba = Buffer.from(
-      renderer.renderView(geometry, view as renderer.ModelView),
+      renderer.renderView(
+        geometry,
+        view as renderer.ModelView,
+        focus ? matches : undefined,
+      ),
     );
     const png = encodePng(
       { width: 768, height: 768, rgba },
@@ -88,6 +123,7 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
       model,
       view,
       elements: m.elements.length,
+      ...(focus ? { focus, matches: matches.size } : {}),
       missing: [...missing],
       chat,
       page,
@@ -99,7 +135,8 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
         " view=" +
         view +
         " elements=" +
-        m.elements.length,
+        m.elements.length +
+        (focus ? " focus=" + focus + " matches=" + matches.size : ""),
       "Chat: " + chat,
       "Final Mod Page: " + page,
       ...(missing.size

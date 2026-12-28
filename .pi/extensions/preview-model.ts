@@ -8,7 +8,7 @@ export default function (pi: ExtensionAPI) {
     name: "preview_model",
     label: "Preview model",
     description:
-      "Preview a static Java model from the bound mod. Show four views or a single view, including the bottom.",
+      "Preview a static Java model from the bound mod. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
     promptSnippet:
       "Render a model JSON and local textures without changing files. Return the image and editable model links.",
     promptGuidelines: [
@@ -20,6 +20,12 @@ export default function (pi: ExtensionAPI) {
           "Model JSON path relative to the bound mod or workspace root.",
       }),
       view: Type.Optional(Type.Union(views.map((v) => Type.Literal(v)))),
+      focus: Type.Optional(
+        Type.String({
+          description:
+            "Case-insensitive part name fragment. Frame all matches together and keep surrounding geometry visible.",
+        }),
+      ),
       name: Type.Optional(
         Type.String({
           description:

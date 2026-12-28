@@ -11,6 +11,7 @@ try {
     allowPositionals: true,
     options: {
       view: { type: "string" },
+      focus: { type: "string" },
       name: { type: "string" },
       out: { type: "string" },
     },

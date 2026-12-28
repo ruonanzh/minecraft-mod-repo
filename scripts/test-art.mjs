@@ -221,10 +221,17 @@ test("artist discovery keeps model textures together and delivery with the paren
     if (!model) assert.match(skill, /render_art_card/);
     for (const path of artist.subagentOnlyExtensions) await readFile(path);
   }
-  assert.match(
-    await readFile(join(pi, "skills/mod-creator/SKILL.md"), "utf8"),
-    /async: true/,
-  );
+  const creator = await readFile(join(pi, "skills/mod-creator/SKILL.md"), "utf8");
+  assert.match(creator, /`tasks`/);
+  assert.doesNotMatch(creator, /async:\s*true/);
+  const { normalizePublicSubagentExecution } =
+    await import("../.pi/vendor/pi-subagents/src/extension/public-execution.js");
+  for (const roles of [["artist-3d"], ["artist-2d", "artist-3d"]]) {
+    const tasks = roles.map((agent) => ({ agent, task: "Draw" }));
+    const result = normalizePublicSubagentExecution({ tasks }, { structuredWorkflows: true });
+    assert.ok(result.ok, result.error);
+    assert.deepEqual(result.params.tasks, tasks);
+  }
 });
 test("artist previews use the parent's mod but cannot deliver or bypass a read-only session", async (t) => {
   const { cwd, entry, preview, card } = await setup(t);

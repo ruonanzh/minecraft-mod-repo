@@ -172,19 +172,46 @@ const angles = {
   bottom: [0, -89.99],
 };
 
-export function renderView(model, view = "four") {
+function previewFrame(model, size, [yaw, pitch], focus?: Set<number>) {
+  const cam = camera(size, size, { yaw, pitch });
+  if (focus) {
+    // Fit the transformed face vertices in camera space, including rotated parts.
+    const positions = model.obj.geometry.attributes.position;
+    const bounds = new T.Box2();
+    const v = new T.Vector3();
+    model.quads.forEach(({ elementIndex }, face) => {
+      if (!focus.has(elementIndex)) return;
+      for (let i = 0; i < 4; i++) {
+        v.fromBufferAttribute(positions, face * 4 + i).applyMatrix4(cam.matrixWorldInverse);
+        bounds.expandByPoint(new T.Vector2(v.x, v.y));
+      }
+    });
+    if (!bounds.isEmpty()) {
+      const { x, y } = bounds.getCenter(new T.Vector2());
+      const span = bounds.getSize(new T.Vector2());
+      const half = Math.max(span.x, span.y, 0.01) * 0.6;
+      cam.left = x - half;
+      cam.right = x + half;
+      cam.top = y + half;
+      cam.bottom = y - half;
+      cam.updateProjectionMatrix();
+    }
+  }
+  return render(model, cam, size, size);
+}
+
+export function renderView(model, view = "four", focus?: Set<number>) {
   const size = 768;
-  if (view === "four") return contact(model, size / 2);
-  const [yaw, pitch] = angles[view];
-  return render(model, camera(size, size, { yaw, pitch }), size, size);
+  if (view === "four") return contact(model, size / 2, focus);
+  return previewFrame(model, size, angles[view], focus);
 }
 
 export const views = [angles.perspective, angles.front, angles.left, [151, 22]];
-export function contact(model, n = 384) {
+export function contact(model, n = 384, focus?: Set<number>) {
   const w = 2 * n,
     rgba = new Uint8ClampedArray(w * w * 4);
-  views.forEach(([yaw, pitch], i) => {
-    let frame = render(model, camera(n, n, { yaw, pitch }), n, n);
+  views.forEach((angle, i) => {
+    const frame = previewFrame(model, n, angle, focus);
     for (let y = 0; y < n; y++)
       rgba.set(
         frame.subarray(y * n * 4, (y + 1) * n * 4),

@@ -169,7 +169,8 @@ function modPath(href) {
 
 function pageFile(path) {
   return path && (
-    /^src\/main\/resources\/(?:assets\/[^/]+\/models|data\/[^/]+\/recipe)\/.+\.json$/.test(path) ||
+    /^src\/.+\.(?:java|json|toml)$/.test(path) ||
+    /^\.preview\/(?:Behavior\.java|test-runs\/.+\.json)$/.test(path) ||
     /^\.preview\/[^/]+\.modpage\.html$/.test(path) ||
     /\.png$/i.test(path)
   );

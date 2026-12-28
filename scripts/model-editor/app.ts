@@ -624,6 +624,7 @@ $("save").onclick = () => {
   msg("save", { requestId: "save", data, baseRevision: revision });
 };
 document.addEventListener("keydown", (e) => {
+  if (!$("flatItem").hidden) return;
   if (!e.ctrlKey && !e.metaKey) return;
   let k = e.key.toLowerCase();
   if (k === "s") {
@@ -691,17 +692,33 @@ function setupPi() {
     }
     return out;
   }
+  function readTexture(id, token) {
+    if (typeof id !== "string" || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id) || id.includes("..")) return;
+    const [ns, path] = id.split(":");
+    const requestId = "tex" + seq + "_" + requests.size;
+    requests.set(requestId, token);
+    msg("readFile", { requestId, path: "src/main/resources/assets/" + ns + "/textures/" + path + ".png" });
+  }
+  function showItem(data) {
+    const view = $("flatItem");
+    view.hidden = false;
+    view.querySelector("strong").textContent = filePath.split(/[\\/]/).at(-1) + " · 只读";
+    view.querySelector("pre").textContent = encode(data, null, 2);
+    $("save").disabled = true;
+    const img = view.querySelector("img");
+    img.hidden = true;
+    img.removeAttribute("src");
+    requests.clear();
+    ++seq;
+    readTexture(data.textures?.layer0, { img });
+  }
   function refresh() {
     const gen = ++seq;
     requests.clear();
     textures = {};
     document.body.dataset.textures = "0";
     for (let id of new Set([...modelTextures(m), ...Object.values(m.textures)])) {
-      if (typeof id !== "string" || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id) || id.includes("..")) continue;
-      const [ns, path] = id.split(":"),
-        requestId = "tex" + gen + "_" + requests.size;
-      requests.set(requestId, { id, gen });
-      msg("readFile", { requestId, path: "src/main/resources/assets/" + ns + "/textures/" + path + ".png" });
+      readTexture(id, { id, gen });
     }
     paint();
     panel();
@@ -712,6 +729,13 @@ function setupPi() {
       token = requests.get(d.requestId);
     if (token && (d.type === "editor:fileContent" || d.type === "editor:error")) {
       requests.delete(d.requestId);
+      if (token.img) {
+        if (d.encoding === "base64") {
+          token.img.src = "data:image/png;base64," + d.data;
+          token.img.hidden = false;
+        }
+        return;
+      }
       if (token.resolve) return token.resolve(d.encoding === "utf8" ? d.data : undefined);
       try {
         if (d.type === "editor:fileContent" && d.encoding === "base64") {
@@ -742,11 +766,16 @@ function setupPi() {
         return;
       }
       try {
-        if (d.revision === revision && doc) {
+        if (d.revision === revision && doc && $("flatItem").hidden) {
           status();
           return;
         }
         const data = JSON.parse(d.data);
+        if (!data.elements && /^(?:minecraft:)?item\/(?:generated|handheld)$/.test(data.parent)) {
+          revision = d.revision;
+          return showItem(data);
+        }
+        $("flatItem").hidden = true;
         reading = true;
         const sources = await readParents(data);
         reading = false;

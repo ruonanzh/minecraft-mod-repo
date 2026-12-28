@@ -91,6 +91,27 @@ try {
     { file, base, png, filePath },
   );
   const frame = page.frameLocator("iframe");
+  await frame.locator('body[data-ready="1"][data-textures="1"]').waitFor();
+  await page.evaluate(() => {
+    window.disk = { parent: "minecraft:item/generated", textures: { layer0: "woods:block/copper" } };
+    version++;
+    send("editor:fileChanged");
+  });
+  await frame.locator("#flatItem pre").filter({ hasText: "woods:block/copper" }).waitFor();
+  assert.equal(await frame.locator("#flatItem img").evaluate(async img => {
+    await img.decode();
+    return img.naturalWidth;
+  }), 16);
+  assert.equal(await frame.locator("#save").isDisabled(), true);
+  assert.equal(await frame.locator("main").isVisible(), false);
+  await page.evaluate((original) => {
+    window.disk = original;
+    version++;
+    send("editor:fileChanged");
+  }, file);
+  await frame.locator("main").waitFor();
+  assert.equal(await frame.locator("#flatItem").isVisible(), false);
+  assert.equal(await page.evaluate(() => window.saveCount), 0);
   const click = (sel) => frame.locator(sel).click();
   const value = async (n) => {
     const field = frame.locator("#size0");

@@ -263,10 +263,17 @@ for (const href of ["../" + model, "your_mods/Waystation%20Lamp/" + model]) {
 const recipe = "src/main/resources/data/lantern/recipe/items/wick.json";
 for (const [href, path] of [
   ["../" + recipe, recipe],
+  ["../" + model.replace("models", "blockstates"), model.replace("models", "blockstates")],
+  ["../" + recipe.replace("recipe", "loot_table"), recipe.replace("recipe", "loot_table")],
   ["your_mods/Waystation%20Lamp/" + recipe, recipe],
   ["art-wick.modpage.html", ".preview/art-wick.modpage.html"],
   ["./art%20card.modpage.html", ".preview/art card.modpage.html"],
   ["test-runs/one/client/evidence/view.png", ".preview/test-runs/one/client/evidence/view.png"],
+  ["../src/main/java/dev/example/Main.java", "src/main/java/dev/example/Main.java"],
+  ["../src/main/resources/META-INF/neoforge.mods.toml", "src/main/resources/META-INF/neoforge.mods.toml"],
+  ["Behavior.java", ".preview/Behavior.java"],
+  ["test-runs/one/verdict.json", ".preview/test-runs/one/verdict.json"],
+  ["test-runs/one/client/report.json", ".preview/test-runs/one/client/report.json"],
 ]) {
   assert.deepEqual(clickLink(href), { prevented: true, opened: [path] }, href);
 }
@@ -276,13 +283,16 @@ for (const href of [
   "../../other/.preview/art.modpage.html",
   "../" + recipe.replace("items", "%2e%2e"),
   "nested/art.modpage.html",
+  "../../other/src/main/java/Main.java",
+  "test-runs/one/../../outside.json",
+  "../build/install.bat",
   "file:///C:/test.png",
   "//example.org/view.png",
   "%2e%2e%2foutside.png",
   "your_mods/other/" + model,
   "../../other/" + model,
   "../" + model.replace("hanging", "%2e%2e"),
-  "../" + model.replace("models", "blockstates"),
+  "../" + model.replace("models", "blockstates").replace(".json", ".exe"),
   "https://example.com/" + model,
 ]) {
   assert.deepEqual(clickLink(href), { prevented: true, opened: [] }, href);

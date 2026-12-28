@@ -22,6 +22,19 @@ body {
     "Microsoft YaHei",
     sans-serif;
 }
+#flatItem {
+  grid-row: 1 / -1;
+  padding: 24px;
+  overflow: auto;
+}
+#flatItem img {
+  width: min(192px, 100%);
+  image-rendering: pixelated;
+  margin: 24px auto;
+}
+#flatItem img:not([hidden]) { display: block; }
+#flatItem pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+body:has(#flatItem:not([hidden])) :is(header, main, footer) { display: none; }
 button,
 input,
 textarea,

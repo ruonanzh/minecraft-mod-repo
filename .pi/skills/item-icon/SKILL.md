@@ -28,7 +28,7 @@ For revisions, start from the current image and apply the player's feedback. Pre
 
 ## Review and delivery
 
-Inspect small-size readability and transparency with the inventory and zoom views of `preview_art`.
+Check readability at inventory size and transparency. Let the artist choose how to preview the icon.
 Verify the intended layer and model reference.
 For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A simulated view cannot verify in-game appearance.
 

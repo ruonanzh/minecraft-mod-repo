@@ -17,7 +17,7 @@ When extending a part, preserve the texture density on its sides.
 
 ## Review and delivery
 
-Inspect the shape and material placement with `preview_model`. Choose additional views when a detail is hidden.
+Check the shape and material placement. The artist chooses how to preview the model. You can use `preview_model` for the player's preview.
 A preview shows local assets. It cannot establish in-game behavior.
 For a model request, deliver the artwork. For a playable mod, use [mod-creator](../mod-creator/SKILL.md) for integration.
 

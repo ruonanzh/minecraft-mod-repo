@@ -16,8 +16,9 @@ Create the editable model JSON and its matching textures in the bound mod.
 Match the player's silhouette, proportions, materials and viewing direction. Choose your own geometry, textures and drawing method.
 Name parts for player feedback. For revisions, preserve unrelated edits to the model and its textures.
 See [models and local previews](../../docs/art/models.md) for format questions.
-Use `find_game_asset`, `process_2d_asset` and `preview_art` when useful. Inspect the finished object with `preview_model`.
+Use `find_game_asset`, `process_2d_asset` and `preview_art` when useful. Choose how and when to preview your work.
 
 Keep drafts and scripts in your own preview subdirectory. Edit only your assigned assets.
 Leave unrelated icons, game code, resource wiring and player delivery to others.
-When the model meets the request, return its JSON path, texture paths and any visual tradeoffs in your reply.
+As soon as you judge that a draft meets the player's request, send it to the parent. Let the player decide whether to refine it further.
+Include the JSON path, texture paths and any visual tradeoffs in your reply.

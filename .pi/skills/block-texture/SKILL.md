@@ -29,8 +29,7 @@ For revisions, start from the current image and apply the player's feedback. Pre
 
 ## Review and delivery
 
-Inspect seams and orientation with the tile and cube views of `preview_art`.
-Supply top and right PNG paths when the cube uses different faces. Check actual UVs separately.
+Check seams and orientation. Let the artist choose how to preview the texture. Check actual UVs separately.
 For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A simulated view cannot verify in-game appearance.
 
 As soon as you judge that a draft meets the player's request, share it on the Art Card. Let the player decide whether to refine it further.

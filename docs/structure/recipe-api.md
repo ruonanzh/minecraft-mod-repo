@@ -93,13 +93,17 @@ Fields exposed to recipes:
 - `api.line`
 - `api.sphere`
 - `api.cylinder`
+- `api.pick`
+- `api.forRing`
+- `api.forDisk`
+- `api.curve`
 - `api.createBlockNbt`
 
 See [structure and block states](structure.md) for the Lodestone API. `find_game_asset` with `block_states` lists vanilla block properties, allowed values and defaults by ID.
 
 ## Tuples and Bounds
 
-All positions and sizes use three-number arrays:
+Block positions and structure sizes use three-number arrays:
 
 - `[x, y, z]`
 
@@ -297,6 +301,52 @@ Behavior:
 - Inclusive of both min and max Y.
 
 No other option fields are read.
+
+## `pick(x, y, z, entries)`
+
+Choose a value from `[[weight, value], ...]` by block coordinate.
+Weights can be fractional. Use finite, nonnegative weights with a positive total.
+The same rounded coordinates and entries give the same result regardless of visit order.
+The function returns the selected value unchanged, including any block properties.
+
+```js
+const paving = [[5, "stone"], [2, "andesite"], [1, "gravel"]]
+const block = api.pick(x, y, z, paving)
+api.setBlock(structure, [x, y, z], block)
+```
+
+## `forRing(center, { innerRadius, outerRadius }, visit)` and `forDisk(center, radius, visit)`
+
+Each function visits integer positions in the horizontal plane. The center `[x, z]` and radii can be fractional.
+For a ring, use `0 <= innerRadius < outerRadius`. The ring includes the outer edge and excludes the inner edge.
+A disk includes all positions within its radius, including the boundary. Its radius can be zero.
+
+The callback receives `{ x, z, distance, angle }` once per position.
+Distance is in blocks from the center. The angle is in radians from positive X toward positive Z.
+The callback controls height, materials and gaps. These functions place no blocks on their own.
+
+```js
+api.forDisk([8, 8], 6, ({ x, z }) => {
+  api.setBlock(structure, [x, 0, z], "stone")
+})
+api.forRing([8, 8], { innerRadius: 4.5, outerRadius: 6 }, ({ x, z }) => {
+  if (x === 8 && z > 8) return
+  api.setBlock(structure, [x, 1, z], "stone_bricks")
+})
+```
+
+## `curve(points)`
+
+Pass at least two `[x, z]` points in order. Coordinates can be fractional.
+Two points give a straight segment. More points give a Catmull-Rom curve through the points.
+Create the path once and reuse `path.distance(x, z)` to measure the shortest horizontal distance in blocks.
+The distance uses 16 straight segments per curved span and stops at the path endpoints.
+
+```js
+const path = api.curve([[1, 2], [5, 7.5], [12, 9]])
+const distance = path.distance(x, z)
+if (distance <= 1.5) api.setBlock(structure, [x, y, z], "gravel")
+```
 
 ## `createBlockNbt(object)`
 

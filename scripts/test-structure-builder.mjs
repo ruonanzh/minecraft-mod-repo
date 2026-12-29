@@ -18,6 +18,97 @@ import {
   Structure,
 } from "../vendor/structure/lodestone.mjs";
 
+// Exercise the same recipe API that the standalone CLI hands to the author.
+function buildSample(t, body) {
+  const cwd = mkdtempSync(join(tmpdir(), "recipe geometry "));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const recipe = join(cwd, "sample.mjs");
+  writeFileSync(recipe, `
+    import assert from "node:assert/strict";
+    export default function (api) {
+      const s = api.createStructure([9, 3, 9]);
+      ${body}
+      return s;
+    }
+  `);
+  const runner = resolve(import.meta.dirname, "../tools/structure/run-build.mjs");
+  const { nbtPath } = JSON.parse(execFileSync(process.execPath, [runner, recipe, "--json"], {
+    cwd, encoding: "utf8", stdio: "pipe",
+  }));
+  return Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
+}
+
+test("recipe pick keeps weighted choices stable across visits and respects zero weights", (t) => {
+  const structure = buildSample(t, `
+    const slab = { name: "oak_slab", properties: { type: "top" } };
+    const mix = [[0, "air"], [0.75, slab], [0.25, "stone"]];
+    const choices = Array.from({ length: 1024 }, (_, x) => api.pick(x, 1, -3, mix));
+    const slabs = choices.filter(block => block === slab).length;
+    assert.ok(slabs > 680 && slabs < 850);
+    for (let x = choices.length - 1; x >= 0; x--) {
+      assert.notEqual(choices[x], "air");
+      assert.equal(api.pick(x, 1, -3, mix), choices[x]);
+    }
+    assert.throws(() => api.pick(0, 0, 0, [[0, "air"]]), /positive total weight/);
+    assert.equal(api.pick(1, 0, 0, [[Number.MIN_VALUE, "stone"]]), "stone");
+    assert.throws(() => api.pick(0, 0, 0, [[-1, "air"], [2, "stone"]]), /weight/);
+    api.setBlock(s, [1, 1, 1], api.pick(1, 1, 1, [[2, slab]]));
+  `);
+  assert.equal(structure.getBlock([1, 1, 1]).state.toString(), "minecraft:oak_slab[type=top]");
+});
+
+test("recipe forRing supports fractional walls, exact boundaries and gaps", (t) => {
+  const structure = buildSample(t, `
+    let visits = 0;
+    api.forRing([4, 4], { innerRadius: 2, outerRadius: 2.5 }, ({x, z, distance, angle}) => {
+      assert.equal(distance, Math.hypot(x - 4, z - 4));
+      assert.equal(angle, Math.atan2(z - 4, x - 4));
+      visits++;
+      if (x !== 6) api.setBlock(s, [x, 0, z], "stone");
+    });
+    assert.equal(visits, 8);
+    api.forRing([4, 4], { innerRadius: 1.95, outerRadius: 2 }, ({x, z}) => {
+      api.setBlock(s, [x, 1, z], "glass");
+    });
+  `);
+  assert.equal(structure.getBlocks().length, 10);
+  assert.equal(structure.getBlock([6, 0, 5]), null);
+  assert.equal(structure.getBlock([6, 0, 4]), null);
+  assert.equal(structure.getBlock([6, 1, 4]).state.getName().path, "glass");
+});
+
+test("recipe forDisk visits each cell once and supports half-block centers", (t) => {
+  const structure = buildSample(t, `
+    const cells = [];
+    api.forDisk([3.5, 3.5], 1, ({x, z}) => cells.push([x, z]));
+    assert.deepEqual(cells.sort(), [[3,3],[3,4],[4,3],[4,4]]);
+    api.forDisk([4, 4], 2, ({x, z, distance}) => {
+      api.setBlock(s, [x, 0, z], distance === 0 ? "sand" : "stone");
+    });
+  `);
+  assert.equal(structure.getBlocks().length, 13);
+  assert.equal(structure.getBlock([4, 0, 4]).state.getName().path, "sand");
+});
+
+test("recipe curve follows waypoints, bends smoothly and measures finite segments", (t) => {
+  const structure = buildSample(t, `
+    const line = api.curve([[0, 0], [8, 0]]);
+    assert.equal(line.distance(1.1, 0), 0);
+    assert.equal(line.distance(11, 4), 5);
+    const path = api.curve([[0, 0], [2, 4], [6, 4], [8, 0]]);
+    assert.equal(path.distance(2, 4), 0);
+    assert.equal(path.distance(8, 0), 0);
+    assert.equal(path.distance(4, 4.5), 0);
+    assert.ok(path.distance(4, 4) > 0.4);
+    assert.equal(api.curve([[1, 1], [1, 1]]).distance(4, 5), 5);
+    assert.throws(() => api.curve([[0, 0]]), /at least two/);
+    for (let x = 0; x < 9; x++) {
+      if (path.distance(x, 4) < 0.1) api.setBlock(s, [x, 0, 4], "gravel");
+    }
+  `);
+  assert.equal(structure.getBlocks().length, 2);
+});
+
 test("interleaved single-block reads and writes leave unrelated blocks untouched", () => {
   let reads = 0;
   const untouched = {

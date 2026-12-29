@@ -20,6 +20,7 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 ```
 
 - [Recipe API](../../../docs/structure/recipe-api.md) covers block placement, shapes, NBT and export options.
+  In a recipe, `api.pick` mixes materials by weight at each coordinate. `api.forRing` and `api.forDisk` visit circular areas. `api.curve` measures distance to a smooth path.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
 

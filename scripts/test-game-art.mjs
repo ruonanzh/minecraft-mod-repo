@@ -271,6 +271,24 @@ test("texture candidates occupy 256 pixels excluding their number and margins", 
     assert.equal(red, 256 * 256);
   }
 });
+test("a texture sheet scales each source pixel by the same whole factor", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/item/large.png": pixels(
+      48,
+      Array(48 * 24)
+        .fill([255, 0, 0, 255])
+        .flat(),
+    ),
+  });
+  const result = await run({ action: "preview", keys: ["item/large"] }, empty);
+  const { rgba } = decodePng(
+    Buffer.from(result.structuredContent.image.data, "base64"),
+  );
+  let red = 0;
+  for (let i = 0; i < rgba.length; i += 4)
+    if (rgba.readUInt32BE(i) === 0xff0000ff) red++;
+  assert.equal(red, 288 * 144);
+});
 test("a numbered item series gets one preview unless individual frames are specified", async (t) => {
   const extra = {};
   for (let i = 0; i < 5; i++)
@@ -707,7 +725,7 @@ test("processing returns one zoom of the saved PNG to direct and Code Mode calle
     assert.match(message, /PASS.*after\.png.*16x16.*changed=/);
     assert.deepEqual(items, r.details.items);
     const pic = decodePng(Buffer.from(image.data, "base64"));
-    assert.deepEqual([pic.width, pic.height], [512, 512]);
+    assert.deepEqual([pic.width, pic.height], [384, 384]);
     assert.deepEqual(pic.rgba.subarray(0, 4), read("after.png").subarray(0, 4));
   }
 });

@@ -14,7 +14,7 @@ export function agentArtView(
   faces: Faces = {},
 ) {
   if (scale === undefined && view !== "original") {
-    const target = view === "zoom" ? 2 * previewUnit : previewUnit;
+    const target = view === "zoom" ? 384 : previewUnit;
     const side = view === "inventory" ? 16 : Math.max(image.width, image.height);
     scale = Math.ceil(target / side);
   }

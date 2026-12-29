@@ -6,40 +6,8 @@ import { safe, digest, valid } from "../../.pi/lib/runtime-files.ts";
 import { runtimeCompatibility } from "../../.pi/lib/runtime-compatibility.ts";
 import { readRuntimeTargets } from "../../.pi/lib/runtime-pins.ts";
 
-export function selectLibrary(
-  lib,
-  platform = process.platform,
-  arch = process.arch,
-) {
-  const os =
-    platform === "win32" ? "windows" : platform === "darwin" ? "osx" : null;
-  assert(os && ["x64", "arm64"].includes(arch), "UNSUPPORTED_PLATFORM");
-  let allowed = !lib.rules;
-  for (const rule of lib.rules ?? []) {
-    if (rule.os?.name && rule.os.name !== os) continue;
-    allowed = rule.action === "allow";
-  }
-  const classifier = lib.name.split(":").at(-1);
-  const native = os === "windows" ? "windows" : "macos";
-  return (
-    allowed &&
-    (!classifier.startsWith("natives-") ||
-      classifier === "natives-" + native + (arch === "arm64" ? "-arm64" : ""))
-  );
-}
-export function libraryFile(root, path) {
-  assert(
-    typeof path === "string" &&
-      path
-        .split("/")
-        .every(
-          (part) => /^[\w.+-]+$/.test(part) && part !== "." && part !== "..",
-        ) &&
-      path.endsWith(".jar"),
-    "LIBRARY_PATH",
-  );
-  return join(root, path);
-}
+import { selectLibrary, libraryFile } from "../../.pi/lib/launcher-libraries.ts";
+export { selectLibrary, libraryFile };
 
 export function clientArgs({
   neo,

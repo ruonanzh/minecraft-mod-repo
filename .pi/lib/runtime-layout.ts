@@ -6,7 +6,7 @@ import type { RuntimeTargets } from "./runtime-pins.ts";
 type PlayTargets = Pick<RuntimeTargets, "minecraft" | "neoforge">;
 type BuildTargets = PlayTargets & Pick<RuntimeTargets, "modDevGradle">;
 
-function runtimeRoot() {
+export function runtimeRoot() {
   return join(homedir(), ".gamer-agent-pi", "decompiled", "minecraft-mod-repo");
 }
 

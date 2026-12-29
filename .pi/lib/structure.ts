@@ -10,7 +10,6 @@ import { safe } from "./runtime-files.ts";
 import { replaceArt } from "./art.ts";
 import { isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { chatLink, pageLink } from "./delivery-links.ts";
-import { previewStates } from "./block-states.ts";
 
 async function readStructure<T>(
   ctx: ExtensionContext,
@@ -113,7 +112,17 @@ export async function inspectData(
   });
   let missing: string[] | undefined;
   if (materials) {
-    const pack = await previewStates();
+    // Only the preview checks Lodestone coverage. Vanilla properties come from the game.
+    const reference = await readFile(
+      new URL(
+        "../../docs/structure/default-pack-block-states.md",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const pack = new Set(
+      Array.from(reference.matchAll(/^### `(minecraft:\w+)`/gm), (m) => m[1]),
+    );
     missing = Object.keys(materials).filter((id) => !pack.has(id));
   }
   return {

@@ -21,8 +21,15 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 
 - [Recipe API](../../../docs/structure/recipe-api.md) covers block placement, shapes, NBT and export options.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
-- For block properties, use `find_game_asset` with `block_states`. Compare client and [preview values](../../../docs/structure/default-pack-block-states.md).
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
+
+Use `find_game_asset` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.
+
+`find_game_asset`
+
+```json
+{"action":"block_states","queries":["oak_stairs","chest"]}
+```
 
 ## Review and delivery
 

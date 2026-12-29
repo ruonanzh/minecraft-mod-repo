@@ -8,6 +8,29 @@ import { zip } from "./mod-artifact-fixture.mjs";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 import { setGameDir } from "../.pi/lib/game-paths.ts";
 import { encodePng, decodePng } from "../.pi/lib/png.ts";
+import { registerHooks } from "node:module";
+
+const mockReport = `
+  import { appendFileSync, readFileSync } from "node:fs";
+  import { join } from "node:path";
+  export async function generateBlockReport({ launcherRoot }) {
+    appendFileSync(join(launcherRoot, "calls"), "1");
+    return JSON.parse(readFileSync(join(launcherRoot, "report.json"), "utf8"));
+  }`;
+const hook = registerHooks({
+  resolve(name, ctx, next) {
+    if (
+      ctx.parentURL?.endsWith("/block-states.ts") &&
+      name === "./block-report.ts"
+    )
+      return {
+        url: "data:text/javascript," + encodeURIComponent(mockReport),
+        shortCircuit: true,
+      };
+    return next(name, ctx);
+  },
+});
+test.after(() => hook.deregister());
 
 const hash = (b) => createHash("sha1").update(b).digest("hex");
 const pixels = (width, rgba) =>
@@ -163,62 +186,110 @@ async function setup(t, kind = "find", extra = {}) {
     read: (f) => decodePng(fs.readFileSync(join(mod, f))).rgba,
   };
 }
-test("block_states groups client variants and multipart values separately from preview properties", async (t) => {
-  const { run, empty } = await setup(t, "find", {
-    "blockstates/ladder.json": JSON.stringify({
-      variants: {
-        "facing=north,wet=true": { model: "block/pillar" },
-        "facing=east,wet=false": { model: "block/pillar" },
-      },
-    }),
-    "blockstates/panel.json": JSON.stringify({
-      multipart: [
-        {
-          when: { OR: [{ side: "left|right" }, { AND: [{ lit: "true" }] }] },
-          apply: { model: "block/pillar" },
-        },
-      ],
-    }),
+// Replace only the Java invocation. Keep launcher discovery, indexing and previews real.
+async function blockFixture(t) {
+  const fixture = await setup(t);
+  const home = process.platform === "win32" ? "USERPROFILE" : "HOME";
+  const previous = process.env[home];
+  process.env[home] = fixture.cwd;
+  t.after(() => {
+    if (previous === undefined) delete process.env[home];
+    else process.env[home] = previous;
   });
+  const root = join(fixture.cwd, "launcher");
+  const report = join(root, "report.json");
+  const calls = join(root, "calls");
+  const source = {
+    "minecraft:chest": {
+      properties: {
+        type: ["single", "left", "right"],
+        waterlogged: ["true", "false"],
+      },
+      states: [
+        { properties: { type: "left", waterlogged: "true" } },
+        { default: true, properties: { type: "single", waterlogged: "false" } },
+      ],
+    },
+    "minecraft:pillar": { states: [{ default: true }] },
+  };
+  put(report, JSON.stringify(source));
+  return { ...fixture, root, report, source, calls };
+}
+
+test("block_states uses vanilla defaults, distinguishes empty from unknown and preserves previews", async (t) => {
+  const { run, empty } = await blockFixture(t);
   const p = {
     action: "block_states",
-    query: "minecraft:ladder",
-    queries: ["block/ladder", "panel", "missing", "stand", "grass_block"],
+    query: "minecraft:chest",
+    queries: ["block/chest", "pillar", "item_frame"],
   };
   const result = await run(p, empty);
-  const { items, message } = result.structuredContent;
+  const { items, message, status } = result.structuredContent;
   assert.equal(result.content[0].text, message);
   assert.equal(result.content.length, 1);
-  assert.equal(items.length, 5);
-  assert.deepEqual(items[0].client.facing.sort(), ["east", "north"]);
-  assert.deepEqual(items[0].client.wet.sort(), ["false", "true"]);
-  assert.equal(items[0].lodestone.facing.length, 4);
-  assert.deepEqual(items[1].client.side, ["left", "right"]);
-  assert.deepEqual(items[1].client.lit, ["true"]);
+  assert.equal(items.length, 3);
+  assert.deepEqual(items[0].client.type, ["single", "left", "right"]);
+  assert.deepEqual(items[0].defaults, { type: "single", waterlogged: "false" });
+  assert.deepEqual(items[1].client, {});
+  assert.deepEqual(items[1].defaults, {});
   assert.equal(items[2].client, null);
-  assert.equal(items[2].lodestone, null);
-  assert.deepEqual(items[3].client, {});
-  assert.deepEqual(items[4].lodestone.snowy, ["false", "true"]);
-  assert.match(message, /Lodestone/);
-  assert.match(message, /waterlogged=false\|true/);
+  assert.equal(status, "WARN");
+  assert.match(message, /Defaults: .*type=single/);
+  assert.match(message, /pillar .*Properties: none/);
+  assert.match(message, /item_frame .*unknown block ID/);
+  assert.doesNotMatch(message, /Lodestone/);
   const preview = await run({ ...p, preview: true });
   assert.equal(preview.content[1].mimeType, "image/png");
   assert.deepEqual(preview.content[1], preview.structuredContent.image);
   assert(
     decodePng(Buffer.from(preview.content[1].data, "base64")).width >= 256,
   );
-  await assert.rejects(run({ action: "block_states" }), /REQUIRED/);
 });
-test("block_states still exposes the pack when no client is bound", async (t) => {
-  const { run, mod } = await setup(t);
-  const result = await run(
-    { action: "block_states", queries: ["deepslate", "chest"] },
-    { cwd: mod },
+test("block_states builds once on demand, repairs a broken cache and tracks the client JAR", async (t) => {
+  const { run, root, cwd, report, calls } = await blockFixture(t);
+  const ask = () => run({ action: "block_states", query: "chest" });
+  await run({ action: "search", query: "pillar" });
+  await assert.rejects(run({ action: "block_states" }), /REQUIRED/);
+  assert(!fs.existsSync(calls));
+  for (const r of await Promise.all([ask(), ask()]))
+    assert.equal(r.structuredContent.status, "PASS");
+  assert.equal(fs.readFileSync(calls, "utf8"), "1");
+  const dir = join(
+    cwd,
+    ".gamer-agent-pi/decompiled/minecraft-mod-repo/block-states",
   );
-  assert.match(result.content[0].text, /^PARTIAL[\s\S]*NEXT:/);
-  const { items } = result.structuredContent;
-  assert.deepEqual(items[0].lodestone.axis, ["x", "y", "z"]);
-  assert(items[1].lodestone.facing.includes("north"));
+  const index = join(dir, fs.readdirSync(dir)[0]);
+  assert.doesNotMatch(fs.readFileSync(index, "utf8"), /"states"/);
+  fs.unlinkSync(report);
+  assert.equal((await ask()).structuredContent.status, "PASS");
+  assert.equal(fs.readFileSync(calls, "utf8"), "1");
+  put(index, "{");
+  put(
+    report,
+    JSON.stringify({ "minecraft:chest": { states: [{ default: true }] } }),
+  );
+  assert.deepEqual((await ask()).structuredContent.items[0].client, {});
+  assert.equal(fs.readFileSync(calls, "utf8"), "11");
+  const version = join(root, "versions/1.21.1/1.21.1");
+  const jar = zip({ "assets/minecraft/lang/en_us.json": "{}" });
+  put(version + ".jar", jar);
+  const manifest = JSON.parse(fs.readFileSync(version + ".json", "utf8"));
+  manifest.downloads.client = { size: jar.length, sha1: hash(jar) };
+  put(version + ".json", JSON.stringify(manifest));
+  assert.equal((await ask()).structuredContent.status, "PASS");
+  assert.equal(fs.readFileSync(calls, "utf8"), "111");
+});
+test("block_states reports unbound clients and failed generation without using renderer values", async (t) => {
+  const { run, mod, report, source } = await blockFixture(t);
+  const p = { action: "block_states", query: "chest" };
+  const result = await run(p, { cwd: mod });
+  assert.match(result.content[0].text, /^FAIL[\s\S]*NEXT:/);
+  fs.unlinkSync(report);
+  const failed = await run(p);
+  assert.match(failed.content[0].text, /^FAIL[\s\S]*NEXT:/);
+  assert.doesNotMatch(failed.content[0].text, /Lodestone/);
+  put(report, JSON.stringify(source));
+  assert.equal((await run(p)).structuredContent.status, "PASS");
 });
 test("search supports both languages, typo, resource keys and missing optional locale", async (t) => {
   const { run, language, empty } = await setup(t);

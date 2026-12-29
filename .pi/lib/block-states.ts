@@ -1,78 +1,75 @@
 import { readFile } from "node:fs/promises";
+import { replaceArt } from "./art.ts";
+import { join } from "node:path";
+import { generateBlockReport } from "./block-report.ts";
+import type { launcherGameInputs } from "./launcher-game.ts";
+import { serialize } from "./proc.ts";
+import { safe } from "./runtime-files.ts";
+import { runtimeRoot } from "./runtime-layout.ts";
 import { assetKey, type vanillaAssets } from "./asset-index.ts";
 
 export type Properties = Record<string, string[]>;
 
-// Keep the versioned renderer reference as the single source. Some special
-// renderers read extra properties not present in the default model variants.
-export async function previewStates() {
-  const source = await readFile(
-    new URL(
-      "../../docs/structure/default-pack-block-states.md",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  const index = new Map<string, Properties>();
-  for (const section of source.split(/^### /m)) {
-    const ids = section.match(/^(?:Block ids: |`minecraft:).*$/m)?.[0];
-    if (!ids) continue;
-    const fields: Properties = {};
-    for (const [, name, values] of section.matchAll(
-      /^- `(\w+)`: ((?:`[^\n`]+`(?: \| )?)+)/gm,
-    )) {
-      fields[name] = Array.from(values.matchAll(/`([^\n`]+)`/g), (m) => m[1]);
-    }
-    for (const [, id] of ids.matchAll(/`(minecraft:\w+)`/g))
-      index.set(id, { ...index.get(id), ...fields });
-  }
-  return index;
-}
-
 type Catalog = ReturnType<typeof vanillaAssets>;
 
-function visualProperties(catalog: Catalog, path: string) {
-  const data = catalog.resource(
-    "assets/minecraft/blockstates/" + path + ".json",
-  );
-  if (!data) return null;
-  const state = JSON.parse(data.toString("utf8"));
-  const fields = new Map<string, Set<string>>();
-  function add(k: string, v: string) {
-    const values = fields.get(k) ?? new Set<string>();
-    for (const value of v.split("|")) values.add(value);
-    fields.set(k, values);
-  }
-  for (const variant of Object.keys(state.variants ?? {}))
-    for (const pair of variant.split(",")) {
-      const [k, v] = pair.split("=");
-      if (v !== undefined) add(k, v);
+type Entry = { properties: Properties; defaults: Record<string, string> };
+type Index = Record<string, Entry>;
+
+async function blockIndex(
+  game: ReturnType<typeof launcherGameInputs>,
+  signal?: AbortSignal,
+) {
+  const dir = join(runtimeRoot(), "block-states");
+  const file = join(dir, game.clientSha1 + ".json");
+  return serialize(file, async () => {
+    signal?.throwIfAborted();
+    if (safe(file)?.isFile()) {
+      try {
+        const data: Index = JSON.parse(await readFile(file, "utf8"));
+        if (
+          data &&
+          Object.keys(data).length &&
+          Object.values(data).every((row) => row?.properties && row.defaults)
+        )
+          return data;
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
     }
-  function condition(when: object) {
-    for (const [k, v] of Object.entries(when)) {
-      if (Array.isArray(v)) v.forEach(condition);
-      else add(k, String(v));
+    const report = await generateBlockReport(game, signal);
+    const index: Index = {};
+    for (const [id, block] of Object.entries(report)) {
+      const state = block.states.find((s) => s.default);
+      if (!state) throw Error("BLOCK_REPORT: Missing default for " + id);
+      index[id] = {
+        properties: block.properties ?? {},
+        defaults: state.properties ?? {},
+      };
     }
-  }
-  for (const part of state.multipart ?? []) if (part.when) condition(part.when);
-  return Object.fromEntries([...fields].map(([k, v]) => [k, [...v]]));
+    if (!Object.keys(index).length)
+      throw Error("BLOCK_REPORT: Empty block list.");
+    signal?.throwIfAborted();
+    await replaceArt(file, JSON.stringify(index));
+    return index;
+  });
 }
 
 export async function stateRows(
-  catalog: Catalog | undefined,
+  game: ReturnType<typeof launcherGameInputs>,
   queries: string[],
+  signal?: AbortSignal,
 ) {
   const names = queries
     .map((q) => assetKey(q).replace(/^(block|blockstates)\//, ""))
     .filter(Boolean);
-  const index = await previewStates();
+  if (!names.length) return [];
+  const index = await blockIndex(game, signal);
   return [...new Set(names)].map((name) => {
     const id = name.includes(":") ? name : "minecraft:" + name;
     return {
       id,
-      client:
-        catalog && !name.includes(":") ? visualProperties(catalog, name) : null,
-      lodestone: index.get(id) ?? null,
+      client: index[id]?.properties ?? null,
+      defaults: index[id]?.defaults ?? null,
       preview: null as number | null,
     };
   });

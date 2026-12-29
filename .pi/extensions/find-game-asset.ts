@@ -22,7 +22,12 @@ import {
   staticModelPixels,
   staticTexture,
 } from "../lib/model-preview.ts";
-import { pathResult, PathIssue } from "../lib/game-paths.ts";
+import {
+  checkGamePathsWithVersion,
+  pathResult,
+  PathIssue,
+} from "../lib/game-paths.ts";
+import { launcherGameInputs } from "../lib/launcher-game.ts";
 
 type Catalog = ReturnType<typeof vanillaAssets>;
 function renderable(model: ReturnType<Catalog["model"]>) {
@@ -142,51 +147,71 @@ async function extract(
     return results;
   });
 }
-function properties(values: Properties | null) {
-  if (!values) return "no definition";
+function properties(values: Properties | Record<string, string>) {
   return (
     Object.entries(values)
-      .map(([key, choices]) => key + "=" + choices.join("|"))
-      .join(" ") || "no properties listed"
+      .map(
+        ([key, choices]) =>
+          key + "=" + (Array.isArray(choices) ? choices.join("|") : choices),
+      )
+      .join(" ") || "none"
   );
 }
 
 async function lookupStates(
-  catalog: Catalog | undefined,
+  cwd: string,
   queries: string[],
   preview: boolean,
-  failure?: string,
+  signal?: AbortSignal,
 ) {
-  const items = await stateRows(catalog, queries);
+  const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
+  const game = launcherGameInputs(binding.launcherRoot, launcherVersion);
+  let items: Awaited<ReturnType<typeof stateRows>>;
+  try {
+    items = await stateRows(game, queries, signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof PathIssue) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    const next = reason.includes("JAVA_21_MISSING")
+      ? "Check the local Java 21 runtime with check_runtime."
+      : /INVALID_PLAY_LIBRARY|INVALID_VERSION_LIBRARIES|LIBRARY_PATH/.test(
+            reason,
+          )
+        ? "Check the listed library and repair the version in Minecraft Launcher."
+        : "Check the generator error and local cache permissions, then retry block_states.";
+    const message = "FAIL: " + reason + "\nNEXT: " + next;
+    const fail = { status: "FAIL", message };
+    return {
+      content: [{ type: "text" as const, text: message }],
+      details: fail,
+      structuredContent: fail,
+    };
+  }
   if (!items.length)
     throw Error("BLOCK_ID_REQUIRED: Supply a block ID in query or queries.");
-  const models = preview && catalog ? stateModels(catalog, items) : [];
+  const catalog = preview ? vanillaAssets(cwd) : undefined;
+  const models = catalog ? stateModels(catalog, items) : [];
   const image =
     models.length && catalog ? searchSheet(catalog, models, true) : undefined;
-  const missing = items.filter((i) => !i.client && !i.lodestone).length;
-  const status = failure ? "PARTIAL" : missing ? "WARN" : "PASS";
+  const status = items.some((i) => !i.client) ? "WARN" : "PASS";
   const lines = [
     status +
-      " | " +
-      items.length +
-      " block IDs | " +
-      (catalog
-        ? "Minecraft " + catalog.version + " client models"
-        : "Client unavailable") +
-      " | Lodestone",
-    "Visual properties only. These lists do not cover every gameplay state.",
-    "Generic Lodestone preview property: waterlogged=false|true.",
+      " | Minecraft " +
+      binding.minecraftVersion +
+      " | vanilla block states",
   ];
-  if (failure) lines.push(failure.replace(/^FAIL: /, ""));
   for (const row of items) {
     const prefix = row.preview ? "#" + row.preview + " " : "";
     lines.push(
       prefix +
         row.id +
-        " | Client: " +
-        (catalog ? properties(row.client) : "unavailable") +
-        " | Lodestone: " +
-        properties(row.lodestone),
+        (row.client && row.defaults
+          ? " | Properties: " +
+            properties(row.client) +
+            " | Defaults: " +
+            properties(row.defaults)
+          : " | unknown block ID"),
     );
   }
   if (preview)
@@ -215,11 +240,11 @@ export default function register(pi: ExtensionAPI) {
     name: "find_game_asset",
     label: "Find Minecraft textures, models and block states",
     description:
-      "Search vanilla textures and models by Chinese name, English name or resource key. Preview static models or extract their JSON files and textures. Look up block states by ID.",
+      "Search vanilla textures and models by Chinese name, English name or resource key. Preview static models or extract their JSON files and textures. Look up vanilla block properties and defaults by ID.",
     promptSnippet:
-      "Find, preview and extract vanilla textures and models. Look up block states by ID.",
+      "Find, preview and extract vanilla textures and models. Look up vanilla block properties and defaults by ID.",
     promptGuidelines: [
-      "For find_game_asset, block_states compares client model properties with Lodestone preview properties. Pass a block ID in query or several IDs in queries.",
+      "For find_game_asset, block_states lists allowed values and defaults from the local game. The first lookup builds a local index automatically. Pass a block ID in query or several IDs in queries.",
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch and extract_model write to .preview/vanilla/ in the bound mod.",
     ],
@@ -305,19 +330,14 @@ export default function register(pi: ExtensionAPI) {
       const ids = [p.query ?? "", ...(p.queries ?? [])];
       let catalog: Catalog;
       try {
+        if (p.action === "block_states")
+          return await lookupStates(ctx.cwd, ids, !!p.preview, signal);
         catalog = vanillaAssets(ctx.cwd);
       } catch (e) {
         if (!(e instanceof PathIssue)) throw e;
         const result = pathResult(() => {
           throw e;
         });
-        if (p.action === "block_states")
-          return lookupStates(
-            undefined,
-            ids,
-            !!p.preview,
-            result.content[0].text,
-          );
         const fail = { status: "FAIL", message: result.content[0].text };
         return {
           content: result.content,
@@ -325,8 +345,6 @@ export default function register(pi: ExtensionAPI) {
           structuredContent: fail,
         };
       }
-      if (p.action === "block_states")
-        return lookupStates(catalog, ids, !!p.preview);
       const { version, chinese } = catalog;
       const message = chinese
         ? "Local vanilla textures and models."

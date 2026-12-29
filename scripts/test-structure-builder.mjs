@@ -38,6 +38,42 @@ function buildSample(t, body) {
   return Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
 }
 
+test("recipe checks foot positions on the placed part in scene coordinates", (t) => {
+  const result = buildSample(
+    t,
+    `
+    const part = api.createStructure([3, 2, 1]);
+    api.fill(part, [0, 0, 0], [2, 0, 0], 'oak_planks');
+    const floor = api.heightmap([9, 9], () => 0);
+    const house = api.placeOnTerrain(s, part, floor, {at:[2, 4], foundation:'stone'});
+    const goal = house.toWorld([2, 1, 0]);
+    assert.deepEqual(goal, [4, 2, 4]);
+    const r = api.reachability(s, {start:[2, 2, 4], targets:[goal]});
+    assert.equal(r.targets[0].reachable, true);
+    assert.equal(r.reachableCount, 3);
+  `,
+  );
+  assert.equal(result.getBlock([4, 1, 4]).state.getName().path, "oak_planks");
+});
+
+test("recipe tests routes, not straight-line proximity", (t) => {
+  buildSample(t, `
+    api.fill(s, [0, 0, 0], [2, 0, 0], 'stone');
+    api.setBlock(s, [3, 1, 0], 'stone');
+    const opts = {start:[0,1,0],targets:[[1,1,0],[3,2,0],[0,1,2]]};
+    const r = api.reachability(s,opts);
+    assert.deepEqual(r.targets.map(t=>t.reachable),[true,true,false]);
+    assert.equal(r.targets[2].reason, "NO_SUPPORT");
+    assert.equal(r.reachableCount,4);
+    api.setBlock(s,[2,2,0],'stone');
+    const blocked=api.reachability(s,opts);
+    assert.deepEqual(blocked.targets[1].nearestReachable,[1,1,0]);
+    assert.equal(blocked.targets[1].reachable,false);
+    assert.throws(()=>api.reachability(s,{start:[0,1,0],targets:[]}),/target/);
+  `,
+  );
+});
+
 test("recipe pick keeps weighted choices stable across visits and respects zero weights", (t) => {
   const structure = buildSample(t, `
     const slab = { name: "oak_slab", properties: { type: "top" } };

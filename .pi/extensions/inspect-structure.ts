@@ -12,11 +12,12 @@ export default function register(pi: ExtensionAPI) {
     name: "inspect_structure",
     label: "Inspect structure",
     description:
-      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice.",
+      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Estimate walking routes between foot positions.",
     promptSnippet:
-      "Read material counts, block positions, states and slices from a structure NBT.",
+      "Read material counts, block positions, states and slices from a structure NBT. Estimate walking routes between foot positions.",
     promptGuidelines: [
       "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are zero-based [x, y, z].",
+      "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
       "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode use text(result.message).",
     ],
     parameters: Type.Object({
@@ -29,12 +30,29 @@ export default function register(pi: ExtensionAPI) {
             Type.Literal("summary"),
             Type.Literal("query"),
             Type.Literal("slice"),
+            Type.Literal("reachability"),
           ],
           {
             description:
-              "Default summary. Query groups identical adjacent blocks. Slice takes axis and at.",
+              "Default summary. Query groups identical adjacent blocks. Slice takes axis and at. Reachability takes start and targets.",
           },
         ),
+      ),
+      start: xyz(
+        "Required for reachability. Starting foot position [x, y, z] above the floor.",
+      ),
+      targets: Type.Optional(
+        Type.Array(Type.Array(Type.Integer(), { minItems: 3, maxItems: 3 }), {
+          minItems: 1,
+          description:
+            "Required for reachability. Destination foot positions [x, y, z].",
+        }),
+      ),
+      openDoors: Type.Optional(
+        Type.Boolean({
+          description:
+            "Optional. Allow opening wooden doors and fence gates for reachability. Defaults to false.",
+        }),
       ),
       block: Type.Optional(
         Type.String({
@@ -69,6 +87,18 @@ export default function register(pi: ExtensionAPI) {
         message: Type.String(),
         count: Type.Integer(),
         size: Type.Array(Type.Integer()),
+        reachableCount: Type.Optional(Type.Integer()),
+        targets: Type.Optional(
+          Type.Array(
+            Type.Object({
+              position: Type.Array(Type.Integer()),
+              reachable: Type.Boolean(),
+              nearestReachable: Type.Optional(Type.Array(Type.Integer())),
+              reason: Type.Optional(Type.String()),
+            }),
+          ),
+        ),
+        limitations: Type.Optional(Type.Array(Type.String())),
         materials: Type.Optional(Type.Record(Type.String(), Type.Integer())),
         missing: Type.Optional(Type.Array(Type.String())),
         runs: Type.Optional(
@@ -89,6 +119,60 @@ export default function register(pi: ExtensionAPI) {
       const data = await inspectData(ctx, p);
       const { size, count, materials, missing, grid, runs, shown, issue } =
         data;
+      if (issue === "REACHABILITY")
+        throw Error("STRUCTURE_REACHABILITY: " + data.reason);
+      if (data.access) {
+        const { targets, reachableCount, limitations } = data.access;
+        const reached = targets.filter((t) => t.reachable).length;
+        const status =
+          reached === count ? "PASS" : limitations.length ? "PARTIAL" : "WARN";
+        const report = [
+          status + " | Static route estimate | " + data.input,
+          "Start [" +
+            p.start +
+            "] | " +
+            reached +
+            "/" +
+            count +
+            " targets | " +
+            reachableCount +
+            " reachable foot positions",
+          ...targets.map(
+            ({ position, reachable, reason, nearestReachable }) =>
+              "[" +
+              position +
+              "] " +
+              (reachable ? "reachable" : "unreached: " + reason) +
+              (nearestReachable ? " | nearest [" + nearestReachable + "]" : ""),
+          ),
+        ];
+        if (limitations.length)
+          report.push(
+            "Treated as obstacles during search: " +
+              limitations.slice(0, 12).join(", "),
+          );
+        if (status === "PARTIAL")
+          report.push(
+            "NEXT: Inspect the route near unreached targets. Unsupported blocks can affect this estimate.",
+          );
+        const text = report.join("\n");
+        const message =
+          text.length > 49000
+            ? text.slice(0, 48600) +
+              "\nTruncated.\nNEXT: Request fewer targets."
+            : text;
+        return {
+          content: [{ type: "text" as const, text: message }],
+          details: { input: data.input, count, size },
+          structuredContent: {
+            input: data.input,
+            count,
+            size,
+            message,
+            ...data.access,
+          },
+        };
+      }
       if (issue === "SLICE")
         throw Error(
           "STRUCTURE_SLICE: Supply axis x, y or z and an integer coordinate in at.",

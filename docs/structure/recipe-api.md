@@ -100,6 +100,9 @@ Fields exposed to recipes:
 - `api.randomAt`
 - `api.outline` — Edge cells on one horizontal plane (`[x, z]`).
 - `api.connectivity` — Side-connected groups on one horizontal plane (`[x, z]`).
+- [`api.place`, `api.bounds`](composition.md) — Copy a part at a local origin and translate positions with `placement.toWorld`.
+- [`api.heightmap`, `api.heightmapFrom`, `api.placeOnTerrain`](terrain.md) — Shape ground, read heights and fill foundations.
+- [`api.reachability`](reachability.md) — Estimate walking routes between foot positions, including changes of level.
 - `api.createBlockNbt`
 
 See [structure and block states](structure.md) for the Lodestone API. `find_game_asset` with `block_states` lists vanilla block properties, allowed values and defaults by ID.

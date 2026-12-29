@@ -89,7 +89,18 @@ type Data = {
     rows: string[];
     legend: Record<string, string>;
   };
-  issue?: "RANGE" | "SLICE";
+  access?: {
+    reachableCount: number;
+    targets: {
+      position: number[];
+      reachable: boolean;
+      reason?: string;
+      nearestReachable?: number[];
+    }[];
+    limitations: string[];
+  };
+  issue?: "RANGE" | "SLICE" | "REACHABILITY";
+  reason?: string;
 };
 
 export async function inspectData(
@@ -106,6 +117,8 @@ export async function inspectData(
     shown,
     grid,
     issue,
+    reason,
+    access,
   } = await readStructure<Data>(ctx, options.input, {
     ...options,
     action: options.action ?? "summary",
@@ -136,6 +149,8 @@ export async function inspectData(
     shown,
     grid,
     issue,
+    reason,
+    access,
   };
 }
 

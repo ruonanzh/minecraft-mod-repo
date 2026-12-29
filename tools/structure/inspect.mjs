@@ -1,3 +1,5 @@
+import { reachability } from "./reachability.mjs";
+
 // Y slices are maps with north at the top. Upright slices start at the highest Y.
 function sliceGrid(blocks, axis, lo, hi) {
   const u = axis === "x" ? 2 : 0,
@@ -32,6 +34,16 @@ function sliceGrid(blocks, axis, lo, hi) {
 // Return just the requested records. Do not send the entire structure to the host.
 export function inspect(structure, options) {
   const { action, block, pos, axis, at } = options;
+  if (action === "reachability") {
+    try {
+      const access = reachability(structure, options);
+      return { count: access.targets.length, access };
+    } catch (error) {
+      if (error instanceof RangeError && error.message.startsWith("reachability:"))
+        return { issue: "REACHABILITY", reason: error.message };
+      throw error;
+    }
+  }
   const size = structure.getSize();
   const lo = pos ?? options.from ?? [0, 0, 0];
   const hi = pos ?? options.to ?? size.map((n) => n - 1);

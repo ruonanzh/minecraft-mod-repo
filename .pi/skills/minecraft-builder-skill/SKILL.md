@@ -25,6 +25,8 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
   `api.randomAt` gives repeatable variation by coordinate.
   `api.outline` traces the edge of a filled area on one horizontal plane. Examples include a platform railing or a courtyard wall.
   `api.connectivity` finds disconnected groups, endpoints and isolated cells on one horizontal plane. It does not check whether a player can walk between levels. It can reveal gaps in railings, walls or paths where blocks touch only at corners.
+- Use [composition](../../../docs/structure/composition.md) for reusable parts, local coordinates and moving a building with its contents.
+- Use [terrain](../../../docs/structure/terrain.md) for ground heights, level sites and foundations.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
 
@@ -40,6 +42,8 @@ Use `find_game_asset` with `block_states` to check vanilla block properties and 
 
 Use `preview_structure` to see the building. Choose views that help you judge the design.
 Use `inspect_structure` for material counts, block positions or slices through hidden areas.
+For [routes between levels](../../../docs/structure/reachability.md), use `api.reachability` in a recipe or `inspect_structure` with `reachability` on the exported NBT.
+This estimates access from foot positions. It cannot confirm gameplay.
 A preview shows the structure with Lodestone's default textures. It cannot confirm in-game placement or behavior.
 Share the interactive card from `render_structure_card` and the finished NBT in chat and on the [result page](../mod-page/SKILL.md).
 For import and placement instructions, see the [Java Edition placement guide](../../../docs/structure/placement.md).

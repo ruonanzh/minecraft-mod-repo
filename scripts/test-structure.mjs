@@ -91,6 +91,47 @@ async function inspection(t) {
   };
   return { file, bytes, run };
 }
+test("inspect_structure reads multiple routes from the current NBT without editing it", async (t) => {
+  const { run, file } = await inspection(t);
+  const s = new Structure([5, 6, 1]);
+  for (let x = 0; x < 5; x++) s.addBlock([x, 0, 0], "minecraft:stone");
+  s.addBlock([2, 1, 0], "minecraft:oak_door", { open: "false", half: "lower" });
+  s.addBlock([2, 2, 0], "minecraft:oak_door", { open: "false", half: "upper" });
+  const bytes = Buffer.from(s.writeNbt({ dataVersion: 3955 }));
+  await writeFile(file, bytes);
+  const p = {
+    action: "reachability",
+    start: [0, 1, 0],
+    targets: [
+      [1, 1, 0],
+      [4, 1, 0],
+    ],
+  };
+  const r = await run(p);
+  assert.match(r.message, /^WARN.*static/i);
+  assert.equal(r.reachableCount, 2);
+  assert.deepEqual(
+    r.targets.map((t) => t.reachable),
+    [true, false],
+  );
+  assert.deepEqual(r.targets[1].nearestReachable, [1, 1, 0]);
+  const opened = await run({ ...p, openDoors: true });
+  assert.match(opened.message, /^PASS/);
+  assert.equal(opened.targets[1].reachable, true);
+  assert.deepEqual(await readFile(file), bytes);
+  await assert.rejects(
+    run({ ...p, start: [-1, 1, 0] }),
+    /STRUCTURE_REACHABILITY.*start/,
+  );
+  await assert.rejects(
+    run({ ...p, targets: undefined }),
+    /STRUCTURE_REACHABILITY.*target/,
+  );
+  s.addBlock([2, 1, 0], "other:beam");
+  await writeFile(file, Buffer.from(s.writeNbt({ dataVersion: 3955 })));
+  assert.match((await run(p)).message, /^PARTIAL[\s\S]*other:beam[\s\S]*NEXT:/);
+});
+
 test("inspect_structure counts material IDs, not variants, and reports missing preview data without writing", async (t) => {
   const { run, file, bytes } = await inspection(t);
   const r = await run({ input: "your_mods/isle/loft.nbt", action: "summary" });

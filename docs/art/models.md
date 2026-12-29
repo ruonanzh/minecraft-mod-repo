@@ -23,6 +23,9 @@ A crop can shift at a texture boundary. The editor stops a resize that needs mor
 
 `preview_model` returns a PNG in memory. The default sheet shows perspective, front, side and rear oblique views.
 A single view can show the underside. Both the tool and CLI return chat and result page links to the model JSON.
+The optional `focus` parameter matches part of an element's `name` without regard to case.
+Each view centers all matches together and shows nearby geometry. Other parts can still obscure the selection.
+For example, `focus: "handle"` or CLI `--focus handle` frames both `Handle_left` and `handle_right`.
 The chat link starts at the workspace root. The HTML link starts at the page in `.preview/`.
 
 From the workspace root, the following CLI example writes a PNG to an existing preview directory.

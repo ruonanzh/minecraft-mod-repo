@@ -45,7 +45,7 @@ async function existing(target: string) {
 }
 export async function render(ctx: ExtensionContext, p: Card) {
   if (!/^[a-z0-9_-]{1,80}$/.test(p.id)) throw Error("ART_ID");
-  const files = await artFiles(ctx);
+  const files = await artFiles(ctx, undefined, true);
   const target = files.path(
     join(files.mod, ".preview", "art-" + p.id + ".modpage.html"),
     ".html",

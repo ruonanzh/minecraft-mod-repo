@@ -28,7 +28,7 @@ type Face = { texture: string; tintindex?: number };
 type Model = {
   parent?: string;
   textures?: Names;
-  elements?: { faces?: Record<string, Face> }[];
+  elements?: { name?: string; faces?: Record<string, Face> }[];
   overrides?: { model: string; predicate: Record<string, number> }[];
 };
 
@@ -96,6 +96,12 @@ function index(zip: Archive, version: string) {
     .filter((p) => p.startsWith(textures) && p.endsWith(".png"))
     .map((p) => p.slice(textures.length, -4));
   const available = new Set(keys);
+  const modelNames = new Map<string, Set<string>>();
+  for (const path of paths) {
+    if (!path.startsWith(models) || !path.endsWith(".json")) continue;
+    const key = path.slice(models.length, -5);
+    modelNames.set(key, new Set([key.replace("/", ".minecraft.")]));
+  }
   function resolve(key: string) {
     const chain: string[] = [],
       slots: Names = Object.create(null);
@@ -151,6 +157,8 @@ function index(zip: Archive, version: string) {
     return {
       key,
       chain,
+      elements: elements?.length ?? 0,
+      geometry: elements ?? [],
       textures,
       faces,
       missing: [...missing],
@@ -189,6 +197,7 @@ function index(zip: Archive, version: string) {
     for (const k of queue) {
       if (seen.has(k) || !paths.has(models + k + ".json")) continue;
       seen.add(k);
+      modelNames.get(k)?.add(translation);
       try {
         const m = resolve(k);
         for (const v of [
@@ -208,10 +217,10 @@ function index(zip: Archive, version: string) {
     return paths.has(path) ? zip.read(path) : undefined;
   }
   function withLocale(zh?: Names) {
-    function names(k: string) {
+    function names(k: string, source = links) {
       return [
         ...new Set(
-          [...(links.get(k) ?? [])]
+          [...(source.get(k) ?? [])]
             .flatMap((id) => [en[id], zh?.[id]])
             .filter((x): x is string => typeof x === "string"),
         ),
@@ -244,7 +253,7 @@ function index(zip: Archive, version: string) {
         metadata: paths.has(textures + key + ".png.mcmeta"),
       };
     }
-    function search(query: string, type?: string) {
+    function search(query: string, type?: string, groupFrames = false) {
       const q = assetKey(query);
       const hits = [];
       for (const key of keys) {
@@ -265,15 +274,67 @@ function index(zip: Archive, version: string) {
         if (score) hits.push({ key, score });
       }
       hits.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
-      return hits
-        .slice(0, 20)
-        .map((h) => ({
-          ...info(h.key),
-          models: relatedModels(h.key, q).slice(0, 8),
-          score: h.score,
-        }));
+      // Keep a clock or compass from crowding other matches off the sheet.
+      const seen = new Set<string>();
+      const selected = [];
+      for (const hit of hits) {
+        if (groupFrames && hit.key.startsWith("item/")) {
+          const family = hit.key.replace(/_\d+$/, "");
+          if (
+            family !== hit.key &&
+            links.get(hit.key)?.has(family.replace("/", ".minecraft."))
+          ) {
+            if (seen.has(family)) continue;
+            seen.add(family);
+          }
+        }
+        selected.push(hit);
+        if (selected.length === 20) break;
+      }
+      return selected.map((h) => ({
+        ...info(h.key),
+        models: relatedModels(h.key, q).slice(0, 8),
+        score: h.score,
+      }));
     }
-    return { version, chinese: !!zh, info, search, bytes, metadata, model };
+    function searchModels(query: string, type?: string, staticOnly = false) {
+      const q = assetKey(query);
+      const hits = [];
+      for (const key of modelNames.keys()) {
+        if (type && !key.startsWith(type + "/")) continue;
+        const labels = names(key, modelNames);
+        const score = rank(q, key, labels);
+        if (score) hits.push({ key, score, names: labels.slice(0, 12) });
+      }
+      hits.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+      const results = [];
+      for (const hit of hits) {
+        try {
+          const m = resolve(hit.key);
+          if (staticOnly && (!m.elements || m.missing.length)) continue;
+          results.push({ ...hit, elements: m.elements, missing: m.missing });
+        } catch {
+          // One broken parent must not hide unrelated matches.
+          if (staticOnly) continue;
+          results.push({ ...hit, elements: null });
+        }
+        if (results.length === 20) break;
+      }
+      return results;
+    }
+    const resource = (path: string) =>
+      paths.has(path) ? zip.read(path) : undefined;
+    return {
+      version,
+      chinese: !!zh,
+      info,
+      search,
+      searchModels,
+      resource,
+      bytes,
+      metadata,
+      model,
+    };
   }
   return withLocale;
 }

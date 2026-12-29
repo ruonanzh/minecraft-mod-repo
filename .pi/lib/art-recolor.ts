@@ -14,6 +14,8 @@ export type RecolorOptions = {
   map?: Record<string, string>;
   targetColor?: string;
   gradient?: string[];
+  outline?: "uniform" | "adaptive";
+  outlineStrength?: number;
 };
 
 function recolorColor(value: string) {
@@ -137,7 +139,7 @@ function edgeShade(
 
 export function transformArt(
   image: PngImage,
-  options: RecolorOptions & { outline?: "uniform" | "adaptive" },
+  options: RecolorOptions,
   mask?: PngImage,
   frameWidth = image.width,
   frameHeight = image.height,
@@ -146,7 +148,13 @@ export function transformArt(
   if (mask && (mask.width !== width || mask.height !== height))
     throw Error("INVALID_MASK: Match the source dimensions.");
   const transform = options.mode ? colorTransform(options) : undefined;
-  const { outline } = options;
+  const { outline, outlineStrength = 0.5 } = options;
+  if (
+    !Number.isFinite(outlineStrength) ||
+    outlineStrength < 0 ||
+    outlineStrength > 1
+  )
+    throw Error("INVALID_OUTLINE_STRENGTH: Use a number from 0 to 1.");
   if (!transform && !outline)
     throw Error("INVALID_MODE: Choose map, hue, gradient or an outline.");
   if (!transform && (options.map || options.targetColor || options.gradient))
@@ -164,6 +172,7 @@ export function transformArt(
       if (color) rgba.set(color, i);
       if (
         outline &&
+        outlineStrength > 0 &&
         (x % frameWidth === 0 ||
           x % frameWidth === frameWidth - 1 ||
           y % frameHeight === 0 ||
@@ -177,8 +186,12 @@ export function transformArt(
           outline === "uniform"
             ? 0.52
             : edgeShade(image, x, y, 1, frameWidth, frameHeight);
-        for (let c = 0; c < 3; c++)
-          rgba[i + c] = Math.round(rgba[i + c] * shade);
+        // Blend with the rounded full-strength pixel to match the two PNGs.
+        for (let c = 0; c < 3; c++) {
+          const source = rgba[i + c];
+          const full = Math.round(source * shade);
+          rgba[i + c] = Math.round(source + (full - source) * outlineStrength);
+        }
       }
       if (before !== rgba.readUInt32BE(i)) changed++;
     }

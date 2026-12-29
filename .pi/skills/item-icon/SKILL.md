@@ -20,7 +20,8 @@ Reuse the original resource key if the appearance already fits.
 For color changes, prefer `process_2d_asset` on a copy. A mask can protect unrelated details.
 See [vanilla textures and color changes](../../../docs/art/vanilla-textures.md) for model lookup, batch edits and outlines.
 
-For an original design or a missing match, draw the artwork yourself. Choose your own drawing method.
+Delegate icon creation or revision to `artist-2d` with `subagent`. Leave the drawing method to the artist.
+For new icons, request a finished drawing with a subtle outline from `process_2d_asset`. Avoid a second outline on existing artwork.
 For a character grid, see [pixel grids](../../../docs/art/pixel-grid.md).
 Keep aligned layers together.
 
@@ -28,7 +29,7 @@ For revisions, start from the current image and apply the player's feedback. Pre
 
 ## Review and delivery
 
-Inspect small-size readability and transparency with the inventory and zoom views of `preview_art`.
+A good icon has a recognizable silhouette at inventory size and a transparent background.
 Verify the intended layer and model reference.
 For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A simulated view cannot verify in-game appearance.
 

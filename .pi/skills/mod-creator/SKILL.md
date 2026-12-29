@@ -19,6 +19,31 @@ Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its key
 For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
 For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
 For a model alone, deliver the editable artwork and result page. Runtime setup and builds apply to playable mods.
+
+After first-version confirmation, call `subagent` with a top-level `tasks` list, even for one artist. Group independent assignments in one call. Continue independent work as soon as the call returns a workflow ID.
+Send the player's visual request and shared resource IDs. Give each asset to one artist.
+Look for art references in the installed game first with `find_game_asset`. For 3D, use `search_model` to find a similar shape or structure. For 2D, look for a similar icon or texture. If a close match exists, send one resource key or file path and the detail to study. Skip unrelated examples.
+Describe the desired visual result. Leave drawing methods, preview tools, views and iteration decisions to the artist. Request the finished assets and any details needed for integration. Prepare player previews and Art Cards yourself.
+Use `artist-2d` for independent icons and textures. Keep each model and its matching textures together with `artist-3d`.
+Work on gameplay while the artists draw. Temporary vanilla references can stand in without writing to the artists' files.
+Integrate their finished assets and replace temporary references before the final build, checks and delivery.
+
+**Example of an art request**
+
+Describe what the player should see. Keep suggested details flexible and let each artist choose how to draw or model the asset.
+
+- Player —
+  A countertop candy machine for my sweet shop, with a cream base, a clear round jar of mint-green candies and a red front knob.
+  It dispenses green and white striped mints.
+- `artist-2d` —
+  Draw a 16×16 mint on a transparent background. Try a round candy with a mint-green and white swirl, a small highlight and a subtle tool-applied outline.
+  Keep the stripes clear at inventory size.
+- `artist-3d` —
+  Model the machine and its textures. Keep it slightly smaller than a block so it fits on a shop counter.
+  Place the clear round jar above the cream base. Show the pile of mint-green candies through the glass and make the red knob stand out on the front.
+
+Keep Art Card delivery with the parent agent.
+
 Prefer matching code, original resources and current observations over guides. Record the build and source path.
 Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
 In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.

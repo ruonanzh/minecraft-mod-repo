@@ -6,7 +6,8 @@ description: "Use for creating, previewing or revising static Minecraft block mo
 # Static models
 
 Match the player's silhouette, proportions, materials and viewing direction.
-Choose how to build the geometry. Reuse a suitable parent or write the elements directly.
+Delegate the model and its matching textures together to `artist-3d` with `subagent`.
+Let the artist choose the geometry and texture design.
 For format questions, see [models and textures](../../../docs/INDEX.md#textures-and-models) and [local previews](../../../docs/art/models.md).
 Keep editable geometry in the project's model JSON. Give parts recognizable names for player feedback.
 
@@ -16,7 +17,7 @@ When extending a part, preserve the texture density on its sides.
 
 ## Review and delivery
 
-Inspect the shape and material placement with `preview_model`. Choose additional views when a detail is hidden.
+Check the shape and material placement. The artist chooses how to preview the model. You can use `preview_model` for the player's preview.
 A preview shows local assets. It cannot establish in-game behavior.
 For a model request, deliver the artwork. For a playable mod, use [mod-creator](../mod-creator/SKILL.md) for integration.
 

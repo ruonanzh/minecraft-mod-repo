@@ -58,10 +58,146 @@ async function fixture(t) {
     registerTool: (t) => (tool = t),
   });
   assert.equal(tool.name, "preview_model");
-  const run = (params = {}) =>
-    tool.execute("test", { input, ...params }, undefined, undefined, ctx);
-  return { cwd, assets, run, put, modPath };
+  const run = (params = {}, session = ctx) =>
+    tool.execute("test", { input, ...params }, undefined, undefined, session);
+  return { cwd, assets, run, put, modPath, tool };
 }
+const named = {
+  ...model,
+  elements: [
+    { name: "Knob_Left", from: [1, 12, 4], to: [2, 13, 5], faces },
+    { name: "red_KNOB", from: [3, 12, 4], to: [4, 13, 5], faces },
+    { from: [12, 1, 4], to: [13, 2, 5], faces },
+  ],
+};
+function greenBounds(result, x0 = 0, y0 = 0, size = 768) {
+  const { rgba, width } = decodePng(
+    Buffer.from(result.structuredContent.image.data, "base64"),
+  );
+  let left = size,
+    right = -1,
+    top = size,
+    bottom = -1;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = ((y0 + y) * width + x0 + x) * 4;
+      if (rgba[i + 1] <= rgba[i] + 50) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  assert.ok(right >= left && bottom >= top, "visible parts");
+  assert.ok(Math.abs(left + right + 1 - size) < 4, "centered horizontally");
+  assert.ok(Math.abs(top + bottom + 1 - size) < 4, "centered vertically");
+  assert.ok(Math.max(right - left, bottom - top) > size * 0.7, "enlarged");
+  assert.ok(
+    Math.min(left, top, size - 1 - right, size - 1 - bottom) > 0,
+    "fits",
+  );
+}
+test("four views fit a whole block and enlarge a small model without cropping", async (t) => {
+  const { run, put } = await fixture(t);
+  for (const [from, to] of [
+    [[0, 0, 0], [16, 16, 16]],
+    [[6, 0, 5], [10, 4, 9]],
+  ]) {
+    await put({ ...model, elements: [{ from, to, faces }] });
+    const result = await run();
+    for (const x of [0, 512])
+      for (const y of [0, 512]) greenBounds(result, x, y, 512);
+  }
+});
+test("focus frames all matching names together and preserves normal previews", async (t) => {
+  const { run, put, tool } = await fixture(t);
+  await put(named);
+  const before = await run({ view: "front" });
+  const result = await run({ focus: " kNoB ", view: "front" });
+  greenBounds(result);
+  assert.match(result.structuredContent.message, /matches=2/);
+  assert.equal(result.details.chat, before.details.chat);
+  assert.equal(tool.parameters.focus.kind, "Optional");
+  assert.deepEqual(
+    (await run({ view: "front" })).structuredContent,
+    before.structuredContent,
+  );
+  const sheet = await run({ focus: "Knob_Left" });
+  for (const x of [0, 512])
+    for (const y of [0, 512]) greenBounds(sheet, x, y, 512);
+});
+test("focus follows rotated faces and leaves the surrounding model visible", async (t) => {
+  const { put, run } = await fixture(t);
+  const red = Object.fromEntries(
+    directions.map((dir) => [dir, { texture: "#base" }]),
+  );
+  await put({
+    ...model,
+    elements: [
+      {
+        name: "提手",
+        from: [1, 10, 4],
+        to: [5, 11, 5],
+        faces,
+        rotation: { axis: "z", angle: 45, origin: [1, 10, 4] },
+      },
+      { from: [0, 0, 7], to: [16, 16, 8], faces: red },
+    ],
+  });
+  const result = await run({ view: "front", focus: "手" });
+  greenBounds(result);
+  const { rgba } = decodePng(
+    Buffer.from(result.structuredContent.image.data, "base64"),
+  );
+  const corner = (30 * 768 + 30) * 4;
+  assert.ok(
+    rgba[corner] > rgba[corner + 1] + 100,
+    "red backing remains visible",
+  );
+});
+test("focus handles blank names, no matches and inherited elements in CLI", async (t) => {
+  const { cwd, run, put, assets } = await fixture(t);
+  await assert.rejects(run({ focus: " " }), /MODEL_FOCUS/);
+  await assert.rejects(run({ focus: "handle" }), /MODEL_FOCUS.*handle/);
+  await writeFile(
+    join(assets, "models/block/base.json"),
+    JSON.stringify(named),
+  );
+  await put({ parent: "tea:block/base" });
+  await assert.rejects(run({ focus: "lid" }), /MODEL_FOCUS.*lid.*Knob_Left/);
+  const cmd = resolve(import.meta.dirname, "../tools/model/preview.ts");
+  const out = execFileSync(
+    process.execPath,
+    [cmd, input, "--focus", "red", "--view", "front", "--out", "detail.png"],
+    { cwd, encoding: "utf8" },
+  );
+  assert.match(out, /matches=1/);
+  const result = await run({ focus: "red", view: "front" });
+  greenBounds(result);
+  assert.equal(
+    (await readFile(join(cwd, "detail.png"))).toString("base64"),
+    result.structuredContent.image.data,
+  );
+});
+test("a model artist can inspect the parent's model and matching textures", async (t) => {
+  const { cwd, run, modPath } = await fixture(t);
+  const parentSession = join(cwd, "parent.jsonl");
+  await writeFile(
+    parentSession,
+    JSON.stringify({ type: "custom", customType: "mod", data: { modPath } }),
+  );
+  const child = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession }),
+    },
+  };
+  const params = { view: "front" };
+  assert.deepEqual(
+    (await run(params, child)).structuredContent,
+    (await run(params)).structuredContent,
+  );
+});
 test("four views and single bottom return pixels in Code Mode and share one editable model with both links", async (t) => {
   const { cwd, run, modPath } = await fixture(t);
   const original = await readFile(join(cwd, input));
@@ -74,7 +210,7 @@ test("four views and single bottom return pixels in Code Mode and share one edit
   assert.ok(message.includes('<a href="../' + local + '">茶壶模型</a>'));
   assert.deepEqual(result.content[1], image);
   const png = decodePng(Buffer.from(image.data, "base64"));
-  assert.deepEqual([png.width, png.height], [768, 768]);
+  assert.deepEqual([png.width, png.height], [1024, 1024]);
   for (const view of [
     "front",
     "back",
@@ -89,6 +225,7 @@ test("four views and single bottom return pixels in Code Mode and share one edit
     const pixels = decodePng(
       Buffer.from(single.structuredContent.image.data, "base64"),
     );
+    assert.deepEqual([pixels.width, pixels.height], [768, 768]);
     const i = (384 * 768 + 384) * 4;
     if (view === "bottom") assert.ok(pixels.rgba[i] > pixels.rgba[i + 1]);
     else assert.ok(pixels.rgba[i + 1] > pixels.rgba[i]);

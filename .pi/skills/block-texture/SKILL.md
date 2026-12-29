@@ -20,7 +20,8 @@ Reuse the original resource key if the appearance already fits.
 For color changes, prefer `process_2d_asset` on a copy. A mask can protect unrelated details.
 See [vanilla textures and color changes](../../../docs/art/vanilla-textures.md) for model lookup, batch edits and outlines.
 
-For an original design or a missing match, draw the artwork yourself. Choose your own drawing method.
+Delegate independent textures to `artist-2d` with `subagent`. Leave the drawing method to the artist.
+Keep textures for a custom model with its `artist-3d`.
 For a character grid, see [pixel grids](../../../docs/art/pixel-grid.md).
 Keep related faces together when they share edges or direction.
 
@@ -28,8 +29,7 @@ For revisions, start from the current image and apply the player's feedback. Pre
 
 ## Review and delivery
 
-Inspect seams and orientation with the tile and cube views of `preview_art`.
-Supply top and right PNG paths when the cube uses different faces. Check actual UVs separately.
+Check seams and orientation. Let the artist choose how to preview the texture. Check actual UVs separately.
 For mod changes, use [mod-creator](../mod-creator/SKILL.md) for integration. A simulated view cannot verify in-game appearance.
 
 As soon as you judge that a draft meets the player's request, share it on the Art Card. Let the player decide whether to refine it further.

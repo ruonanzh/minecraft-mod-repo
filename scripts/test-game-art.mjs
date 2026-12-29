@@ -21,7 +21,7 @@ function put(f, b) {
   fs.mkdirSync(dirname(f), { recursive: true });
   fs.writeFileSync(f, b);
 }
-async function setup(t, kind = "find") {
+async function setup(t, kind = "find", extra = {}) {
   const cwd = fs.mkdtempSync(join(tmpdir(), "mc-art-index-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const mod = join(cwd, "your_mods/demo"),
@@ -41,10 +41,18 @@ async function setup(t, kind = "find") {
     "textures/block/pillar_top.png": sample,
     "textures/block/end.png": sample,
     "textures/block/end.png.mcmeta": '{"animation":{}}',
+    "textures/block/blink.png": pixels(1, [255, 0, 0, 255, 0, 0, 255, 255]),
+    "textures/block/blink.png.mcmeta": '{"animation":{"frames":[1,0]}}',
+    "models/block/blink.json": JSON.stringify({
+      parent: "block/column",
+      textures: { side: "block/blink", end: "block/blink" },
+    }),
     "models/block/column.json": JSON.stringify({
       textures: { particle: "#side", alias: "#end" },
       elements: [
         {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
           faces: {
             up: { texture: "#alias" },
             north: { texture: "#side", tintindex: 0 },
@@ -62,6 +70,30 @@ async function setup(t, kind = "find") {
     }),
     "models/item/pillar.json": JSON.stringify({ parent: "block/pillar" }),
     "models/item/loop.json": JSON.stringify({ parent: "item/loop" }),
+    "models/block/broken.json": JSON.stringify({
+      parent: "block/pillar",
+      textures: { end: "block/missing" },
+    }),
+    "models/block/orphan.json": JSON.stringify({ parent: "block/missing" }),
+    "models/block/cage.json": JSON.stringify({
+      textures: { side: "block/side" },
+      elements: [
+        {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
+          faces: { north: { texture: "#side" } },
+        },
+        {
+          from: [15.998, 0.002, 0.002],
+          to: [0.002, 15.998, 15.998],
+          faces: { south: { texture: "#side", uv: [16, 0, 0, 16] } },
+        },
+      ],
+    }),
+    "models/item/flat.json": JSON.stringify({
+      parent: "builtin/generated",
+      textures: { layer0: "item/gem" },
+    }),
     "models/item/alt.json": JSON.stringify({
       textures: { layer0: "item/ruby" },
       overrides: [{ predicate: { time: 1 }, model: "item/pillar" }],
@@ -70,6 +102,10 @@ async function setup(t, kind = "find") {
     "blockstates/pillar.json": JSON.stringify({
       variants: { "axis=y": { model: "block/pillar" } },
     }),
+    "blockstates/stand.json": JSON.stringify({
+      variants: { "": { model: "block/pillar" } },
+    }),
+    ...extra,
   };
   const jar = zip(
     Object.fromEntries(
@@ -120,6 +156,7 @@ async function setup(t, kind = "find") {
   return {
     cwd,
     mod,
+    parts,
     language,
     run,
     empty: { cwd, sessionManager: { getEntries: () => [] } },
@@ -168,6 +205,364 @@ test("search supports both languages, typo, resource keys and missing optional l
   assert.equal(
     (await run({ action: "search", query: "Red Ruby" })).details.chinese,
     false,
+  );
+});
+test("texture search covers each term before filling by score, with a single numbered image", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const r = await run(
+    {
+      action: "search",
+      queries: ["橡木柱", "item/ruby", "红宝石", "item/ruby"],
+      limit: 3,
+    },
+    empty,
+  );
+  const { image, items, message } = r.structuredContent;
+  assert.deepEqual(
+    new Set(items.slice(0, 2).map((x) => x.key)),
+    new Set(["block/pillar_top", "item/ruby"]),
+  );
+  assert.equal(items.length, 3);
+  assert.equal(new Set(items.map((x) => x.key)).size, 3);
+  assert.equal(items.find((i) => i.key === "item/ruby").score, 100);
+  assert.deepEqual(
+    items.map((x) => x.position),
+    [1, 2, 3],
+  );
+  assert.equal(r.content.length, 2);
+  assert.deepEqual(r.content[1], image);
+  assert.equal(r.content[0].text, message);
+  assert(!message.includes('"models"'));
+  assert.match(message, /红宝石/);
+  assert.match(message, /3x1/);
+  for (const item of items)
+    assert(
+      message
+        .split("\n")
+        .some(
+          (l) =>
+            l.trim().startsWith(String(item.position)) &&
+            l.includes(item.key) &&
+            l.includes(String(item.score)),
+        ),
+    );
+  const png = decodePng(Buffer.from(image.data, "base64"));
+  assert.deepEqual([png.width, png.height], [3 * 288, 288]);
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("texture candidates occupy 256 pixels excluding their number and margins", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/item/red.png": pixels(
+      16,
+      Array(256).fill([255, 0, 0, 255]).flat(),
+    ),
+  });
+  for (const params of [
+    { action: "search", query: "item/red", limit: 1 },
+    { action: "preview", keys: ["item/red"] },
+  ]) {
+    const result = await run(params, empty);
+    const { rgba, width, height } = decodePng(
+      Buffer.from(result.structuredContent.image.data, "base64"),
+    );
+    let red = 0;
+    for (let i = 0; i < width * height; i++)
+      if (rgba.readUInt32BE(i * 4) === 0xff0000ff) red++;
+    assert.equal(red, 256 * 256);
+  }
+});
+test("a texture sheet scales each source pixel by the same whole factor", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/item/large.png": pixels(
+      48,
+      Array(48 * 24)
+        .fill([255, 0, 0, 255])
+        .flat(),
+    ),
+  });
+  const result = await run({ action: "preview", keys: ["item/large"] }, empty);
+  const { rgba } = decodePng(
+    Buffer.from(result.structuredContent.image.data, "base64"),
+  );
+  let red = 0;
+  for (let i = 0; i < rgba.length; i += 4)
+    if (rgba.readUInt32BE(i) === 0xff0000ff) red++;
+  assert.equal(red, 288 * 144);
+});
+test("a numbered item series gets one preview unless individual frames are specified", async (t) => {
+  const extra = {};
+  for (let i = 0; i < 5; i++)
+    extra["textures/item/ruby_0" + i + ".png"] = sample;
+  extra["models/item/ruby.json"] = JSON.stringify({
+    textures: Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => ["frame" + i, "item/ruby_0" + i]),
+    ),
+  });
+  const { run, empty } = await setup(t, "find", extra);
+  const keys = async (args) =>
+    (
+      await run({ action: "search", type: "item", ...args }, empty)
+    ).details.items.map((x) => x.key);
+  const byName = await keys({ queries: ["红宝石", "铁矿石"] });
+  assert.equal(byName.filter((k) => k.startsWith("item/ruby_")).length, 1);
+  assert.deepEqual(await keys({ queries: ["item/ruby_02", "item/ruby_03"] }), [
+    "item/ruby_02",
+    "item/ruby_03",
+  ]);
+  assert.equal((await keys({ query: "红宝石", preview: false })).length, 6);
+});
+test("numbered frames do not hide other matches below the old text cutoff", async (t) => {
+  const frames = Array.from(
+    { length: 24 },
+    (_, i) => "item/ruby_" + String(i).padStart(2, "0"),
+  );
+  const { run, empty } = await setup(t, "find", {
+    ...Object.fromEntries(
+      frames.map((k) => ["textures/" + k + ".png", sample]),
+    ),
+    "models/item/ruby.json": JSON.stringify({ textures: { ...frames } }),
+    "textures/item/ruby_sword.png": sample,
+  });
+  const r = await run(
+    { action: "search", query: "item/ruby", type: "item" },
+    empty,
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.key),
+    ["item/ruby", "item/ruby_00", "item/ruby_sword"],
+  );
+});
+test("model search skips unusable models and duplicates, with text-only access to flat models", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const action = "search_model";
+  const r = await run(
+    {
+      action,
+      queries: [
+        "item/flat",
+        "block/broken",
+        "block/pillar",
+        "block/cage",
+        "item/pillar",
+        "block/column",
+        "item/loop",
+      ],
+    },
+    empty,
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.key),
+    ["block/pillar", "block/cage"],
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.elements),
+    [1, 2],
+  );
+  assert.equal(r.content[0].text, r.structuredContent.message);
+  assert.deepEqual(r.content[1], r.structuredContent.image);
+  const png = decodePng(Buffer.from(r.content[1].data, "base64"));
+  assert.deepEqual([png.width, png.height], [2 * 544, 544]);
+  assert(
+    png.rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v > 160 && png.rgba[i + 1] < 10 && png.rgba[i + 2] < 10,
+    ),
+  );
+  const flat = await run({ action, query: "item/flat" }, empty);
+  assert.equal(flat.content.length, 1);
+  assert(!flat.structuredContent.image);
+  assert.match(flat.details.message, /static|preview/i);
+  const text = await run({ action, query: "item/flat", preview: false }, empty);
+  assert.equal(text.details.items[0].key, "item/flat");
+  assert(!text.structuredContent.image);
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("asset search defaults, single query, type filter, text limit and empty selection", async (t) => {
+  const extra = {};
+  for (let i = 0; i < 23; i++) {
+    const id = "tile_" + String(i).padStart(2, "0");
+    extra["textures/block/" + id + ".png"] = sample;
+    extra["models/block/" + id + ".json"] = JSON.stringify({
+      parent: "block/pillar",
+      textures: { side: "block/" + id },
+    });
+  }
+  const { run, empty } = await setup(t, "find", extra);
+  for (const action of ["search", "search_model"]) {
+    const search = (args) => run({ action, ...args }, empty);
+    const first = await search({ query: "tile", type: "block" });
+    assert.equal(first.details.items.length, action === "search" ? 12 : 6);
+    assert(first.structuredContent.image);
+    assert.equal(
+      (await search({ queries: ["tile"], limit: 12 })).details.items.length,
+      12,
+    );
+    const plain = await search({ queries: ["tile"], preview: false });
+    assert.equal(plain.details.items.length, 20);
+    assert.equal(plain.content.length, 1);
+    const six = await search({ query: "tile", limit: 6 });
+    const sheet = decodePng(
+      Buffer.from(six.structuredContent.image.data, "base64"),
+    );
+    assert.equal(sheet.width / sheet.height, 3 / 2);
+    assert.equal(
+      (await search({ query: "tile", queries: ["tile_22"], limit: 2 })).details
+        .items[0].key,
+      "block/tile_22",
+    );
+    assert.equal(
+      (await search({ query: "tile", type: "item" })).details.items.length,
+      0,
+    );
+    const none = await search({ queries: ["not_a_known_asset"] });
+    assert.equal(none.content.length, 1);
+    assert.match(none.details.message, /0 |no match/i);
+    for (const limit of [0, 1.5, 13])
+      await assert.rejects(search({ query: "tile", limit }), /LIMIT/);
+    await assert.rejects(search({ queries: [" "] }), /SEARCH_REQUIRED/);
+  }
+});
+test("search_model finds localized names, resource keys and inherited geometry without a bound mod", async (t) => {
+  const { run, empty, language } = await setup(t);
+  for (const query of [
+    "橡木柱",
+    "Oak Pillar",
+    "minecraft:block/pillar",
+    "models/block/pillar.json",
+  ]) {
+    const r = await run(
+      { action: "search_model", query, type: "block" },
+      empty,
+    );
+    assert.equal(r.details.items[0].key, "block/pillar");
+    assert.equal(r.details.items[0].elements, 1);
+  }
+  fs.unlinkSync(language);
+  const search = async (query) =>
+    (await run({ action: "search_model", query }, empty)).details;
+  assert.equal((await search("Oak Pillar")).chinese, false);
+  assert.deepEqual((await search("no_such_model_exists")).items, []);
+  assert.equal(
+    (
+      await run(
+        { action: "search_model", query: "item/flat", preview: false },
+        empty,
+      )
+    ).details.items[0].elements,
+    0,
+  );
+});
+test("preview_model reads vanilla geometry in memory, returns four views and explains unavailable models", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const preview = (key) => run({ action: "preview_model", key }, empty);
+  for (const key of ["minecraft:block/pillar", "item/pillar", "block/stand"]) {
+    const r = await preview(key);
+    assert.equal(r.details.status, "PASS");
+    assert.equal(r.details.elements, 1);
+    assert.equal(r.details.view, "four");
+    const image = r.structuredContent.image;
+    assert.deepEqual(image, r.content[1]);
+    const p = decodePng(Buffer.from(image.data, "base64"));
+    assert.deepEqual([p.width, p.height], [1024, 1024]);
+    // The opaque first texel is red. The green texel is translucent.
+    assert(
+      p.rgba.some(
+        (v, i) =>
+          i % 4 === 0 && v > 160 && p.rgba[i + 1] < 10 && p.rgba[i + 2] < 10,
+      ),
+    );
+  }
+  for (const key of [
+    "item/flat",
+    "block/unknown",
+    "block/orphan",
+    "block/broken",
+  ]) {
+    const r = await preview(key);
+    assert.match(r.content[0].text, /^(PARTIAL|FAIL).*NEXT:/s);
+    assert(!r.structuredContent.image);
+  }
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("vanilla preview uses one animation frame and extraction keeps the original strip", async (t) => {
+  const { run, cwd } = await setup(t);
+  const key = "block/blink";
+  const r = await run({ action: "preview_model", key });
+  const { rgba } = decodePng(
+    Buffer.from(r.structuredContent.image.data, "base64"),
+  );
+  assert(
+    rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v === 0 && rgba[i + 1] === 0 && rgba[i + 2] > 120,
+    ),
+  );
+  assert(
+    !rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v > 120 && rgba[i + 1] === 0 && rgba[i + 2] === 0,
+    ),
+  );
+  const x = await run({ action: "extract_model", key });
+  const strip = decodePng(
+    fs.readFileSync(
+      join(
+        cwd,
+        x.details.files.find((p) => p.endsWith("blink.png")),
+      ),
+    ),
+  );
+  assert.equal(strip.height, 2);
+});
+test("preview_model accepts reversed inner faces from vanilla without rewriting the model", async (t) => {
+  const { run, cwd, parts } = await setup(t);
+  const key = "block/cage";
+  const preview = await run({ action: "preview_model", key });
+  assert.equal(preview.details.elements, 2);
+  assert(preview.structuredContent.image.data);
+  const x = await run({ action: "extract_model", key });
+  assert.equal(
+    fs.readFileSync(join(cwd, x.details.model), "utf8"),
+    parts["models/block/cage.json"],
+  );
+});
+test("extract_model preserves original JSON, parents, textures and metadata inside the mod", async (t) => {
+  const { cwd, run, empty, mod, parts } = await setup(t);
+  const args = { action: "extract_model", key: "item/pillar" };
+  await assert.rejects(run(args, empty), /NO_BOUND_MOD/);
+  const broken = await run({ ...args, key: "block/broken" });
+  assert.match(broken.content[0].text, /block\/missing.*NEXT:/s);
+  assert(!fs.existsSync(join(mod, ".preview")));
+  const r = await run(args);
+  const prefix = "your_mods/demo/.preview/vanilla/1.21.1/assets/minecraft/";
+  const names = [
+    "models/item/pillar.json",
+    "models/block/pillar.json",
+    "models/block/column.json",
+    "textures/block/end.png",
+    "textures/block/end.png.mcmeta",
+    "textures/block/side.png",
+    "textures/block/pillar_top.png",
+  ];
+  assert.equal(r.details.model, prefix + names[0]);
+  assert.deepEqual(
+    [...r.details.files].sort(),
+    names.map((x) => prefix + x).sort(),
+  );
+  for (const file of names)
+    assert.deepEqual(
+      fs.readFileSync(join(cwd, prefix + file)),
+      Buffer.from(parts[file]),
+    );
+  assert((await run(args)).details.cacheHit);
+  put(join(cwd, r.details.model), "edited");
+  await assert.rejects(run(args), /ASSET_CONFLICT/);
+  assert.equal(fs.readFileSync(join(cwd, r.details.model), "utf8"), "edited");
+  const flat = await run({ ...args, key: "item/flat" });
+  assert.equal(flat.details.files.length, 2);
+  assert.equal(
+    (await run({ ...args, key: "builtin/generated" })).details.status,
+    "PARTIAL",
   );
 });
 test("model parents, face aliases, tint indices, state variants, overrides and cycles", async (t) => {
@@ -276,6 +671,100 @@ test("batch supports separate outputs, metadata, preflight and path protection",
   assert.equal(r.details.items.length, 2);
   assert.equal(fs.readFileSync(join(mod, "b.png.mcmeta"), "utf8"), "{}");
 });
+test("outline defaults to the midpoint between original and full adaptive RGB", async (t) => {
+  const { run, read, mod } = await setup(t, "process");
+  const source = "cream.png";
+  put(
+    join(mod, source),
+    pixels(16, Array(256).fill([243, 230, 201, 180]).flat()),
+  );
+  const draw = async (out, options = {}) => {
+    const result = await run({ action: "outline", source, out, ...options });
+    return { data: read(out), changed: result.details.items[0].changed };
+  };
+  const original = read(source);
+  const half = await draw("default.png");
+  assert.deepEqual([...half.data.subarray(0, 4)], [146, 138, 121, 180]);
+  assert.equal(half.changed, 60);
+  const full = await draw("full.png", { outlineStrength: 1 });
+  assert.deepEqual([...full.data.subarray(0, 4)], [49, 46, 40, 180]);
+  assert.deepEqual(
+    half.data,
+    original.map((x, i) => Math.round((x + full.data[i]) / 2)),
+  );
+  assert.deepEqual(await draw("off.png", { outlineStrength: 0 }), {
+    data: original,
+    changed: 0,
+  });
+  assert.deepEqual(
+    await draw("explicit.png", { outline: "adaptive", outlineStrength: 0.5 }),
+    half,
+  );
+  const weak = await draw("weak.png", {
+    outline: "uniform",
+    outlineStrength: 0.25,
+  });
+  assert.deepEqual([...weak.data.subarray(0, 4)], [214, 203, 177, 180]);
+});
+
+test("processing returns one zoom of the saved PNG to direct and Code Mode callers", async (t) => {
+  const { run, read, mod } = await setup(t, "process");
+  put(
+    join(mod, "tile.png"),
+    pixels(16, Array(256).fill([100, 110, 120, 255]).flat()),
+  );
+  for (const options of [
+    { action: "outline" },
+    { action: "recolor", mode: "map", map: { "#646E78": "#010203" } },
+  ]) {
+    const r = await run({ ...options, source: "tile.png", out: "after.png" });
+    const { image, message, items } = r.structuredContent;
+    assert.equal(r.content.length, 2);
+    assert.deepEqual(r.content[1], image);
+    assert.equal(r.content[0].text, message);
+    assert.match(message, /PASS.*after\.png.*16x16.*changed=/);
+    assert.deepEqual(items, r.details.items);
+    const pic = decodePng(Buffer.from(image.data, "base64"));
+    assert.deepEqual([pic.width, pic.height], [384, 384]);
+    assert.deepEqual(pic.rgba.subarray(0, 4), read("after.png").subarray(0, 4));
+  }
+});
+
+test("a batch previews the first twelve outputs and keeps all job results", async (t) => {
+  const { run, read } = await setup(t, "process");
+  const jobs = Array.from({ length: 13 }, (_, i) => ({
+    source: "a.png",
+    out: i + ".png",
+    outline: "uniform",
+    outlineStrength: i / 12,
+  }));
+  const r = await run({ action: "batch", jobs });
+  assert.equal(read("0.png")[0], 255);
+  assert.equal(read("6.png")[0], 194);
+  assert.equal(read("12.png")[0], 133);
+  assert.equal(r.structuredContent.items.length, 13);
+  assert.match(r.structuredContent.message, /12 of 13/);
+  const pic = decodePng(Buffer.from(r.structuredContent.image.data, "base64"));
+  assert.deepEqual([pic.width, pic.height], [4 * 288, 3 * 288]);
+  assert.equal(pic.rgba[4 * (152 * pic.width + 20)], 255);
+  assert.equal(pic.rgba[4 * (440 * pic.width + 596)], 194);
+});
+
+test("invalid outline strength stops the batch before any writes", async (t) => {
+  const { mod, run } = await setup(t, "process");
+  const job = { source: "a.png", out: "first.png", outline: "adaptive" };
+  for (const outlineStrength of [-0.1, 1.01, NaN, "0.5", null]) {
+    await assert.rejects(
+      run({
+        action: "batch",
+        jobs: [job, { ...job, out: "last.png", outlineStrength }],
+      }),
+      /INVALID_OUTLINE_STRENGTH/,
+    );
+    assert(!fs.existsSync(join(mod, job.out)));
+  }
+});
+
 test("uniform and adaptive inner outlines use one Minecraft pixel without changing alpha", async (t) => {
   const { mod, read, run } = await setup(t, "process");
   put(
@@ -308,6 +797,7 @@ test("animation outlines stop at frame edges and preserve metadata and partial a
   await run({
     action: "outline",
     outline: "uniform",
+    outlineStrength: 1,
     source: "sheet.png",
     out: "lined.png",
   });

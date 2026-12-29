@@ -13,7 +13,7 @@ import { isWithinDirectory, readParentMod } from "./grid-artist-write-guard.ts";
 import { safe } from "./runtime-files.ts";
 import { parseSpriteSheet, renderSprite } from "./png-sprite-grid.ts";
 import { MAX_IMAGE_PIXELS, decodePng, encodePng } from "./png.ts";
-import { artView, type View } from "./art-views.ts";
+import { agentArtView, type View } from "./art-views.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export async function artDirectory(
@@ -216,7 +216,7 @@ export async function preview(ctx: ExtensionContext, p: Preview) {
   }
   const image = await source();
   const data = encodePng(
-    artView(image, view, p.scale, await faces(p)),
+    agentArtView(image, view, p.scale, await faces(p)),
   ).toString("base64");
   if (p.out !== undefined)
     await access("out", p.out, async (target) => {

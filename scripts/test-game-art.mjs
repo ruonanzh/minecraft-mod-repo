@@ -247,9 +247,29 @@ test("texture search covers each term before filling by score, with a single num
         ),
     );
   const png = decodePng(Buffer.from(image.data, "base64"));
-  assert.equal(png.width, 384);
-  assert.equal(png.height, 128);
+  assert.deepEqual([png.width, png.height], [3 * 288, 288]);
   assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("texture candidates occupy 256 pixels excluding their number and margins", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/item/red.png": pixels(
+      16,
+      Array(256).fill([255, 0, 0, 255]).flat(),
+    ),
+  });
+  for (const params of [
+    { action: "search", query: "item/red", limit: 1 },
+    { action: "preview", keys: ["item/red"] },
+  ]) {
+    const result = await run(params, empty);
+    const { rgba, width, height } = decodePng(
+      Buffer.from(result.structuredContent.image.data, "base64"),
+    );
+    let red = 0;
+    for (let i = 0; i < width * height; i++)
+      if (rgba.readUInt32BE(i * 4) === 0xff0000ff) red++;
+    assert.equal(red, 256 * 256);
+  }
 });
 test("a numbered item series gets one preview unless individual frames are specified", async (t) => {
   const extra = {};
@@ -323,7 +343,7 @@ test("model search skips unusable models and duplicates, with text-only access t
   assert.equal(r.content[0].text, r.structuredContent.message);
   assert.deepEqual(r.content[1], r.structuredContent.image);
   const png = decodePng(Buffer.from(r.content[1].data, "base64"));
-  assert(png.width >= 384 && png.height >= 192);
+  assert.deepEqual([png.width, png.height], [2 * 544, 544]);
   assert(
     png.rgba.some(
       (v, i) =>
@@ -425,8 +445,7 @@ test("preview_model reads vanilla geometry in memory, returns four views and exp
     const image = r.structuredContent.image;
     assert.deepEqual(image, r.content[1]);
     const p = decodePng(Buffer.from(image.data, "base64"));
-    assert.equal(p.width, 768);
-    assert.equal(p.height, 768);
+    assert.deepEqual([p.width, p.height], [1024, 1024]);
     // The opaque first texel is red. The green texel is translucent.
     assert(
       p.rgba.some(
@@ -688,7 +707,7 @@ test("processing returns one zoom of the saved PNG to direct and Code Mode calle
     assert.match(message, /PASS.*after\.png.*16x16.*changed=/);
     assert.deepEqual(items, r.details.items);
     const pic = decodePng(Buffer.from(image.data, "base64"));
-    assert.deepEqual([pic.width, pic.height], [192, 192]);
+    assert.deepEqual([pic.width, pic.height], [512, 512]);
     assert.deepEqual(pic.rgba.subarray(0, 4), read("after.png").subarray(0, 4));
   }
 });
@@ -708,9 +727,9 @@ test("a batch previews the first twelve outputs and keeps all job results", asyn
   assert.equal(r.structuredContent.items.length, 13);
   assert.match(r.structuredContent.message, /12 of 13/);
   const pic = decodePng(Buffer.from(r.structuredContent.image.data, "base64"));
-  assert.deepEqual([pic.width, pic.height], [512, 384]);
-  assert.equal(pic.rgba[4 * (72 * 512 + 20)], 255);
-  assert.equal(pic.rgba[4 * (200 * 512 + 276)], 194);
+  assert.deepEqual([pic.width, pic.height], [4 * 288, 3 * 288]);
+  assert.equal(pic.rgba[4 * (152 * pic.width + 20)], 255);
+  assert.equal(pic.rgba[4 * (440 * pic.width + 596)], 194);
 });
 
 test("invalid outline strength stops the batch before any writes", async (t) => {

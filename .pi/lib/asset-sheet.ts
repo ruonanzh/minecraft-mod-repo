@@ -1,4 +1,5 @@
 import { encodePng, type PngImage } from "./png.ts";
+import { previewUnit } from "./art-views.ts";
 
 // Compact 3 x 5 numerals keep comparisons independent of fonts and native libraries.
 const digits = [
@@ -21,7 +22,8 @@ export function comparison(
   const models = search === "models";
   const columns =
       search && count > 3 ? Math.ceil(Math.sqrt(count)) : Math.min(4, count),
-    size = models ? 240 : 128,
+    region = models ? 2 * previewUnit : previewUnit,
+    size = region + 32,
     width = columns * size,
     height = Math.ceil(count / columns) * size;
   const rgba = Buffer.alloc(width * height * 4);
@@ -29,8 +31,7 @@ export function comparison(
     const ox = (i % columns) * size,
       oy = Math.floor(i / columns) * size;
     const src = read(i);
-    const ratio = (size - 20) / Math.max(src.width, src.height);
-    const scale = ratio >= 1 ? Math.floor(ratio) : ratio;
+    const scale = region / Math.max(src.width, src.height);
     const w = Math.max(1, Math.round(src.width * scale)),
       h = Math.max(1, Math.round(src.height * scale));
     for (let y = 0; y < size; y++)

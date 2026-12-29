@@ -110,8 +110,8 @@ test("focus frames all matching names together and preserves normal previews", a
     before.structuredContent,
   );
   const sheet = await run({ focus: "Knob_Left" });
-  for (const x of [0, 384])
-    for (const y of [0, 384]) greenBounds(sheet, x, y, 384);
+  for (const x of [0, 512])
+    for (const y of [0, 512]) greenBounds(sheet, x, y, 512);
 });
 test("focus follows rotated faces and leaves the surrounding model visible", async (t) => {
   const { put, run } = await fixture(t);
@@ -198,7 +198,7 @@ test("four views and single bottom return pixels in Code Mode and share one edit
   assert.ok(message.includes('<a href="../' + local + '">茶壶模型</a>'));
   assert.deepEqual(result.content[1], image);
   const png = decodePng(Buffer.from(image.data, "base64"));
-  assert.deepEqual([png.width, png.height], [768, 768]);
+  assert.deepEqual([png.width, png.height], [1024, 1024]);
   for (const view of [
     "front",
     "back",
@@ -213,6 +213,7 @@ test("four views and single bottom return pixels in Code Mode and share one edit
     const pixels = decodePng(
       Buffer.from(single.structuredContent.image.data, "base64"),
     );
+    assert.deepEqual([pixels.width, pixels.height], [768, 768]);
     const i = (384 * 768 + 384) * 4;
     if (view === "bottom") assert.ok(pixels.rgba[i] > pixels.rgba[i + 1]);
     else assert.ok(pixels.rgba[i + 1] > pixels.rgba[i]);

@@ -6,7 +6,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { artFiles, replaceArt } from "../lib/art.ts";
 import { encodePng, type PngImage } from "../lib/png.ts";
-import { artView } from "../lib/art-views.ts";
+import { agentArtView, previewUnit } from "../lib/art-views.ts";
 import { comparison } from "../lib/asset-sheet.ts";
 import { safe } from "../lib/runtime-files.ts";
 import { transformArt, type RecolorOptions } from "../lib/art-recolor.ts";
@@ -146,11 +146,11 @@ async function processJobs(
   signal?.throwIfAborted();
   const first = previews[0];
   const image =
-    jobs.length === 1 && Math.max(first.width, first.height) <= 512
+    jobs.length === 1 && Math.max(first.width, first.height) <= 2 * previewUnit
       ? {
           type: "image" as const,
           mimeType: "image/png" as const,
-          data: encodePng(artView(first, "zoom")).toString("base64"),
+          data: encodePng(agentArtView(first, "zoom")).toString("base64"),
         }
       : comparison(previews.length, (i) => previews[i], "textures");
   for (const row of pending) {

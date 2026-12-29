@@ -94,6 +94,29 @@ test("grid, lighting, PNG export and all views stay independent of delivery", as
   }
   assert.deepEqual((await readdir(dir)).sort(), ["gem.png", "gem.sprite"]);
 });
+test("agent previews enlarge individual regions without changing original or explicit scales", async (t) => {
+  const { preview, cwd } = await setup(t);
+  const cells = Array(16).fill("r".repeat(16)).join("\n");
+  await writeFile(
+    join(cwd, file + ".sprite"),
+    "palette p\nr = #FF0000\nsprite icon 16x16\n" + cells + "\nend",
+  );
+  const size = async (view, scale) => {
+    const { width, height } = image(await preview({ view, scale }));
+    return [width, height];
+  };
+  assert.deepEqual(await size("zoom"), [512, 512]);
+  assert.deepEqual(await size("tile"), [768, 768]);
+  assert.deepEqual(await size("cube"), [512, 512]);
+  const slot = image(await preview({ view: "inventory" }));
+  assert.deepEqual([slot.width, slot.height], [864, 288]);
+  const red = (x, y) =>
+    slot.rgba.readUInt32BE((y * slot.width + x) * 4) === 0xff0000ff;
+  assert(red(304, 16) && red(559, 271) && !red(303, 16) && !red(560, 271));
+  assert.deepEqual(await size("original"), [16, 16]);
+  assert.deepEqual(await size("inventory", 1), [54, 18]);
+  assert.deepEqual(await size("zoom", 24), [384, 384]);
+});
 test("card delivery pairs the actual PNG and card in chat and links the card from the result page", async (t) => {
   const { preview, card } = await setup(t);
   const input = ".preview/ice (2).png";

@@ -4,6 +4,7 @@ import * as renderer from "../../vendor/minecraft-model/render.js";
 import { safe } from "./runtime-files.ts";
 import { chatLink, pageLink } from "./delivery-links.ts";
 import { decodePng, encodePng } from "./png.ts";
+import { previewUnit } from "./art-views.ts";
 
 export const views = [
   "four",
@@ -69,6 +70,11 @@ export function staticModelPixels(
   }
   const geometry = renderer.scene(m, textures);
   for (const id of geometry.missing) missing.add(id);
+  if (view === "four") {
+    const side = 2 * previewUnit;
+    const rgba = Buffer.from(renderer.contact(geometry, side, focus));
+    return { width: 2 * side, height: 2 * side, rgba };
+  }
   const rgba = Buffer.from(renderer.renderView(geometry, view, focus));
   return { width: 768, height: 768, rgba };
 }

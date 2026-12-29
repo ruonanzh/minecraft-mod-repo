@@ -4,6 +4,23 @@ import { scaleImage } from "./png-sprite-grid.ts";
 export type View = "original" | "zoom" | "tile" | "inventory" | "cube";
 export type Faces = { top?: PngImage; right?: PngImage };
 
+export const previewUnit = 256;
+
+// Keep the player's Art Card layout separate from agent inspection sizes.
+export function agentArtView(
+  image: PngImage,
+  view: View,
+  scale?: number,
+  faces: Faces = {},
+) {
+  if (scale === undefined && view !== "original") {
+    const target = view === "zoom" ? 2 * previewUnit : previewUnit;
+    const side = view === "inventory" ? 16 : Math.max(image.width, image.height);
+    scale = Math.ceil(target / side);
+  }
+  return artView(image, view, scale, faces);
+}
+
 function raster(
   width: number,
   height: number,

@@ -23,7 +23,7 @@ export type PreviewModel = {
 };
 
 // The model uses one sprite, even when the texture file contains a strip.
-function staticTexture(bytes: Buffer, metadata?: Buffer) {
+export function staticTexture(bytes: Buffer, metadata?: Buffer) {
   const { width, height, rgba } = decodePng(bytes);
   const a = metadata && JSON.parse(metadata.toString("utf8")).animation;
   const full = { w: width, h: height, p: rgba };
@@ -52,7 +52,7 @@ function staticTexture(bytes: Buffer, metadata?: Buffer) {
   return { w, h, p };
 }
 
-export function renderStaticModel(
+export function staticModelPixels(
   m: ReturnType<typeof renderer.resolve>,
   resource: (path: string) => Buffer | undefined,
   missing: Set<string>,
@@ -70,10 +70,16 @@ export function renderStaticModel(
   const geometry = renderer.scene(m, textures);
   for (const id of geometry.missing) missing.add(id);
   const rgba = Buffer.from(renderer.renderView(geometry, view, focus));
-  return encodePng(
-    { width: 768, height: 768, rgba },
-    { opaque: true, background: "#eff2e9" },
-  );
+  return { width: 768, height: 768, rgba };
+}
+
+export function renderStaticModel(
+  ...args: Parameters<typeof staticModelPixels>
+) {
+  return encodePng(staticModelPixels(...args), {
+    opaque: true,
+    background: "#eff2e9",
+  });
 }
 
 export function previewModel(workspace: string, mod: string, p: PreviewModel) {

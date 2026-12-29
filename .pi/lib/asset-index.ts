@@ -253,7 +253,7 @@ function index(zip: Archive, version: string) {
         metadata: paths.has(textures + key + ".png.mcmeta"),
       };
     }
-    function search(query: string, type?: string) {
+    function search(query: string, type?: string, groupFrames = false) {
       const q = assetKey(query);
       const hits = [];
       for (const key of keys) {
@@ -274,13 +274,30 @@ function index(zip: Archive, version: string) {
         if (score) hits.push({ key, score });
       }
       hits.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
-      return hits.slice(0, 20).map((h) => ({
+      // Keep a clock or compass from crowding other matches off the sheet.
+      const seen = new Set<string>();
+      const selected = [];
+      for (const hit of hits) {
+        if (groupFrames && hit.key.startsWith("item/")) {
+          const family = hit.key.replace(/_\d+$/, "");
+          if (
+            family !== hit.key &&
+            links.get(hit.key)?.has(family.replace("/", ".minecraft."))
+          ) {
+            if (seen.has(family)) continue;
+            seen.add(family);
+          }
+        }
+        selected.push(hit);
+        if (selected.length === 20) break;
+      }
+      return selected.map((h) => ({
         ...info(h.key),
         models: relatedModels(h.key, q).slice(0, 8),
         score: h.score,
       }));
     }
-    function searchModels(query: string, type?: string) {
+    function searchModels(query: string, type?: string, staticOnly = false) {
       const q = assetKey(query);
       const hits = [];
       for (const key of modelNames.keys()) {
@@ -290,15 +307,20 @@ function index(zip: Archive, version: string) {
         if (score) hits.push({ key, score, names: labels.slice(0, 12) });
       }
       hits.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
-      return hits.slice(0, 20).map((hit) => {
+      const results = [];
+      for (const hit of hits) {
         try {
           const m = resolve(hit.key);
-          return { ...hit, elements: m.elements, missing: m.missing };
+          if (staticOnly && (!m.elements || m.missing.length)) continue;
+          results.push({ ...hit, elements: m.elements, missing: m.missing });
         } catch {
           // One broken parent must not hide unrelated matches.
-          return { ...hit, elements: null };
+          if (staticOnly) continue;
+          results.push({ ...hit, elements: null });
         }
-      });
+        if (results.length === 20) break;
+      }
+      return results;
     }
     const resource = (path: string) =>
       paths.has(path) ? zip.read(path) : undefined;

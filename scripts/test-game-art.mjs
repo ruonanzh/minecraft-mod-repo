@@ -21,7 +21,7 @@ function put(f, b) {
   fs.mkdirSync(dirname(f), { recursive: true });
   fs.writeFileSync(f, b);
 }
-async function setup(t, kind = "find") {
+async function setup(t, kind = "find", extra = {}) {
   const cwd = fs.mkdtempSync(join(tmpdir(), "mc-art-index-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const mod = join(cwd, "your_mods/demo"),
@@ -105,6 +105,7 @@ async function setup(t, kind = "find") {
     "blockstates/stand.json": JSON.stringify({
       variants: { "": { model: "block/pillar" } },
     }),
+    ...extra,
   };
   const jar = zip(
     Object.fromEntries(
@@ -206,6 +207,183 @@ test("search supports both languages, typo, resource keys and missing optional l
     false,
   );
 });
+test("texture search covers each term before filling by score, with a single numbered image", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const r = await run(
+    {
+      action: "search",
+      queries: ["橡木柱", "item/ruby", "红宝石", "item/ruby"],
+      limit: 3,
+    },
+    empty,
+  );
+  const { image, items, message } = r.structuredContent;
+  assert.deepEqual(
+    new Set(items.slice(0, 2).map((x) => x.key)),
+    new Set(["block/pillar_top", "item/ruby"]),
+  );
+  assert.equal(items.length, 3);
+  assert.equal(new Set(items.map((x) => x.key)).size, 3);
+  assert.equal(items.find((i) => i.key === "item/ruby").score, 100);
+  assert.deepEqual(
+    items.map((x) => x.position),
+    [1, 2, 3],
+  );
+  assert.equal(r.content.length, 2);
+  assert.deepEqual(r.content[1], image);
+  assert.equal(r.content[0].text, message);
+  assert(!message.includes('"models"'));
+  assert.match(message, /红宝石/);
+  assert.match(message, /3x1/);
+  for (const item of items)
+    assert(
+      message
+        .split("\n")
+        .some(
+          (l) =>
+            l.trim().startsWith(String(item.position)) &&
+            l.includes(item.key) &&
+            l.includes(String(item.score)),
+        ),
+    );
+  const png = decodePng(Buffer.from(image.data, "base64"));
+  assert.equal(png.width, 384);
+  assert.equal(png.height, 128);
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("a numbered item series gets one preview unless individual frames are specified", async (t) => {
+  const extra = {};
+  for (let i = 0; i < 5; i++)
+    extra["textures/item/ruby_0" + i + ".png"] = sample;
+  extra["models/item/ruby.json"] = JSON.stringify({
+    textures: Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => ["frame" + i, "item/ruby_0" + i]),
+    ),
+  });
+  const { run, empty } = await setup(t, "find", extra);
+  const keys = async (args) =>
+    (
+      await run({ action: "search", type: "item", ...args }, empty)
+    ).details.items.map((x) => x.key);
+  const byName = await keys({ queries: ["红宝石", "铁矿石"] });
+  assert.equal(byName.filter((k) => k.startsWith("item/ruby_")).length, 1);
+  assert.deepEqual(await keys({ queries: ["item/ruby_02", "item/ruby_03"] }), [
+    "item/ruby_02",
+    "item/ruby_03",
+  ]);
+  assert.equal((await keys({ query: "红宝石", preview: false })).length, 6);
+});
+test("numbered frames do not hide other matches below the old text cutoff", async (t) => {
+  const frames = Array.from(
+    { length: 24 },
+    (_, i) => "item/ruby_" + String(i).padStart(2, "0"),
+  );
+  const { run, empty } = await setup(t, "find", {
+    ...Object.fromEntries(
+      frames.map((k) => ["textures/" + k + ".png", sample]),
+    ),
+    "models/item/ruby.json": JSON.stringify({ textures: { ...frames } }),
+    "textures/item/ruby_sword.png": sample,
+  });
+  const r = await run(
+    { action: "search", query: "item/ruby", type: "item" },
+    empty,
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.key),
+    ["item/ruby", "item/ruby_00", "item/ruby_sword"],
+  );
+});
+test("model search skips unusable models and duplicates, with text-only access to flat models", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const action = "search_model";
+  const r = await run(
+    {
+      action,
+      queries: [
+        "item/flat",
+        "block/broken",
+        "block/pillar",
+        "block/cage",
+        "item/pillar",
+        "block/column",
+        "item/loop",
+      ],
+    },
+    empty,
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.key),
+    ["block/pillar", "block/cage"],
+  );
+  assert.deepEqual(
+    r.details.items.map((x) => x.elements),
+    [1, 2],
+  );
+  assert.equal(r.content[0].text, r.structuredContent.message);
+  assert.deepEqual(r.content[1], r.structuredContent.image);
+  const png = decodePng(Buffer.from(r.content[1].data, "base64"));
+  assert(png.width >= 384 && png.height >= 192);
+  assert(
+    png.rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v > 160 && png.rgba[i + 1] < 10 && png.rgba[i + 2] < 10,
+    ),
+  );
+  const flat = await run({ action, query: "item/flat" }, empty);
+  assert.equal(flat.content.length, 1);
+  assert(!flat.structuredContent.image);
+  assert.match(flat.details.message, /static|preview/i);
+  const text = await run({ action, query: "item/flat", preview: false }, empty);
+  assert.equal(text.details.items[0].key, "item/flat");
+  assert(!text.structuredContent.image);
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("asset search defaults, single query, type filter, text limit and empty selection", async (t) => {
+  const extra = {};
+  for (let i = 0; i < 23; i++) {
+    const id = "tile_" + String(i).padStart(2, "0");
+    extra["textures/block/" + id + ".png"] = sample;
+    extra["models/block/" + id + ".json"] = JSON.stringify({
+      parent: "block/pillar",
+      textures: { side: "block/" + id },
+    });
+  }
+  const { run, empty } = await setup(t, "find", extra);
+  for (const action of ["search", "search_model"]) {
+    const search = (args) => run({ action, ...args }, empty);
+    const first = await search({ query: "tile", type: "block" });
+    assert.equal(first.details.items.length, action === "search" ? 12 : 6);
+    assert(first.structuredContent.image);
+    assert.equal(
+      (await search({ queries: ["tile"], limit: 12 })).details.items.length,
+      12,
+    );
+    const plain = await search({ queries: ["tile"], preview: false });
+    assert.equal(plain.details.items.length, 20);
+    assert.equal(plain.content.length, 1);
+    const six = await search({ query: "tile", limit: 6 });
+    const sheet = decodePng(
+      Buffer.from(six.structuredContent.image.data, "base64"),
+    );
+    assert.equal(sheet.width / sheet.height, 3 / 2);
+    assert.equal(
+      (await search({ query: "tile", queries: ["tile_22"], limit: 2 })).details
+        .items[0].key,
+      "block/tile_22",
+    );
+    assert.equal(
+      (await search({ query: "tile", type: "item" })).details.items.length,
+      0,
+    );
+    const none = await search({ queries: ["not_a_known_asset"] });
+    assert.equal(none.content.length, 1);
+    assert.match(none.details.message, /0 |no match/i);
+    for (const limit of [0, 1.5, 13])
+      await assert.rejects(search({ query: "tile", limit }), /LIMIT/);
+    await assert.rejects(search({ queries: [" "] }), /SEARCH_REQUIRED/);
+  }
+});
 test("search_model finds localized names, resource keys and inherited geometry without a bound mod", async (t) => {
   const { run, empty, language } = await setup(t);
   for (const query of [
@@ -226,7 +404,15 @@ test("search_model finds localized names, resource keys and inherited geometry w
     (await run({ action: "search_model", query }, empty)).details;
   assert.equal((await search("Oak Pillar")).chinese, false);
   assert.deepEqual((await search("no_such_model_exists")).items, []);
-  assert.equal((await search("item/flat")).items[0].elements, 0);
+  assert.equal(
+    (
+      await run(
+        { action: "search_model", query: "item/flat", preview: false },
+        empty,
+      )
+    ).details.items[0].elements,
+    0,
+  );
 });
 test("preview_model reads vanilla geometry in memory, returns four views and explains unavailable models", async (t) => {
   const { run, empty, mod } = await setup(t);

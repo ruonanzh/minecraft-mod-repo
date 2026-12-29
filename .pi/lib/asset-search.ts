@@ -1,3 +1,28 @@
+// Reserve each term's top hit before filling the sheet with the best remaining scores.
+export function mergeHits<T extends { key: string; score: number }>(
+  groups: T[][],
+  limit: number,
+  identity: (hit: T) => string = (hit) => hit.key,
+) {
+  const best = new Map<string, T>();
+  const winners = new Set<string>();
+  for (const group of groups) {
+    for (const [i, hit] of group.entries()) {
+      const id = identity(hit);
+      if (i === 0) winners.add(id);
+      const prev = best.get(id);
+      if (!prev || hit.score > prev.score) best.set(id, hit);
+    }
+  }
+  return [...best]
+    .sort(
+      ([a, x], [b, y]) =>
+        Number(winners.has(b)) - Number(winners.has(a)) || y.score - x.score,
+    )
+    .slice(0, limit)
+    .map(([, hit], i) => ({ ...hit, position: i + 1 }));
+}
+
 // Adapted from victoria3-mod-repo 852ecb8, distanceWithin.
 function distanceWithin(a: string, b: string, max: number) {
   if (Math.abs(a.length - b.length) > max) return max + 1;

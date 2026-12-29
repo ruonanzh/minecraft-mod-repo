@@ -13,9 +13,15 @@ const digits = [
   "75757",
   "75717",
 ];
-export function comparison(count: number, read: (i: number) => PngImage) {
-  const columns = Math.min(4, count),
-    size = 128,
+export function comparison(
+  count: number,
+  read: (i: number) => PngImage,
+  search?: "textures" | "models",
+) {
+  const models = search === "models";
+  const columns =
+      search && count > 3 ? Math.ceil(Math.sqrt(count)) : Math.min(4, count),
+    size = models ? 240 : 128,
     width = columns * size,
     height = Math.ceil(count / columns) * size;
   const rgba = Buffer.alloc(width * height * 4);
@@ -23,14 +29,15 @@ export function comparison(count: number, read: (i: number) => PngImage) {
     const ox = (i % columns) * size,
       oy = Math.floor(i / columns) * size;
     const src = read(i);
-    const ratio = 108 / Math.max(src.width, src.height);
+    const ratio = (size - 20) / Math.max(src.width, src.height);
     const scale = ratio >= 1 ? Math.floor(ratio) : ratio;
     const w = Math.max(1, Math.round(src.width * scale)),
       h = Math.max(1, Math.round(src.height * scale));
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
         const dst = ((oy + y) * width + ox + x) * 4;
-        const bg = y < 16 ? 26 : ((x >> 3) + (y >> 3)) % 2 ? 61 : 78;
+        const bg =
+          y < 16 ? 26 : models ? 239 : ((x >> 3) + (y >> 3)) % 2 ? 61 : 78;
         const dx = x - Math.floor((size - w) / 2),
           dy = y - 16 - Math.floor((size - 16 - h) / 2);
         const at =

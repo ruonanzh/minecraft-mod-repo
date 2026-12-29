@@ -9,12 +9,84 @@ import { artFiles, replaceArt } from "../lib/art.ts";
 import { safe } from "../lib/runtime-files.ts";
 import { serialize } from "../lib/proc.ts";
 import { assetKey, vanillaAssets } from "../lib/asset-index.ts";
+import { mergeHits } from "../lib/asset-search.ts";
 import { comparison } from "../lib/asset-sheet.ts";
 import { decodePng } from "../lib/png.ts";
-import { renderStaticModel } from "../lib/model-preview.ts";
+import {
+  renderStaticModel,
+  staticModelPixels,
+  staticTexture,
+} from "../lib/model-preview.ts";
 import { pathResult, PathIssue } from "../lib/game-paths.ts";
 
 type Catalog = ReturnType<typeof vanillaAssets>;
+function renderable(model: ReturnType<Catalog["model"]>) {
+  // Keep vanilla's reversed inner faces. The editable cuboid format disallows them.
+  return {
+    elements: model.geometry,
+    chain: model.chain,
+    layers: [],
+    textures: model.textures,
+  };
+}
+function candidates(
+  catalog: Catalog,
+  terms: string[],
+  type: string | undefined,
+  models: boolean,
+  preview: boolean,
+  limit: number,
+) {
+  if (!models)
+    return mergeHits(
+      terms.map((q) => catalog.search(q, type, preview)),
+      limit,
+    );
+  const groups = terms.map((q) => catalog.searchModels(q, type, preview));
+  return mergeHits(
+    groups,
+    limit,
+    preview
+      ? ({ key }) => {
+          // Item and block keys can resolve to the same geometry and textures.
+          const m = catalog.model(key);
+          return JSON.stringify([m.geometry, m.textures]);
+        }
+      : undefined,
+  );
+}
+
+function searchSheet(
+  catalog: Catalog,
+  items: { key: string }[],
+  models: boolean,
+) {
+  return comparison(
+    items.length,
+    (i) => {
+      const { key } = items[i];
+      if (!models) {
+        const {
+          w: width,
+          h: height,
+          p: rgba,
+        } = staticTexture(catalog.bytes(key), catalog.metadata(key));
+        return { width, height, rgba };
+      }
+      const model = catalog.model(key);
+      const focus = new Set(model.geometry.map((_, i) => i));
+      return staticModelPixels(
+        renderable(model),
+        catalog.resource,
+        new Set(),
+        "perspective",
+        focus,
+      );
+    },
+    models ? "models" : "textures",
+  );
+}
+
 function textureFiles(keys: string[]) {
   return keys.flatMap((key) => {
     const path = "assets/minecraft/textures/" + key + ".png";
@@ -74,7 +146,7 @@ export default function register(pi: ExtensionAPI) {
     promptSnippet:
       "Find, preview and extract vanilla textures and models from the bound client.",
     promptGuidelines: [
-      "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. In Code Mode show preview images with image(result.image).",
+      "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch and extract_model write to .preview/vanilla/ in the bound mod.",
     ],
     parameters: Type.Object({
@@ -91,7 +163,28 @@ export default function register(pi: ExtensionAPI) {
       ]),
       query: Type.Optional(
         Type.String({
-          description: "Search name, filename or resource key. Up to 20 hits.",
+          description:
+            "One search term. Use queries for several names or resource keys.",
+        }),
+      ),
+      queries: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "Search terms for search or search_model. Each term contributes its best match before the remaining results are ranked.",
+        }),
+      ),
+      preview: Type.Optional(
+        Type.Boolean({
+          description:
+            "For search and search_model, return a numbered image by default. Set false for text only, including models without static geometry.",
+        }),
+      ),
+      limit: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: 20,
+          description:
+            "Search previews default to 12 textures or 6 models. Up to 12 with a preview or 20 with preview disabled.",
         }),
       ),
       type: Type.Optional(
@@ -154,14 +247,72 @@ export default function register(pi: ExtensionAPI) {
         ? "Local vanilla textures and models."
         : "No local Simplified Chinese names. Search by English name or resource key.";
       const head = { status: "PASS", message, version, chinese };
+      const searching = p.action === "search" || p.action === "search_model";
       let image: ReturnType<typeof comparison> | undefined;
       const data = async () => {
-        if (p.action === "search" || p.action === "search_model") {
-          if (!p.query?.trim() && !p.type?.trim())
-            throw Error("SEARCH_REQUIRED: Supply query or type.");
-          const search =
-            p.action === "search" ? catalog.search : catalog.searchModels;
-          return { ...head, items: search(p.query ?? "", p.type) };
+        if (searching) {
+          const terms = [
+            ...new Set(
+              [p.query ?? "", ...(p.queries ?? [])]
+                .map(assetKey)
+                .filter(Boolean),
+            ),
+          ];
+          if (!terms.length && !p.type?.trim())
+            throw Error("SEARCH_REQUIRED: Supply query, queries or type.");
+          const models = p.action === "search_model";
+          const preview = p.preview !== false;
+          const limit = p.limit ?? (preview ? (models ? 6 : 12) : 20);
+          const max = preview ? 12 : 20;
+          if (!Number.isInteger(limit) || limit < 1 || limit > max)
+            throw Error(
+              "SEARCH_LIMIT: Supply a limit from 1 to " +
+                max +
+                (preview
+                  ? ". Set preview to false for up to 20 results."
+                  : "."),
+            );
+          const items = candidates(
+            catalog,
+            terms.length ? terms : [""],
+            p.type,
+            models,
+            preview,
+            limit,
+          );
+          if (preview && items.length)
+            image = searchSheet(catalog, items, models);
+          const lines = [
+            `PASS | Minecraft ${version} | ${items.length} ${models ? "models" : "textures"}`,
+          ];
+          if (!chinese) lines.push(message);
+          if (!items.length)
+            lines.push(
+              models && preview
+                ? "No matching static model with complete textures. Set preview to false to include other models."
+                : "No matches for the supplied search terms and directory.",
+            );
+          else {
+            lines.push(
+              "#  Score  " + (models ? "Elements" : "Size") + "  Key  Name",
+            );
+            for (const item of items) {
+              const size =
+                "elements" in item
+                  ? (item.elements ?? "-")
+                  : item.width + "x" + item.height;
+              lines.push(
+                [
+                  item.position,
+                  item.score,
+                  size,
+                  item.key,
+                  item.names.slice(0, 2).join(" / ") || "-",
+                ].join("  "),
+              );
+            }
+          }
+          return { ...head, items, message: lines.join("\n") };
         }
         if (p.action === "preview_model" || p.action === "extract_model") {
           const key = assetKey(p.key ?? "");
@@ -231,15 +382,11 @@ export default function register(pi: ExtensionAPI) {
               "Use preview for a texture or select a model with elements.",
             );
           const missing = new Set<string>();
-          // Use the resolved client geometry directly. Vanilla reverses the
-          // inner faces of cages, which the editable cuboid format disallows.
-          const m = {
-            elements: model.geometry,
-            chain: model.chain,
-            layers: [],
-            textures: model.textures,
-          };
-          const png = renderStaticModel(m, catalog.resource, missing);
+          const png = renderStaticModel(
+            renderable(model),
+            catalog.resource,
+            missing,
+          );
           if (missing.size)
             return partial(
               "Missing references for " +
@@ -307,7 +454,9 @@ export default function register(pi: ExtensionAPI) {
       const content = [
         {
           type: "text" as const,
-          text: details.status + " " + JSON.stringify(details),
+          text: searching
+            ? details.message
+            : details.status + " " + JSON.stringify(details),
         },
         ...(image ? [image] : []),
       ];

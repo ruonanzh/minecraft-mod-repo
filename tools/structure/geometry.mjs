@@ -1,4 +1,12 @@
-// Coordinate-based selection keeps a material in place when the traversal order changes.
+// Keep the original pick sequence for existing recipes.
+export function randomAt(x, y, z) {
+  let h = Math.imul(Math.round(x), 374761393)
+    + Math.imul(Math.round(y), 668265263)
+    + Math.imul(Math.round(z), 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32
+}
+
 export function pick(x, y, z, entries) {
   let total = 0
   for (const [weight] of entries) {
@@ -7,11 +15,7 @@ export function pick(x, y, z, entries) {
   }
   if (!Number.isFinite(total) || total <= 0) throw new Error('pick: expected a positive total weight')
 
-  let h = Math.imul(Math.round(x), 374761393)
-    + Math.imul(Math.round(y), 668265263)
-    + Math.imul(Math.round(z), 1274126177)
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  const target = ((h ^ (h >>> 16)) >>> 0) / 2 ** 32
+  const target = randomAt(x, y, z)
   let end = 0
   for (const [weight, value] of entries) {
     end += weight
@@ -21,6 +25,51 @@ export function pick(x, y, z, entries) {
 
 function point(p) {
   return Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])
+}
+
+const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+const around = [...sides, [1, 1], [-1, 1], [1, -1], [-1, -1]]
+
+function indexCells(cells, name) {
+  const result = new Map()
+  for (const cell of cells) {
+    if (!point(cell) || !cell.every(Number.isInteger)) {
+      throw new Error(name + ': expected integer [x, z] cells')
+    }
+    result.set(cell.join(','), cell)
+  }
+  return result
+}
+
+export function outline(cells) {
+  const area = indexCells(cells, 'outline')
+  // Include cells beside an outside corner so a stepped edge has side connections.
+  return [...area.values()].filter(([x, z]) =>
+    around.some(([dx, dz]) => !area.has([x + dx, z + dz].join(','))))
+}
+
+export function connectivity(cells) {
+  const area = indexCells(cells, 'connectivity')
+  const unseen = new Set(area.keys())
+  const groups = [], endpoints = [], isolated = []
+  for (const key of unseen) {
+    unseen.delete(key)
+    const group = [area.get(key)]
+    for (const cell of group) {
+      const [x, z] = cell
+      let degree = 0
+      for (const [dx, dz] of sides) {
+        const neighbor = [x + dx, z + dz].join(',')
+        if (!area.has(neighbor)) continue
+        degree++
+        if (unseen.delete(neighbor)) group.push(area.get(neighbor))
+      }
+      if (degree === 0) isolated.push(cell)
+      if (degree === 1) endpoints.push(cell)
+    }
+    groups.push(group)
+  }
+  return { components: groups.length, groups, endpoints, isolated }
 }
 
 function visitCircle(center, inner, outer, visit) {

@@ -57,6 +57,71 @@ test("recipe pick keeps weighted choices stable across visits and respects zero 
   assert.equal(structure.getBlock([1, 1, 1]).state.toString(), "minecraft:oak_slab[type=top]");
 });
 
+test("recipe randomAt gives repeatable variation and preserves earlier material choices", (t) => {
+  buildSample(t, `
+    const entries = [[3, "stone"], [2, "clay"], [1, "sand"]];
+    const choices = [-10, 0, 1, 23, 42, 99].map(x => api.pick(x, 1, -3, entries));
+    assert.deepEqual(choices, ["stone", "stone", "stone", "sand", "stone", "stone"]);
+    const sample = api.randomAt(-3, 2, 8);
+    assert.equal(api.randomAt(-3.1, 2.1, 8.1), sample);
+    for (const xyz of [[-4, 2, 8], [-3, 1, 8], [-3, 2, 9]]) {
+      const r = api.randomAt(...xyz);
+      assert.ok(r >= 0 && r < 1);
+      assert.notEqual(r, sample);
+      assert.equal(api.pick(...xyz, [[1, "sand"], [1, "stone"]]), r < 0.5 ? "sand" : "stone");
+    }
+    assert.equal(api.randomAt(-3, 2, 8), sample);
+    api.setBlock(s, [0, 0, 0], choices[0]);
+  `);
+});
+
+test("recipe outline follows curved edges, keeps corners connected and respects holes", (t) => {
+  const structure = buildSample(t, `
+    const cells = [];
+    api.forDisk([4, 4], 3.5, ({ x, z }) => cells.push([x, z]));
+    const rim = api.outline([...cells, cells[0]]);
+    assert.equal(rim.length, 24);
+    assert.equal(new Set(rim.map(String)).size, 24);
+    for (const [x, z] of rim) api.setBlock(s, [x, 0, z], "stone");
+    const square = [];
+    for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) {
+      if (x || z) square.push([x, z]);
+    }
+    const edges = api.outline(square);
+    assert.equal(edges.length, 24 + 8);
+    assert.ok(edges.some(([x, z]) => x === -1 && z === -1));
+    assert.deepEqual(api.outline([]), []);
+    assert.throws(() => api.outline([[1, 0.5]]), /integer/);
+  `);
+  assert.equal(structure.getBlocks().length, 24);
+  assert.equal(structure.getBlock([4, 0, 4]), null);
+  assert.equal(structure.getBlock([2, 0, 2]).state.getName().path, "stone");
+});
+
+test("recipe connectivity counts edge neighbors only and reports isolated cells separately", (t) => {
+  buildSample(t, `
+    const cells = [[-1, 0], [0, 0], [1, 0], [1, 0], [2, 1]];
+    const result = api.connectivity(cells);
+    assert.equal(result.components, 2);
+    assert.deepEqual(result.groups.map(g => g.length).sort(), [1, 3]);
+    assert.deepEqual(result.endpoints.sort(), [[-1, 0], [1, 0]]);
+    assert.deepEqual(result.isolated, [[2, 1]]);
+    assert.deepEqual(api.connectivity([]), { components: 0, groups: [], endpoints: [], isolated: [] });
+    assert.throws(() => api.connectivity([[1, 2, 3]]), /integer/);
+    const thin = [], disk = [];
+    api.forRing([0, 0], { innerRadius: 6.3, outerRadius: 7.15 }, ({ x, z }) => thin.push([x, z]));
+    const gaps = api.connectivity(thin);
+    assert.equal(gaps.components, 16);
+    assert.equal(gaps.endpoints.length, 32);
+    api.forDisk([0, 0], 7.3, ({ x, z }) => disk.push([x, z]));
+    const continuous = api.connectivity(api.outline(disk));
+    assert.equal(continuous.components, 1);
+    assert.deepEqual(continuous.endpoints, []);
+    assert.deepEqual(continuous.isolated, []);
+    api.setBlock(s, [0, 0, 0], "stone");
+  `);
+});
+
 test("recipe forRing supports fractional walls, exact boundaries and gaps", (t) => {
   const structure = buildSample(t, `
     let visits = 0;

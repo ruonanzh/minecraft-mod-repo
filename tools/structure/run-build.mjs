@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 // Adapted from minecraft-builder-skill 0.1.0. Use the bundled API, target 1.21.1 and keep default output near the recipe.
 import * as lodestone from '../../vendor/structure/lodestone.mjs'
-import { pick, forRing, forDisk, curve } from './geometry.mjs'
+import { pick, forRing, forDisk, curve, randomAt, outline, connectivity } from './geometry.mjs'
 
 const {
   BlockState,
@@ -305,6 +305,9 @@ function createApi() {
     forRing,
     forDisk,
     curve,
+    randomAt,
+    outline,
+    connectivity,
     createBlockNbt,
   }
 }

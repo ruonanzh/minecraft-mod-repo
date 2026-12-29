@@ -6,6 +6,7 @@ description: "Use for designing, generating, previewing or revising Minecraft bu
 # Minecraft structures
 
 Use [mod-creator](../mod-creator/SKILL.md) for project scope and proposals.
+For a new structure, share the proposal page first. Wait for the player's confirmation before building.
 Match the player's setting, scale and intended use. Choose the layout, materials and construction method.
 For revisions, read the current source and preserve unrelated player changes.
 
@@ -21,6 +22,7 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 
 - [Recipe API](../../../docs/structure/recipe-api.md) covers block placement, shapes, NBT and export options.
   In a recipe, `api.pick` mixes materials by weight at each coordinate. `api.forRing` and `api.forDisk` visit circular areas. `api.curve` measures distance to a smooth path.
+  `api.randomAt` gives repeatable variation by coordinate. `api.outline` traces the edge of a filled area. `api.connectivity` finds disconnected groups, endpoints and isolated cells.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
 
@@ -38,4 +40,5 @@ Use `preview_structure` to see the building. Choose views that help you judge th
 Use `inspect_structure` for material counts, block positions or slices through hidden areas.
 A preview shows the structure with Lodestone's default textures. It cannot confirm in-game placement or behavior.
 Share the interactive card from `render_structure_card` and the finished NBT in chat and on the [result page](../mod-page/SKILL.md).
+For import and placement instructions, see the [Java Edition placement guide](../../../docs/structure/placement.md).
 Use the returned links and the player's language.

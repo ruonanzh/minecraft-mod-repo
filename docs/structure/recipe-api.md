@@ -97,6 +97,9 @@ Fields exposed to recipes:
 - `api.forRing`
 - `api.forDisk`
 - `api.curve`
+- `api.randomAt`
+- `api.outline`
+- `api.connectivity`
 - `api.createBlockNbt`
 
 See [structure and block states](structure.md) for the Lodestone API. `find_game_asset` with `block_states` lists vanilla block properties, allowed values and defaults by ID.
@@ -302,6 +305,15 @@ Behavior:
 
 No other option fields are read.
 
+## `randomAt(x, y, z)`
+
+The same rounded block coordinates always give the same number from 0 inclusive to 1 exclusive.
+Use it for variation in spacing, height or density. This is the same sample that `pick` uses.
+
+```js
+const height = 2 + Math.floor(api.randomAt(x, y, z) * 3)
+```
+
 ## `pick(x, y, z, entries)`
 
 Choose a value from `[[weight, value], ...]` by block coordinate.
@@ -333,6 +345,26 @@ api.forRing([8, 8], { innerRadius: 4.5, outerRadius: 6 }, ({ x, z }) => {
   if (x === 8 && z > 8) return
   api.setBlock(structure, [x, 1, z], "stone_bricks")
 })
+```
+
+## `outline(cells)` and `connectivity(cells)`
+
+Both functions use integer `[x, z]` pairs on one horizontal plane. They ignore duplicate positions and leave the structure unchanged.
+
+`api.outline` returns the edge cells of a filled area, including edges around holes.
+A cell belongs to the edge if any of its eight surrounding positions lies outside the area.
+This keeps inside corners on stepped edges. The result is a set of positions in an array, without a traversal order.
+
+`api.connectivity` counts only shared sides. Diagonal contact leaves cells disconnected.
+It returns `components` (the number of groups), `groups` (arrays of positions), `endpoints` (one neighbor) and `isolated` (no neighbors).
+It checks positions only. One group alone cannot establish a closed loop, material connections or player access.
+
+```js
+const area = []
+api.forDisk([8, 8], 5.5, ({ x, z }) => area.push([x, z]))
+const edge = api.outline(area)
+const { components, endpoints, isolated } = api.connectivity(edge)
+for (const [x, z] of edge) api.setBlock(structure, [x, 1, z], "stone_bricks")
 ```
 
 ## `curve(points)`

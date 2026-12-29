@@ -96,6 +96,18 @@ function greenBounds(result, x0 = 0, y0 = 0, size = 768) {
     "fits",
   );
 }
+test("four views fit a whole block and enlarge a small model without cropping", async (t) => {
+  const { run, put } = await fixture(t);
+  for (const [from, to] of [
+    [[0, 0, 0], [16, 16, 16]],
+    [[6, 0, 5], [10, 4, 9]],
+  ]) {
+    await put({ ...model, elements: [{ from, to, faces }] });
+    const result = await run();
+    for (const x of [0, 512])
+      for (const y of [0, 512]) greenBounds(result, x, y, 512);
+  }
+});
 test("focus frames all matching names together and preserves normal previews", async (t) => {
   const { run, put, tool } = await fixture(t);
   await put(named);

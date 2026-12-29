@@ -72,7 +72,8 @@ export function staticModelPixels(
   for (const id of geometry.missing) missing.add(id);
   if (view === "four") {
     const side = 2 * previewUnit;
-    const rgba = Buffer.from(renderer.contact(geometry, side, focus));
+    const frame = focus ?? new Set(m.elements.map((_, i) => i));
+    const rgba = Buffer.from(renderer.contact(geometry, side, frame));
     return { width: 2 * side, height: 2 * side, rgba };
   }
   const rgba = Buffer.from(renderer.renderView(geometry, view, focus));

@@ -22,7 +22,8 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 
 - [Recipe API](../../../docs/structure/recipe-api.md) covers block placement, shapes, NBT and export options.
   In a recipe, `api.pick` mixes materials by weight at each coordinate. `api.forRing` and `api.forDisk` visit circular areas. `api.curve` measures distance to a smooth path.
-  `api.randomAt` gives repeatable variation by coordinate. `api.outline` traces the edge of a filled area. `api.connectivity` finds disconnected groups, endpoints and isolated cells.
+  `api.randomAt` gives repeatable variation by coordinate. `api.outline` traces the edge of a filled area, such as a platform that needs a railing or a courtyard that needs a wall.
+  `api.connectivity` finds disconnected groups, endpoints and isolated cells. It can reveal gaps in railings, walls or paths where blocks touch only at corners.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
 

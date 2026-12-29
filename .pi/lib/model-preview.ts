@@ -22,6 +22,60 @@ export type PreviewModel = {
   focus?: string;
 };
 
+// The model uses one sprite, even when the texture file contains a strip.
+function staticTexture(bytes: Buffer, metadata?: Buffer) {
+  const { width, height, rgba } = decodePng(bytes);
+  const a = metadata && JSON.parse(metadata.toString("utf8")).animation;
+  const full = { w: width, h: height, p: rgba };
+  if (!a) return full;
+  const w = a.width ?? (a.height ? width : Math.min(width, height));
+  const h = a.height ?? (a.width ? height : Math.min(width, height));
+  const first = a.frames?.[0] ?? 0;
+  const index = typeof first === "number" ? first : first.index;
+  if (
+    ![w, h, index].every(Number.isSafeInteger) ||
+    w <= 0 ||
+    h <= 0 ||
+    width % w ||
+    height % h ||
+    index < 0 ||
+    index >= (width / w) * (height / h)
+  )
+    return full;
+  const x = (index * w) % width,
+    y = Math.floor((index * w) / width) * h;
+  const p = Buffer.alloc(w * h * 4);
+  for (let row = 0; row < h; row++) {
+    const offset = ((y + row) * width + x) * 4;
+    rgba.copy(p, row * w * 4, offset, offset + w * 4);
+  }
+  return { w, h, p };
+}
+
+export function renderStaticModel(
+  m: ReturnType<typeof renderer.resolve>,
+  resource: (path: string) => Buffer | undefined,
+  missing: Set<string>,
+  view: renderer.ModelView = "four",
+  focus?: Set<number>,
+) {
+  const textures: Record<string, { w: number; h: number; p: Buffer }> = {};
+  for (const id of renderer.modelTextures(m)) {
+    const [ns, path] = id.split(":");
+    const file = "assets/" + ns + "/textures/" + path + ".png";
+    const bytes = resource(file);
+    if (!bytes) continue;
+    textures[id] = staticTexture(bytes, resource(file + ".mcmeta"));
+  }
+  const geometry = renderer.scene(m, textures);
+  for (const id of geometry.missing) missing.add(id);
+  const rgba = Buffer.from(renderer.renderView(geometry, view, focus));
+  return encodePng(
+    { width: 768, height: 768, rgba },
+    { opaque: true, background: "#eff2e9" },
+  );
+}
+
 export function previewModel(workspace: string, mod: string, p: PreviewModel) {
   const input = p.input.replaceAll("\\", "/");
   const file = resolve(
@@ -94,26 +148,12 @@ export function previewModel(workspace: string, mod: string, p: PreviewModel) {
         );
       }
     }
-    const textures: Record<string, { w: number; h: number; p: Buffer }> = {};
-    for (const id of renderer.modelTextures(m)) {
-      const [ns, path] = id.split(":");
-      const bytes = resource("assets/" + ns + "/textures/" + path + ".png");
-      if (!bytes) continue;
-      const { width: w, height: h, rgba: p } = decodePng(bytes);
-      textures[id] = { w, h, p };
-    }
-    const geometry = renderer.scene(m, textures);
-    for (const id of geometry.missing) missing.add(id);
-    const rgba = Buffer.from(
-      renderer.renderView(
-        geometry,
-        view as renderer.ModelView,
-        focus ? matches : undefined,
-      ),
-    );
-    const png = encodePng(
-      { width: 768, height: 768, rgba },
-      { opaque: true, background: "#eff2e9" },
+    const png = renderStaticModel(
+      m,
+      resource,
+      missing,
+      view as renderer.ModelView,
+      focus ? matches : undefined,
     );
     const label =
       p.name?.trim() || basename(file, ".json").replaceAll("_", " ");

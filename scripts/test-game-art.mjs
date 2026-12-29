@@ -41,10 +41,18 @@ async function setup(t, kind = "find") {
     "textures/block/pillar_top.png": sample,
     "textures/block/end.png": sample,
     "textures/block/end.png.mcmeta": '{"animation":{}}',
+    "textures/block/blink.png": pixels(1, [255, 0, 0, 255, 0, 0, 255, 255]),
+    "textures/block/blink.png.mcmeta": '{"animation":{"frames":[1,0]}}',
+    "models/block/blink.json": JSON.stringify({
+      parent: "block/column",
+      textures: { side: "block/blink", end: "block/blink" },
+    }),
     "models/block/column.json": JSON.stringify({
       textures: { particle: "#side", alias: "#end" },
       elements: [
         {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
           faces: {
             up: { texture: "#alias" },
             north: { texture: "#side", tintindex: 0 },
@@ -62,6 +70,15 @@ async function setup(t, kind = "find") {
     }),
     "models/item/pillar.json": JSON.stringify({ parent: "block/pillar" }),
     "models/item/loop.json": JSON.stringify({ parent: "item/loop" }),
+    "models/block/broken.json": JSON.stringify({
+      parent: "block/pillar",
+      textures: { end: "block/missing" },
+    }),
+    "models/block/orphan.json": JSON.stringify({ parent: "block/missing" }),
+    "models/item/flat.json": JSON.stringify({
+      parent: "builtin/generated",
+      textures: { layer0: "item/gem" },
+    }),
     "models/item/alt.json": JSON.stringify({
       textures: { layer0: "item/ruby" },
       overrides: [{ predicate: { time: 1 }, model: "item/pillar" }],
@@ -69,6 +86,9 @@ async function setup(t, kind = "find") {
     "models/item/bad.json": JSON.stringify({ textures: { a: "#b", b: "#a" } }),
     "blockstates/pillar.json": JSON.stringify({
       variants: { "axis=y": { model: "block/pillar" } },
+    }),
+    "blockstates/stand.json": JSON.stringify({
+      variants: { "": { model: "block/pillar" } },
     }),
   };
   const jar = zip(
@@ -120,6 +140,7 @@ async function setup(t, kind = "find") {
   return {
     cwd,
     mod,
+    parts,
     language,
     run,
     empty: { cwd, sessionManager: { getEntries: () => [] } },
@@ -168,6 +189,130 @@ test("search supports both languages, typo, resource keys and missing optional l
   assert.equal(
     (await run({ action: "search", query: "Red Ruby" })).details.chinese,
     false,
+  );
+});
+test("search_model finds localized names, resource keys and inherited geometry without a bound mod", async (t) => {
+  const { run, empty, language } = await setup(t);
+  for (const query of [
+    "橡木柱",
+    "Oak Pillar",
+    "minecraft:block/pillar",
+    "models/block/pillar.json",
+  ]) {
+    const r = await run(
+      { action: "search_model", query, type: "block" },
+      empty,
+    );
+    assert.equal(r.details.items[0].key, "block/pillar");
+    assert.equal(r.details.items[0].elements, 1);
+  }
+  fs.unlinkSync(language);
+  const search = async (query) =>
+    (await run({ action: "search_model", query }, empty)).details;
+  assert.equal((await search("Oak Pillar")).chinese, false);
+  assert.deepEqual((await search("no_such_model_exists")).items, []);
+  assert.equal((await search("item/flat")).items[0].elements, 0);
+});
+test("preview_model reads vanilla geometry in memory, returns four views and explains unavailable models", async (t) => {
+  const { run, empty, mod } = await setup(t);
+  const preview = (key) => run({ action: "preview_model", key }, empty);
+  for (const key of ["minecraft:block/pillar", "item/pillar", "block/stand"]) {
+    const r = await preview(key);
+    assert.equal(r.details.status, "PASS");
+    assert.equal(r.details.elements, 1);
+    assert.equal(r.details.view, "four");
+    const image = r.structuredContent.image;
+    assert.deepEqual(image, r.content[1]);
+    const p = decodePng(Buffer.from(image.data, "base64"));
+    assert.equal(p.width, 768);
+    assert.equal(p.height, 768);
+    // The opaque first texel is red. The green texel is translucent.
+    assert(
+      p.rgba.some(
+        (v, i) =>
+          i % 4 === 0 && v > 160 && p.rgba[i + 1] < 10 && p.rgba[i + 2] < 10,
+      ),
+    );
+  }
+  for (const key of [
+    "item/flat",
+    "block/unknown",
+    "block/orphan",
+    "block/broken",
+  ]) {
+    const r = await preview(key);
+    assert.match(r.content[0].text, /^(PARTIAL|FAIL).*NEXT:/s);
+    assert(!r.structuredContent.image);
+  }
+  assert(!fs.existsSync(join(mod, ".preview")));
+});
+test("vanilla preview uses one animation frame and extraction keeps the original strip", async (t) => {
+  const { run, cwd } = await setup(t);
+  const key = "block/blink";
+  const r = await run({ action: "preview_model", key });
+  const { rgba } = decodePng(
+    Buffer.from(r.structuredContent.image.data, "base64"),
+  );
+  assert(
+    rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v === 0 && rgba[i + 1] === 0 && rgba[i + 2] > 120,
+    ),
+  );
+  assert(
+    !rgba.some(
+      (v, i) =>
+        i % 4 === 0 && v > 120 && rgba[i + 1] === 0 && rgba[i + 2] === 0,
+    ),
+  );
+  const x = await run({ action: "extract_model", key });
+  const strip = decodePng(
+    fs.readFileSync(
+      join(
+        cwd,
+        x.details.files.find((p) => p.endsWith("blink.png")),
+      ),
+    ),
+  );
+  assert.equal(strip.height, 2);
+});
+test("extract_model preserves original JSON, parents, textures and metadata inside the mod", async (t) => {
+  const { cwd, run, empty, mod, parts } = await setup(t);
+  const args = { action: "extract_model", key: "item/pillar" };
+  await assert.rejects(run(args, empty), /NO_BOUND_MOD/);
+  const broken = await run({ ...args, key: "block/broken" });
+  assert.match(broken.content[0].text, /block\/missing.*NEXT:/s);
+  assert(!fs.existsSync(join(mod, ".preview")));
+  const r = await run(args);
+  const prefix = "your_mods/demo/.preview/vanilla/1.21.1/assets/minecraft/";
+  const names = [
+    "models/item/pillar.json",
+    "models/block/pillar.json",
+    "models/block/column.json",
+    "textures/block/end.png",
+    "textures/block/end.png.mcmeta",
+    "textures/block/side.png",
+    "textures/block/pillar_top.png",
+  ];
+  assert.equal(r.details.model, prefix + names[0]);
+  assert.deepEqual(
+    [...r.details.files].sort(),
+    names.map((x) => prefix + x).sort(),
+  );
+  for (const file of names)
+    assert.deepEqual(
+      fs.readFileSync(join(cwd, prefix + file)),
+      Buffer.from(parts[file]),
+    );
+  assert((await run(args)).details.cacheHit);
+  put(join(cwd, r.details.model), "edited");
+  await assert.rejects(run(args), /ASSET_CONFLICT/);
+  assert.equal(fs.readFileSync(join(cwd, r.details.model), "utf8"), "edited");
+  const flat = await run({ ...args, key: "item/flat" });
+  assert.equal(flat.details.files.length, 2);
+  assert.equal(
+    (await run({ ...args, key: "builtin/generated" })).details.status,
+    "PARTIAL",
   );
 });
 test("model parents, face aliases, tint indices, state variants, overrides and cycles", async (t) => {

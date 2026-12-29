@@ -11,7 +11,6 @@ import { serialize } from "../lib/proc.ts";
 import { assetKey, vanillaAssets } from "../lib/asset-index.ts";
 import { comparison } from "../lib/asset-sheet.ts";
 import { decodePng } from "../lib/png.ts";
-import { resolve as resolveModel } from "../../vendor/minecraft-model/render.js";
 import { renderStaticModel } from "../lib/model-preview.ts";
 import { pathResult, PathIssue } from "../lib/game-paths.ts";
 
@@ -231,15 +230,15 @@ export default function register(pi: ExtensionAPI) {
               model.key + " has no static geometry.",
               "Use preview for a texture or select a model with elements.",
             );
-          const read = (path: string) => {
-            const bytes = catalog.resource(path);
-            return bytes && JSON.parse(bytes.toString("utf8"));
-          };
           const missing = new Set<string>();
-          const m = resolveModel(
-            read("assets/minecraft/models/" + model.key + ".json"),
-            read,
-          );
+          // Use the resolved client geometry directly. Vanilla reverses the
+          // inner faces of cages, which the editable cuboid format disallows.
+          const m = {
+            elements: model.geometry,
+            chain: model.chain,
+            layers: [],
+            textures: model.textures,
+          };
           const png = renderStaticModel(m, catalog.resource, missing);
           if (missing.size)
             return partial(
@@ -259,7 +258,8 @@ export default function register(pi: ExtensionAPI) {
         if (p.action === "model") {
           if (!p.key)
             throw Error("KEY_REQUIRED: Supply an item or block model key.");
-          return { ...head, ...catalog.model(assetKey(p.key)) };
+          const { geometry, ...summary } = catalog.model(assetKey(p.key));
+          return { ...head, ...summary };
         }
         const multi = p.action === "batch" || p.action === "preview";
         const keys = (multi ? p.keys : p.key ? [p.key] : undefined)?.map(

@@ -75,6 +75,21 @@ async function setup(t, kind = "find") {
       textures: { end: "block/missing" },
     }),
     "models/block/orphan.json": JSON.stringify({ parent: "block/missing" }),
+    "models/block/cage.json": JSON.stringify({
+      textures: { side: "block/side" },
+      elements: [
+        {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
+          faces: { north: { texture: "#side" } },
+        },
+        {
+          from: [15.998, 0.002, 0.002],
+          to: [0.002, 15.998, 15.998],
+          faces: { south: { texture: "#side", uv: [16, 0, 0, 16] } },
+        },
+      ],
+    }),
     "models/item/flat.json": JSON.stringify({
       parent: "builtin/generated",
       textures: { layer0: "item/gem" },
@@ -275,6 +290,18 @@ test("vanilla preview uses one animation frame and extraction keeps the original
     ),
   );
   assert.equal(strip.height, 2);
+});
+test("preview_model accepts reversed inner faces from vanilla without rewriting the model", async (t) => {
+  const { run, cwd, parts } = await setup(t);
+  const key = "block/cage";
+  const preview = await run({ action: "preview_model", key });
+  assert.equal(preview.details.elements, 2);
+  assert(preview.structuredContent.image.data);
+  const x = await run({ action: "extract_model", key });
+  assert.equal(
+    fs.readFileSync(join(cwd, x.details.model), "utf8"),
+    parts["models/block/cage.json"],
+  );
 });
 test("extract_model preserves original JSON, parents, textures and metadata inside the mod", async (t) => {
   const { cwd, run, empty, mod, parts } = await setup(t);

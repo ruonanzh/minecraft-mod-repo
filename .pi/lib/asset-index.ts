@@ -28,7 +28,7 @@ type Face = { texture: string; tintindex?: number };
 type Model = {
   parent?: string;
   textures?: Names;
-  elements?: { faces?: Record<string, Face> }[];
+  elements?: { name?: string; faces?: Record<string, Face> }[];
   overrides?: { model: string; predicate: Record<string, number> }[];
 };
 
@@ -158,6 +158,7 @@ function index(zip: Archive, version: string) {
       key,
       chain,
       elements: elements?.length ?? 0,
+      geometry: elements ?? [],
       textures,
       faces,
       missing: [...missing],

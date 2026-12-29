@@ -10,6 +10,57 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import {
+  BlockState,
+  NbtCompound,
+  NbtFile,
+  NbtString,
+  Structure,
+} from "../vendor/structure/lodestone.mjs";
+
+test("interleaved single-block reads and writes leave unrelated blocks untouched", () => {
+  let reads = 0;
+  const untouched = {
+    pos: [0, 0, 0],
+    get state() {
+      reads++;
+      return 0;
+    },
+  };
+  const s = new Structure([3, 1, 1], [new BlockState("stone")], [untouched]);
+  reads = 0;
+  for (const block of ["oak_planks", "air", "spruce_planks"]) {
+    s.addBlock([1, 0, 0], block);
+    assert.equal(s.getBlock([1, 0, 0]).state.getName().path, block);
+    assert.equal(s.getBlock([2, 0, 0]), null);
+  }
+  assert.equal(reads, 0, "a coordinate lookup converted an unrelated block");
+});
+
+test("single lookups agree with block order, replacements and NBT round trips", () => {
+  const s = new Structure([2, 3, 4]);
+  const pos = [1, 2, 3];
+  s.addBlock(pos, "stone").addBlock([0, 0, 0], "air");
+  assert.deepEqual(s.getBlock(pos), s.getBlocks()[0]);
+  const data = new NbtCompound().set("id", new NbtString("minecraft:barrel"));
+  s.addBlock(pos, "barrel", { facing: "north" }, data);
+  const barrel = s.getBlock(pos);
+  assert.equal(barrel.state.toString(), "minecraft:barrel[facing=north]");
+  assert.equal(barrel.nbt.getString("id"), "minecraft:barrel");
+  const copy = Structure.fromNbt(NbtFile.read(s.writeNbt()).root);
+  for (const field of [s, s.clone(), copy]) {
+    assert.equal(field.getBlock([2, 0, 0]), null);
+    assert.equal(field.getBlock([0, 0, -1]), null);
+    assert.deepEqual(field.getBlock(pos), barrel);
+    assert.deepEqual(
+      field.getBlocks().map((block) => block.pos),
+      [pos, [0, 0, 0]],
+    );
+    assert.deepEqual(field.getBlock(pos), field.getBlocks()[0]);
+    field.addBlock(pos, "stone");
+    assert.equal(field.getBlock(pos).nbt, undefined);
+  }
+});
 
 test("the local builder generates a 1.21.1 structure and rebuilds a modified recipe", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "structure builder "));
@@ -46,8 +97,6 @@ test("the local builder generates a 1.21.1 structure and rebuilds a modified rec
     first.nbtPath,
     join(dir, "minecraft-builds", "stone-arch", "stone-arch.nbt"),
   );
-  const { NbtFile, Structure } =
-    await import("../vendor/structure/lodestone.mjs");
   const read = (file) => NbtFile.read(readFileSync(file)).root;
   const nbt = read(first.nbtPath);
   assert.equal(nbt.getNumber("DataVersion"), 3955);

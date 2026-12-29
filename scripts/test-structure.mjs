@@ -52,10 +52,125 @@ async function fixture(t) {
   return {
     cwd,
     modPath,
+    ctx,
     preview: all.preview_structure,
     card: all.render_structure_card,
   };
 }
+async function inspection(t) {
+  const { modPath, ctx } = await fixture(t);
+  const s = new Structure([4, 5, 3]);
+  for (let y = 1; y <= 3; y++)
+    s.addBlock([1, y, 1], "minecraft:ladder", {
+      facing: y === 3 ? "west" : "north",
+    });
+  s.addBlock([0, 1, 0], "minecraft:air");
+  s.addBlock([2, 1, 1], "other:beam");
+  const file = join(modPath, "loft.nbt");
+  const bytes = Buffer.from(s.writeNbt({ dataVersion: 3955 }));
+  await writeFile(file, bytes);
+  const ext = await importTestExtension(
+    "../.pi/extensions/inspect-structure.ts",
+  );
+  let tool;
+  ext.default({
+    registerTool(t) {
+      tool = t;
+    },
+  });
+  const run = async (p) => {
+    const r = await tool.execute(
+      "test",
+      { input: "loft.nbt", ...p },
+      undefined,
+      undefined,
+      ctx,
+    );
+    assert.equal(r.content[0].text, r.structuredContent.message);
+    return r.structuredContent;
+  };
+  return { file, bytes, run };
+}
+test("inspect_structure counts material IDs, not variants, and reports missing preview data without writing", async (t) => {
+  const { run, file, bytes } = await inspection(t);
+  const r = await run({ input: "your_mods/isle/loft.nbt", action: "summary" });
+  assert.deepEqual(r.size, [4, 5, 3]);
+  assert.equal(r.count, 5);
+  assert.equal(r.materials["minecraft:ladder"], 3);
+  assert.equal(r.materials["minecraft:air"], 1);
+  assert(r.missing.includes("other:beam"));
+  assert(!r.missing.includes("minecraft:ladder"));
+  assert.deepEqual(await readFile(file), bytes);
+  await assert.rejects(run({ input: "../bad.nbt" }), /STRUCTURE_PATH/);
+  await writeFile(file, "not NBT");
+  await assert.rejects(run({}), /STRUCTURE_NBT/);
+});
+test("inspect_structure filters a region, groups equal vertical runs and distinguishes explicit air from empty positions", async (t) => {
+  const { run } = await inspection(t);
+  const r = await run({ action: "query", block: "ladder" });
+  assert.equal(r.count, 3);
+  assert.equal(r.runs.length, 2);
+  assert.match(r.message, /y=1\.\.2.*facing=north/);
+  const short = await run({
+    action: "query",
+    from: [1, 2, 1],
+    to: [1, 4, 1],
+    block: "minecraft:ladder",
+  });
+  assert.equal(short.count, 2);
+  assert.equal(
+    (await run({ action: "query", pos: [0, 1, 0] })).runs[0].state,
+    "minecraft:air",
+  );
+  assert.equal((await run({ action: "query", pos: [0, 2, 0] })).count, 0);
+  assert.match(
+    (await run({ action: "query", block: "stone" })).message,
+    /^PASS.*0/,
+  );
+  await assert.rejects(
+    run({ action: "query", pos: [8, 1, 0] }),
+    /STRUCTURE_RANGE/,
+  );
+});
+test("inspect_structure reads horizontal and vertical slices, including edges", async (t) => {
+  const { run } = await inspection(t);
+  for (const [axis, at, count] of [
+    ["y", 1, 3],
+    ["x", 1, 3],
+    ["z", 1, 4],
+    ["z", 2, 0],
+  ]) {
+    const r = await run({ action: "slice", axis, at });
+    assert.equal(r.count, count);
+    assert(r.message.includes(axis + "=" + at));
+  }
+  const y = await run({ action: "slice", axis: "y", at: 1 });
+  assert.equal(y.grid.rows.length, 3);
+  assert.equal(y.grid.rows[0].length, 4);
+  assert.equal(y.grid.legend[y.grid.rows[0][0]], "minecraft:air");
+  assert.equal(y.grid.legend[y.grid.rows[1][2]], "other:beam");
+  assert.equal(y.grid.rows[2][3], ".");
+  const z = await run({ action: "slice", axis: "z", at: 1 });
+  assert.equal(
+    z.grid.legend[z.grid.rows[1][1]],
+    "minecraft:ladder[facing=west]",
+  );
+  assert.equal(z.grid.rows[4][1], ".");
+  await assert.rejects(
+    run({ action: "slice", axis: "y", at: 5 }),
+    /STRUCTURE_RANGE/,
+  );
+  await assert.rejects(run({ action: "slice" }), /STRUCTURE_SLICE/);
+  await assert.rejects(
+    run({
+      action: "slice",
+      axis: "x",
+      at: 1,
+      from: [2, 0, 0],
+    }),
+    /STRUCTURE_RANGE/,
+  );
+});
 test("real preview returns pixels in both contexts, saves only on request and honors the camera and night lighting", async (t) => {
   const { preview, modPath } = await fixture(t);
   const a = await preview();
@@ -147,7 +262,10 @@ test("offline Mod Page renders an interactive card and keeps untrusted scripts d
   for (let x = 0; x < 128; x++)
     for (let z = 0; z < 96; z++)
       pier.addBlock([x, 0, z], "minecraft:oak_planks");
-  await writeFile(join(modPath, "pier.nbt"), pier.writeNbt({ dataVersion: 3955 }));
+  await writeFile(
+    join(modPath, "pier.nbt"),
+    pier.writeNbt({ dataVersion: 3955 }),
+  );
   const r = await card({ input: "pier.nbt", name: "Pier", lang: "en-US" });
   const html = await readFile(join(cwd, r.details.path), "utf8");
   const { chromium } = createRequire(

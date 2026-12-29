@@ -163,6 +163,63 @@ async function setup(t, kind = "find", extra = {}) {
     read: (f) => decodePng(fs.readFileSync(join(mod, f))).rgba,
   };
 }
+test("block_states groups client variants and multipart values separately from preview properties", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "blockstates/ladder.json": JSON.stringify({
+      variants: {
+        "facing=north,wet=true": { model: "block/pillar" },
+        "facing=east,wet=false": { model: "block/pillar" },
+      },
+    }),
+    "blockstates/panel.json": JSON.stringify({
+      multipart: [
+        {
+          when: { OR: [{ side: "left|right" }, { AND: [{ lit: "true" }] }] },
+          apply: { model: "block/pillar" },
+        },
+      ],
+    }),
+  });
+  const p = {
+    action: "block_states",
+    query: "minecraft:ladder",
+    queries: ["block/ladder", "panel", "missing", "stand", "grass_block"],
+  };
+  const result = await run(p, empty);
+  const { items, message } = result.structuredContent;
+  assert.equal(result.content[0].text, message);
+  assert.equal(result.content.length, 1);
+  assert.equal(items.length, 5);
+  assert.deepEqual(items[0].client.facing.sort(), ["east", "north"]);
+  assert.deepEqual(items[0].client.wet.sort(), ["false", "true"]);
+  assert.equal(items[0].lodestone.facing.length, 4);
+  assert.deepEqual(items[1].client.side, ["left", "right"]);
+  assert.deepEqual(items[1].client.lit, ["true"]);
+  assert.equal(items[2].client, null);
+  assert.equal(items[2].lodestone, null);
+  assert.deepEqual(items[3].client, {});
+  assert.deepEqual(items[4].lodestone.snowy, ["false", "true"]);
+  assert.match(message, /Lodestone/);
+  assert.match(message, /waterlogged=false\|true/);
+  const preview = await run({ ...p, preview: true });
+  assert.equal(preview.content[1].mimeType, "image/png");
+  assert.deepEqual(preview.content[1], preview.structuredContent.image);
+  assert(
+    decodePng(Buffer.from(preview.content[1].data, "base64")).width >= 256,
+  );
+  await assert.rejects(run({ action: "block_states" }), /REQUIRED/);
+});
+test("block_states still exposes the pack when no client is bound", async (t) => {
+  const { run, mod } = await setup(t);
+  const result = await run(
+    { action: "block_states", queries: ["deepslate", "chest"] },
+    { cwd: mod },
+  );
+  assert.match(result.content[0].text, /^PARTIAL[\s\S]*NEXT:/);
+  const { items } = result.structuredContent;
+  assert.deepEqual(items[0].lodestone.axis, ["x", "y", "z"]);
+  assert(items[1].lodestone.facing.includes("north"));
+});
 test("search supports both languages, typo, resource keys and missing optional locale", async (t) => {
   const { run, language, empty } = await setup(t);
   for (const query of [

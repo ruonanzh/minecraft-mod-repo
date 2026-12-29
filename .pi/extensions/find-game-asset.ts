@@ -9,6 +9,11 @@ import { artFiles, replaceArt } from "../lib/art.ts";
 import { safe } from "../lib/runtime-files.ts";
 import { serialize } from "../lib/proc.ts";
 import { assetKey, vanillaAssets } from "../lib/asset-index.ts";
+import {
+  stateModels,
+  stateRows,
+  type Properties,
+} from "../lib/block-states.ts";
 import { mergeHits } from "../lib/asset-search.ts";
 import { comparison } from "../lib/asset-sheet.ts";
 import { decodePng } from "../lib/png.ts";
@@ -137,21 +142,91 @@ async function extract(
     return results;
   });
 }
+function properties(values: Properties | null) {
+  if (!values) return "no definition";
+  return (
+    Object.entries(values)
+      .map(([key, choices]) => key + "=" + choices.join("|"))
+      .join(" ") || "no properties listed"
+  );
+}
+
+async function lookupStates(
+  catalog: Catalog | undefined,
+  queries: string[],
+  preview: boolean,
+  failure?: string,
+) {
+  const items = await stateRows(catalog, queries);
+  if (!items.length)
+    throw Error("BLOCK_ID_REQUIRED: Supply a block ID in query or queries.");
+  const models = preview && catalog ? stateModels(catalog, items) : [];
+  const image =
+    models.length && catalog ? searchSheet(catalog, models, true) : undefined;
+  const missing = items.filter((i) => !i.client && !i.lodestone).length;
+  const status = failure ? "PARTIAL" : missing ? "WARN" : "PASS";
+  const lines = [
+    status +
+      " | " +
+      items.length +
+      " block IDs | " +
+      (catalog
+        ? "Minecraft " + catalog.version + " client models"
+        : "Client unavailable") +
+      " | Lodestone",
+    "Visual properties only. These lists do not cover every gameplay state.",
+    "Generic Lodestone preview property: waterlogged=false|true.",
+  ];
+  if (failure) lines.push(failure.replace(/^FAIL: /, ""));
+  for (const row of items) {
+    const prefix = row.preview ? "#" + row.preview + " " : "";
+    lines.push(
+      prefix +
+        row.id +
+        " | Client: " +
+        (catalog ? properties(row.client) : "unavailable") +
+        " | Lodestone: " +
+        properties(row.lodestone),
+    );
+  }
+  if (preview)
+    lines.push(
+      "Static model samples: " +
+        models.length +
+        ". Numbers refer to the image.",
+    );
+  const text = lines.join("\n");
+  const message =
+    text.length > 49000
+      ? text.slice(0, 48800) + "\nTruncated. Request fewer IDs."
+      : text;
+  return {
+    content: [
+      { type: "text" as const, text: message },
+      ...(image ? [image] : []),
+    ],
+    details: { items },
+    structuredContent: { status, message, items, ...(image ? { image } : {}) },
+  };
+}
+
 export default function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: "find_game_asset",
-    label: "Find Minecraft textures and models",
+    label: "Find Minecraft textures, models and block states",
     description:
-      "Search vanilla textures and models by Chinese name, English name or resource key. Preview static models or extract their JSON files and textures.",
+      "Search vanilla textures and models by Chinese name, English name or resource key. Preview static models or extract their JSON files and textures. Look up block states by ID.",
     promptSnippet:
-      "Find, preview and extract vanilla textures and models from the bound client.",
+      "Find, preview and extract vanilla textures and models. Look up block states by ID.",
     promptGuidelines: [
+      "For find_game_asset, block_states compares client model properties with Lodestone preview properties. Pass a block ID in query or several IDs in queries.",
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch and extract_model write to .preview/vanilla/ in the bound mod.",
     ],
     parameters: Type.Object({
       action: Type.Union([
         Type.Literal("search"),
+        Type.Literal("block_states"),
         Type.Literal("search_model"),
         Type.Literal("preview_model"),
         Type.Literal("extract_model"),
@@ -164,19 +239,19 @@ export default function register(pi: ExtensionAPI) {
       query: Type.Optional(
         Type.String({
           description:
-            "One search term. Use queries for several names or resource keys.",
+            "One search term or block ID. Use queries for several names or resource keys.",
         }),
       ),
       queries: Type.Optional(
         Type.Array(Type.String(), {
           description:
-            "Search terms for search or search_model. Each term contributes its best match before the remaining results are ranked.",
+            "Block IDs for block_states, or terms for search or search_model. Each search term contributes its best match before ranking.",
         }),
       ),
       preview: Type.Optional(
         Type.Boolean({
           description:
-            "For search and search_model, return a numbered image by default. Set false for text only, including models without static geometry.",
+            "Searches include a numbered image by default. Set false for text only. For block_states, set true to preview up to 12 static models.",
         }),
       ),
       limit: Type.Optional(
@@ -227,6 +302,7 @@ export default function register(pi: ExtensionAPI) {
     ),
     async execute(_id, p, signal, _update, ctx) {
       signal?.throwIfAborted();
+      const ids = [p.query ?? "", ...(p.queries ?? [])];
       let catalog: Catalog;
       try {
         catalog = vanillaAssets(ctx.cwd);
@@ -235,6 +311,13 @@ export default function register(pi: ExtensionAPI) {
         const result = pathResult(() => {
           throw e;
         });
+        if (p.action === "block_states")
+          return lookupStates(
+            undefined,
+            ids,
+            !!p.preview,
+            result.content[0].text,
+          );
         const fail = { status: "FAIL", message: result.content[0].text };
         return {
           content: result.content,
@@ -242,6 +325,8 @@ export default function register(pi: ExtensionAPI) {
           structuredContent: fail,
         };
       }
+      if (p.action === "block_states")
+        return lookupStates(catalog, ids, !!p.preview);
       const { version, chinese } = catalog;
       const message = chinese
         ? "Local vanilla textures and models."

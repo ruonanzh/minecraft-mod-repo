@@ -1,5 +1,5 @@
 // Maintainers only: npm ci && npm run build in scripts/structure.
-import { buildSync } from "esbuild";
+import { build, buildSync } from "esbuild";
 import { readFileSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { basename } from "node:path";
@@ -29,12 +29,37 @@ const common = {
   legalComments: "inline",
   banner: { js: "/*\n" + licenses + "\n*/" },
 };
-buildSync({
+// Lodestone 0.6.0 rebuilds every placed block on the next getBlock after a write.
+// The Node builder can read one coordinate from the existing storage index.
+await build({
   ...common,
   entryPoints: [src + "/lib/index.js"],
   platform: "node",
   format: "esm",
   outfile: "../../vendor/structure/lodestone.mjs",
+  plugins: [
+    {
+      name: "lodestone-coordinate-lookup",
+      setup(builder) {
+        builder.onLoad(
+          { filter: /[/\\]core[/\\]Structure\.js$/ },
+          ({ path }) => {
+            const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+            const old = `this.ensurePlacedCaches();
+        const block = this.placedBlocksMapCache?.[this.getIndex(pos)];
+        return block ?? null;`;
+            const lookup = `const index = this.getIndex(pos);
+        if (this.placedBlocksMapCache) return this.placedBlocksMapCache[index] ?? null;
+        const stored = this.blocksMap[index];
+        return stored ? this.toPlacedBlock(stored) : null;`;
+            if (!source.includes(old))
+              throw Error("Review Lodestone getBlock before rebuilding.");
+            return { contents: source.replace(old, lookup), loader: "js" };
+          },
+        );
+      },
+    },
+  ],
 });
 const pack = src + "/assets/default-pack";
 const files = {};

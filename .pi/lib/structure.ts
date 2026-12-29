@@ -10,8 +10,13 @@ import { safe } from "./runtime-files.ts";
 import { replaceArt } from "./art.ts";
 import { isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { chatLink, pageLink } from "./delivery-links.ts";
+import { previewStates } from "./block-states.ts";
 
-export async function openStructure(ctx: ExtensionContext, input: string) {
+async function readStructure<T>(
+  ctx: ExtensionContext,
+  input: string,
+  options?: object,
+) {
   const { workspace, mod } = await boundModDirectory(
     ctx.cwd,
     ctx.sessionManager.getEntries(),
@@ -51,12 +56,11 @@ export async function openStructure(ctx: ExtensionContext, input: string) {
   );
   const { stdout } = await promisify(execFile)(
     process.versions.electron ? "node" : process.execPath,
-    [reader, src],
+    [reader, src, ...(options ? [JSON.stringify(options)] : [])],
     { cwd: workspace, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
   );
-  const parsed = JSON.parse(stdout) as {
+  const parsed = JSON.parse(stdout) as T & {
     size: number[];
-    base64: string;
     error?: string;
   };
   if (parsed.error)
@@ -67,6 +71,63 @@ export async function openStructure(ctx: ExtensionContext, input: string) {
         ". Check access and use a Java Edition structure NBT file.",
     );
   return { src, input: display(src), display, file, mod, ...parsed };
+}
+
+export const openStructure = (ctx: ExtensionContext, input: string) =>
+  readStructure<{ base64: string }>(ctx, input);
+
+type Data = {
+  count: number;
+  materials?: Record<string, number>;
+  blockEntities?: number;
+  runs?: { from: number[]; to: number[]; state: string }[];
+  shown?: number;
+  grid?: {
+    columns: string;
+    firstColumn: number;
+    vertical: string;
+    firstRow: number;
+    rows: string[];
+    legend: Record<string, string>;
+  };
+  issue?: "RANGE" | "SLICE";
+};
+
+export async function inspectData(
+  ctx: ExtensionContext,
+  options: { input: string; action?: string },
+) {
+  const {
+    input,
+    size,
+    count,
+    materials,
+    blockEntities,
+    runs,
+    shown,
+    grid,
+    issue,
+  } = await readStructure<Data>(ctx, options.input, {
+    ...options,
+    action: options.action ?? "summary",
+  });
+  let missing: string[] | undefined;
+  if (materials) {
+    const pack = await previewStates();
+    missing = Object.keys(materials).filter((id) => !pack.has(id));
+  }
+  return {
+    input,
+    size,
+    count,
+    materials,
+    blockEntities,
+    missing,
+    runs,
+    shown,
+    grid,
+    issue,
+  };
 }
 
 const escape = (s: string) =>

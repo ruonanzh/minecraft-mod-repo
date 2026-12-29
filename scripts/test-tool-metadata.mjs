@@ -4,8 +4,9 @@ import { importTestExtension } from "./extension-test-stubs.mjs";
 
 const topics = {
   "preview-structure": [/NBT/, /lighting/, /image/],
+  "inspect-structure": [/NBT/, /materials/, /query/, /slice/],
   "render-structure-card": [/3D/, /links/, /NBT/],
-  "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i],
+  "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i, /block_states/],
   "process-2d-asset": [/map/, /hue/, /gradient/, /mask/, /outline/],
   "preview-art": [/PNG/, /grid/, /cube/, /out/],
   "preview-model": [/JSON/i, /four/i, /bottom/i, /links/i],

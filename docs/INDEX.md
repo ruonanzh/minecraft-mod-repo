@@ -18,6 +18,7 @@ To find a local page, search this index by English topic, API name or filename.
 ## Workspace
 
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Preview block states](structure/default-pack-block-states.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.
+- `find_game_asset` with `block_states` compares client and preview properties. `inspect_structure` reads material counts, block positions and slices from NBT.
 
 - [Runtime dependencies](runtime-dependencies.md) — Prepare one NeoForge installation, compilation tools and ModLens. Find download sources, local cache paths and recovery actions.
 - [Project commands](project-commands.md) — Initialize, build and test a project. Run isolated client checks and migrate older tests.

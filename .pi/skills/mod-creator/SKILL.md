@@ -36,7 +36,7 @@ Describe what the player should see. Keep suggested details flexible and let eac
   A countertop candy machine for my sweet shop, with a cream base, a clear round jar of mint-green candies and a red front knob.
   It dispenses green and white striped mints.
 - `artist-2d` —
-  Draw a 16×16 mint on a transparent background. Try a round candy with a mint-green and white swirl, a subtle outline and a small highlight.
+  Draw a 16×16 mint on a transparent background. Try a round candy with a mint-green and white swirl, a small highlight and a subtle tool-applied outline.
   Keep the stripes clear at inventory size.
 - `artist-3d` —
   Model the machine and its textures. Keep it slightly smaller than a block so it fits on a shop counter.

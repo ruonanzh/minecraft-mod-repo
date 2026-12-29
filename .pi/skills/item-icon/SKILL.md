@@ -21,6 +21,7 @@ For color changes, prefer `process_2d_asset` on a copy. A mask can protect unrel
 See [vanilla textures and color changes](../../../docs/art/vanilla-textures.md) for model lookup, batch edits and outlines.
 
 Delegate icon creation or revision to `artist-2d` with `subagent`. Leave the drawing method to the artist.
+For new icons, request a finished drawing with a subtle outline from `process_2d_asset`. Avoid a second outline on existing artwork.
 For a character grid, see [pixel grids](../../../docs/art/pixel-grid.md).
 Keep aligned layers together.
 

@@ -634,6 +634,100 @@ test("batch supports separate outputs, metadata, preflight and path protection",
   assert.equal(r.details.items.length, 2);
   assert.equal(fs.readFileSync(join(mod, "b.png.mcmeta"), "utf8"), "{}");
 });
+test("outline defaults to the midpoint between original and full adaptive RGB", async (t) => {
+  const { run, read, mod } = await setup(t, "process");
+  const source = "cream.png";
+  put(
+    join(mod, source),
+    pixels(16, Array(256).fill([243, 230, 201, 180]).flat()),
+  );
+  const draw = async (out, options = {}) => {
+    const result = await run({ action: "outline", source, out, ...options });
+    return { data: read(out), changed: result.details.items[0].changed };
+  };
+  const original = read(source);
+  const half = await draw("default.png");
+  assert.deepEqual([...half.data.subarray(0, 4)], [146, 138, 121, 180]);
+  assert.equal(half.changed, 60);
+  const full = await draw("full.png", { outlineStrength: 1 });
+  assert.deepEqual([...full.data.subarray(0, 4)], [49, 46, 40, 180]);
+  assert.deepEqual(
+    half.data,
+    original.map((x, i) => Math.round((x + full.data[i]) / 2)),
+  );
+  assert.deepEqual(await draw("off.png", { outlineStrength: 0 }), {
+    data: original,
+    changed: 0,
+  });
+  assert.deepEqual(
+    await draw("explicit.png", { outline: "adaptive", outlineStrength: 0.5 }),
+    half,
+  );
+  const weak = await draw("weak.png", {
+    outline: "uniform",
+    outlineStrength: 0.25,
+  });
+  assert.deepEqual([...weak.data.subarray(0, 4)], [214, 203, 177, 180]);
+});
+
+test("processing returns one zoom of the saved PNG to direct and Code Mode callers", async (t) => {
+  const { run, read, mod } = await setup(t, "process");
+  put(
+    join(mod, "tile.png"),
+    pixels(16, Array(256).fill([100, 110, 120, 255]).flat()),
+  );
+  for (const options of [
+    { action: "outline" },
+    { action: "recolor", mode: "map", map: { "#646E78": "#010203" } },
+  ]) {
+    const r = await run({ ...options, source: "tile.png", out: "after.png" });
+    const { image, message, items } = r.structuredContent;
+    assert.equal(r.content.length, 2);
+    assert.deepEqual(r.content[1], image);
+    assert.equal(r.content[0].text, message);
+    assert.match(message, /PASS.*after\.png.*16x16.*changed=/);
+    assert.deepEqual(items, r.details.items);
+    const pic = decodePng(Buffer.from(image.data, "base64"));
+    assert.deepEqual([pic.width, pic.height], [192, 192]);
+    assert.deepEqual(pic.rgba.subarray(0, 4), read("after.png").subarray(0, 4));
+  }
+});
+
+test("a batch previews the first twelve outputs and keeps all job results", async (t) => {
+  const { run, read } = await setup(t, "process");
+  const jobs = Array.from({ length: 13 }, (_, i) => ({
+    source: "a.png",
+    out: i + ".png",
+    outline: "uniform",
+    outlineStrength: i / 12,
+  }));
+  const r = await run({ action: "batch", jobs });
+  assert.equal(read("0.png")[0], 255);
+  assert.equal(read("6.png")[0], 194);
+  assert.equal(read("12.png")[0], 133);
+  assert.equal(r.structuredContent.items.length, 13);
+  assert.match(r.structuredContent.message, /12 of 13/);
+  const pic = decodePng(Buffer.from(r.structuredContent.image.data, "base64"));
+  assert.deepEqual([pic.width, pic.height], [512, 384]);
+  assert.equal(pic.rgba[4 * (72 * 512 + 20)], 255);
+  assert.equal(pic.rgba[4 * (200 * 512 + 276)], 194);
+});
+
+test("invalid outline strength stops the batch before any writes", async (t) => {
+  const { mod, run } = await setup(t, "process");
+  const job = { source: "a.png", out: "first.png", outline: "adaptive" };
+  for (const outlineStrength of [-0.1, 1.01, NaN, "0.5", null]) {
+    await assert.rejects(
+      run({
+        action: "batch",
+        jobs: [job, { ...job, out: "last.png", outlineStrength }],
+      }),
+      /INVALID_OUTLINE_STRENGTH/,
+    );
+    assert(!fs.existsSync(join(mod, job.out)));
+  }
+});
+
 test("uniform and adaptive inner outlines use one Minecraft pixel without changing alpha", async (t) => {
   const { mod, read, run } = await setup(t, "process");
   put(
@@ -666,6 +760,7 @@ test("animation outlines stop at frame edges and preserve metadata and partial a
   await run({
     action: "outline",
     outline: "uniform",
+    outlineStrength: 1,
     source: "sheet.png",
     out: "lined.png",
   });

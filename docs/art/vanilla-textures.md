@@ -54,7 +54,10 @@ Each output keeps the original alpha and canvas size. Fully transparent pixels a
 | `outline` | Darken visible edge pixels inside the shape. Adaptive preserves more brightness in thin details. Uniform uses one shading factor. |
 
 An outline can introduce seams on tiled blocks. A mask limits the edit without defining a new silhouette.
-A standalone `outline` action defaults to adaptive. A recolor job can also specify an outline.
+A standalone `outline` action defaults to adaptive at half strength. A recolor job can also specify an outline.
+`outlineStrength` ranges from 0 (no shading) to 1 (full shading). The default is 0.5 for both outline styles.
+The tool returns the processed image as a preview. A batch preview shows the first 12 outputs in job order.
+In Code Mode, use `text(result.message)` and `image(result.image)`. The full list of results is in `result.items`.
 For animation strips the metadata defines frame edges. The preview sheet shows the whole strip.
 
 ```js
@@ -67,7 +70,8 @@ const ready = await tools.process_2d_asset({
     {source, out:".preview/blue.png", mode:"gradient", gradient:["#152D56","#66BCED","#FAFCFF"]}
   ]
 });
-text(ready.items);
+text(ready.message);
+image(ready.image);
 ```
 
 A batch accepts up to 200 jobs and 16,777,216 source pixels in total.

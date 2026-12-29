@@ -5,10 +5,13 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { artFiles, replaceArt } from "../lib/art.ts";
-import { encodePng } from "../lib/png.ts";
+import { encodePng, type PngImage } from "../lib/png.ts";
+import { artView } from "../lib/art-views.ts";
+import { comparison } from "../lib/asset-sheet.ts";
 import { safe } from "../lib/runtime-files.ts";
 import { transformArt, type RecolorOptions } from "../lib/art-recolor.ts";
 
+const previewLimit = 12;
 const color = Type.String({ pattern: "^#[0-9A-Fa-f]{6}$" });
 const params = {
   source: Type.String({ description: "Source PNG in the bound mod." }),
@@ -46,12 +49,19 @@ const params = {
   outline: Type.Optional(
     Type.Union([Type.Literal("adaptive"), Type.Literal("uniform")]),
   ),
+  outlineStrength: Type.Optional(
+    Type.Number({
+      minimum: 0,
+      maximum: 1,
+      description:
+        "Outline strength from 0 to 1. Default 0.5. Use 1 for full strength.",
+    }),
+  ),
 };
 type Job = RecolorOptions & {
   source: string;
   out: string;
   mask?: string;
-  outline?: "adaptive" | "uniform";
 };
 async function processJobs(
   ctx: ExtensionContext,
@@ -64,6 +74,7 @@ async function processJobs(
   const sources = new Set<string>(),
     outputs = new Set<string>();
   const pending = [];
+  const previews: PngImage[] = [];
   let total = 0;
   for (const [index, job] of jobs.entries()) {
     signal?.throwIfAborted();
@@ -111,6 +122,7 @@ async function processJobs(
         }
       }
       const changed = transformArt(input, job, selection, fw, fh);
+      if (previews.length < previewLimit) previews.push(input);
       const item = {
         source: files.display(source),
         out: files.display(out),
@@ -132,11 +144,20 @@ async function processJobs(
         "SOURCE_CONFLICT: Keep outputs separate from all source and mask paths.",
       );
   signal?.throwIfAborted();
+  const first = previews[0];
+  const image =
+    jobs.length === 1 && Math.max(first.width, first.height) <= 512
+      ? {
+          type: "image" as const,
+          mimeType: "image/png" as const,
+          data: encodePng(artView(first, "zoom")).toString("base64"),
+        }
+      : comparison(previews.length, (i) => previews[i], "textures");
   for (const row of pending) {
     await replaceArt(row.out, row.bytes);
     if (row.meta) await replaceArt(row.metaOut, row.meta);
   }
-  return pending.map((r) => r.item);
+  return { items: pending.map((r) => r.item), image };
 }
 export default function register(pi: ExtensionAPI) {
   pi.registerTool({
@@ -146,7 +167,7 @@ export default function register(pi: ExtensionAPI) {
       "Recolor PNGs with map, hue or gradient, optionally through a mask. Add an adaptive or uniform inner outline. Process one image or a batch.",
     promptSnippet: "Recolor or outline PNGs in the bound mod.",
     promptGuidelines: [
-      "process_2d_asset accepts mod or workspace paths. Recolor takes source, out and mode. Batch takes jobs. Each job has its own settings.",
+      "process_2d_asset accepts mod or workspace paths. Recolor takes source, out and mode. Batch takes jobs. Each job has its own settings. Outline defaults to adaptive at half strength. In Code Mode, use text(result.message) and image(result.image).",
     ],
     parameters: Type.Object({
       action: Type.Union([
@@ -162,6 +183,12 @@ export default function register(pi: ExtensionAPI) {
       ),
     }),
     outputSchema: Type.Object({
+      message: Type.String(),
+      image: Type.Object({
+        type: Type.Literal("image"),
+        data: Type.String(),
+        mimeType: Type.Literal("image/png"),
+      }),
       items: Type.Array(
         Type.Object({
           source: Type.String(),
@@ -199,11 +226,20 @@ export default function register(pi: ExtensionAPI) {
           },
         ];
       }
-      const details = { items: await processJobs(ctx, list, signal) };
+      const { items, image } = await processJobs(ctx, list, signal);
+      const lines = items
+        .slice(0, previewLimit)
+        .map(({ out, width, height, changed }, i) => {
+          const number = items.length > 1 ? `${i + 1}. ` : "";
+          return `${number}${out} ${width}x${height} changed=${changed}`;
+        });
+      if (items.length > 1)
+        lines.unshift(`Preview ${lines.length} of ${items.length}`);
+      const message = "PASS: " + lines.join("\n");
       return {
-        content: [{ type: "text", text: "PASS " + JSON.stringify(details) }],
-        details,
-        structuredContent: details,
+        content: [{ type: "text" as const, text: message }, image],
+        details: { items },
+        structuredContent: { items, message, image },
       };
     },
   });

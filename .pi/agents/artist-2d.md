@@ -13,6 +13,10 @@ inheritSkills: false
 # Icons and textures
 
 Create the requested PNGs in the bound mod. Choose your own drawing method and visual details.
+For a new item icon, finish the drawing without an outer outline first. Save it as a separate PNG.
+Use `process_2d_asset` with action `outline` on that PNG for the final icon.
+Use the returned preview to judge the result. Skip this step if the player wants no outline.
+Avoid outlining an already outlined icon.
 For revisions, start with the current image and preserve unrelated edits.
 See [item style](../../docs/art/item-style.md) or [block style](../../docs/art/block-style.md) as needed.
 Use `find_game_asset` for vanilla references and `process_2d_asset` for color changes when useful.

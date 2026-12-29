@@ -21,7 +21,8 @@ For static geometry or a model annotation, use [block-model](../block-model/SKIL
 For a model alone, deliver the editable artwork and result page. Runtime setup, builds and gameplay checks apply to playable mods.
 
 After first-version confirmation, call `subagent` with a top-level `tasks` list, even for one artist. Group independent assignments in one call. Continue independent work as soon as the call returns a workflow ID.
-Send the player's visual request, shared resource IDs and necessary references. Give each asset to one artist.
+Send the player's visual request and shared resource IDs. Give each asset to one artist.
+When a close match is available, include one reference per assignment. For 3D work, choose a model with a similar shape or structure. For 2D work, choose an icon or texture with a similar visual style. Give the file path or resource key and briefly name the detail to study.
 Leave preview choices to the artist. Request the finished assets and any details needed for integration. Prepare player previews and Art Cards yourself.
 Use `artist-2d` for independent icons and textures. Keep each model and its matching textures together with `artist-3d`.
 Work on gameplay while the artists draw. Temporary vanilla references can stand in without writing to the artists' files.

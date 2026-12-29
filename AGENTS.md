@@ -15,6 +15,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `block-model` covers static models. `preview_model` renders local model views and returns links to the source JSON.
 - `find_game_asset` locates vanilla textures and models. `process_2d_asset` recolors and outlines PNG files.
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.
+- `minecraft-builder-skill` covers buildings. `preview_structure` shows the NBT. `render_structure_card` creates an interactive 3D page.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.
 - `editors/minecraft_mod_page/` handles feedback on pages in the bound mod directory under `.preview/`.
 - `scripts/` contains maintainer checks.

@@ -267,6 +267,7 @@ for (const [href, path] of [
   ["../" + recipe.replace("recipe", "loot_table"), recipe.replace("recipe", "loot_table")],
   ["your_mods/Waystation%20Lamp/" + recipe, recipe],
   ["art-wick.modpage.html", ".preview/art-wick.modpage.html"],
+  ["../structures/red%20house.nbt", "structures/red house.nbt"],
   ["./art%20card.modpage.html", ".preview/art card.modpage.html"],
   ["test-runs/one/client/evidence/view.png", ".preview/test-runs/one/client/evidence/view.png"],
   ["../src/main/java/dev/example/Main.java", "src/main/java/dev/example/Main.java"],

@@ -172,7 +172,7 @@ function pageFile(path) {
     /^src\/.+\.(?:java|json|toml)$/.test(path) ||
     /^\.preview\/(?:Behavior\.java|test-runs\/.+\.json)$/.test(path) ||
     /^\.preview\/[^/]+\.modpage\.html$/.test(path) ||
-    /\.png$/i.test(path)
+    /\.(?:png|nbt)$/i.test(path)
   );
 }
 
@@ -191,17 +191,43 @@ async function loadPreviewImage(image, reads) {
   image.src = "data:image/png;base64," + result.data;
 }
 
+let structureScript, disposeStructure;
+async function showStructure(root) {
+  // Only the editor's trusted renderer runs. A generated page supplies NBT, never code.
+  try {
+    structureScript ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "structure.js";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+    await structureScript;
+    if (!root.isConnected) return;
+    const dispose = await window.mountMinecraftStructure(root);
+    if (root.isConnected) disposeStructure = dispose;
+    else dispose?.();
+  } catch {
+    const error = root.querySelector("[data-error]");
+    if (error) error.hidden = false;
+  }
+}
+
 function renderPage(content) {
   const doc = new DOMParser().parseFromString(content, "text/html");
   doc.querySelector(`#${FEEDBACK_ID}`)?.remove();
   doc.querySelectorAll("script").forEach((element) => element.remove());
 
+  disposeStructure?.();
+  disposeStructure = undefined;
   page.replaceChildren();
   doc.head.querySelectorAll("style").forEach((element) => page.append(element.cloneNode(true)));
   const reads = new Map();
   doc.querySelectorAll("[srcset]").forEach(element => element.removeAttribute("srcset"));
   doc.querySelectorAll("img[src]").forEach(image => loadPreviewImage(image, reads));
+  const structure = doc.querySelector("[data-mc-structure]");
   Array.from(doc.body.childNodes).forEach(node => page.append(node));
+  if (structure) showStructure(structure);
 }
 
 /* ---------- Form controls ---------- */

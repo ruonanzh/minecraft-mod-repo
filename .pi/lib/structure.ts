@@ -1,0 +1,152 @@
+import { readFile } from "node:fs/promises";
+import { basename, extname, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { boundModDirectory } from "./bound-mod.ts";
+import { safe } from "./runtime-files.ts";
+import { replaceArt } from "./art.ts";
+import { isWithinDirectory } from "./grid-artist-write-guard.ts";
+import { chatLink, pageLink } from "./delivery-links.ts";
+
+export async function openStructure(ctx: ExtensionContext, input: string) {
+  const { workspace, mod } = await boundModDirectory(
+    ctx.cwd,
+    ctx.sessionManager.getEntries(),
+    "Structures require a mod session.",
+  );
+  const display = (path: string) =>
+    relative(workspace, path).split(sep).join("/");
+  function file(raw: string, ext: string) {
+    const path = raw.replaceAll("\\", "/");
+    const target = resolve(
+      /^(?:\.\/)*your_mods\//i.test(path) ? workspace : mod,
+      path,
+    );
+    if (
+      !isWithinDirectory(mod, target) ||
+      extname(target).toLowerCase() !== ext
+    )
+      throw Error(
+        "STRUCTURE_PATH: Use a " + ext + " path inside " + display(mod) + ".",
+      );
+    try {
+      safe(target);
+    } catch {
+      throw Error(
+        "STRUCTURE_PATH: Use a direct path without links inside " +
+          display(mod) +
+          ".",
+      );
+    }
+    return target;
+  }
+  const src = file(input, ".nbt");
+  if (!safe(src)?.isFile())
+    throw Error("STRUCTURE_FILE: Check the NBT file at " + display(src) + ".");
+  const reader = fileURLToPath(
+    new URL("../../tools/structure/read.mjs", import.meta.url),
+  );
+  const { stdout } = await promisify(execFile)(
+    process.versions.electron ? "node" : process.execPath,
+    [reader, src],
+    { cwd: workspace, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+  );
+  const parsed = JSON.parse(stdout) as {
+    size: number[];
+    base64: string;
+    error?: string;
+  };
+  if (parsed.error)
+    throw Error(
+      parsed.error +
+        ": Cannot read " +
+        display(src) +
+        ". Check access and use a Java Edition structure NBT file.",
+    );
+  return { src, input: display(src), display, file, mod, ...parsed };
+}
+
+const escape = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+export async function structureCard(
+  ctx: ExtensionContext,
+  p: { input: string; name: string; lang?: string },
+) {
+  const a = await openStructure(ctx, p.input);
+  // Separate same-named files from different directories. Rebuilds keep the original card.
+  const key = createHash("sha256").update(a.input).digest("hex").slice(0, 10);
+  const path = a.file(".preview/structure-" + key + ".modpage.html", ".html");
+  const old = safe(path) ? await readFile(path, "utf8") : "";
+  const feedback =
+    old.match(
+      /<script[^>]*id="pi-page-feedback"[^>]*>[\s\S]*?<\/script>/i,
+    )?.[0] || "";
+  const [night, reset, tips, failed] =
+    p.lang === "zh-CN"
+      ? [
+          "夜景",
+          "重置视角",
+          "拖动旋转 · 滚轮缩放 · Shift 拖动平移",
+          "无法显示建筑，请检查 WebGL。",
+        ]
+      : p.lang === "zh-TW"
+        ? [
+            "夜景",
+            "重設視角",
+            "拖曳旋轉 · 滾輪縮放 · Shift 拖曳平移",
+            "無法顯示建築，請檢查 WebGL。",
+          ]
+        : [
+            "Night",
+            "Reset view",
+            "Drag to orbit · Scroll to zoom · Shift-drag to pan",
+            "Cannot display the structure. Check WebGL.",
+          ];
+  const name = escape(p.name);
+  const stats = a.size.join(" × ");
+  const html = [
+    '<!doctype html><html><head><meta charset="utf-8"><title>' +
+      name +
+      "</title>",
+    "<style>.mc-scene{border-radius:14px;overflow:hidden;background:#132533;color:#e7f5f5}.mc-scene canvas{display:block;width:100%;height:clamp(300px,56vh,720px);touch-action:none;cursor:grab}.mc-scene footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px}.mc-scene small{margin-right:auto;color:#bcd5df}.mc-scene button{font:inherit;color:inherit;background:#2d4757;padding:6px 13px;border:0;border-radius:7px;cursor:pointer}.mc-scene button[aria-pressed=true]{background:#f5c780;color:#152e43}</style></head><body>",
+    "<h1>" +
+      name +
+      "</h1><p>" +
+      stats +
+      " · " +
+      escape(basename(a.src)) +
+      "</p>",
+    '<section class="mc-scene" data-mc-structure="' + a.base64 + '">',
+    "<canvas></canvas><p hidden data-error>" +
+      failed +
+      "</p><footer><small>" +
+      tips +
+      "</small>",
+    '<button type="button" data-view="night" aria-pressed="false">' +
+      night +
+      "</button>",
+    '<button type="button" data-view="reset">' +
+      reset +
+      "</button></footer></section>",
+    feedback,
+    "</body></html>",
+  ].join("\n");
+  await replaceArt(path, html);
+  const details = { path: a.display(path), input: a.input, size: a.size };
+  const text = [
+    "PASS: " + details.path + " | " + a.size.join("x"),
+    chatLink(details.path, p.name),
+    chatLink(a.input, basename(a.src)),
+    "Final Mod Page: " +
+      pageLink(basename(path), p.name) +
+      " " +
+      pageLink(
+        relative(resolve(a.mod, ".preview"), a.src).split(sep).join("/"),
+        basename(a.src),
+      ),
+  ].join("\n");
+  return { content: [{ type: "text" as const, text }], details };
+}

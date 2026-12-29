@@ -3,3 +3,7 @@
 *.png binary
 docs/wiki/neoforged/** -text -whitespace
 .pi/vendor/pi-subagents/** -text -whitespace
+# Generated bundles retain upstream GLSL formatting and license notices.
+editors/minecraft_mod_page/structure.js -whitespace linguist-generated=true
+vendor/structure/lodestone.mjs -whitespace linguist-generated=true
+vendor/structure/pack.LICENSE -whitespace

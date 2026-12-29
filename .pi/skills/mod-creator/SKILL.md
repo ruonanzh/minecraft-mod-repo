@@ -18,6 +18,7 @@ For an existing mod, implement clear change requests directly. Ask only about am
 Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
 For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
 For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
+For buildings made of blocks, use [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md). A standalone structure needs no mod build.
 For a model alone, deliver the editable artwork and result page. Runtime setup and builds apply to playable mods.
 
 After first-version confirmation, call `subagent` with a top-level `tasks` list, even for one artist. Group independent assignments in one call. Continue independent work as soon as the call returns a workflow ID.

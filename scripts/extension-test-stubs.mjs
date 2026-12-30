@@ -7,6 +7,7 @@ export const Type = {
   Array: (items, options) => ({kind:"Array",items,...options}),
   String: schema("String"),
   Boolean: schema("Boolean"),
+  Null: schema("Null"),
   Number: schema("Number"),
   Integer: schema("Integer"),
   Optional: (inner) => ({ kind: "Optional", inner }),

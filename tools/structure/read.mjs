@@ -4,17 +4,22 @@ import { NbtFile, Structure } from "../../vendor/structure/lodestone.mjs";
 import { inspect } from "./inspect.mjs";
 import { createOverlay } from "./overlay.mjs";
 
+function siteInfo(root) {
+  if (!root.hasString("pi_site")) return;
+  const info = JSON.parse(root.getString("pi_site"));
+  if (
+    Array.isArray(info?.origin) &&
+    info.origin.length === 3 &&
+    info.origin.every(Number.isSafeInteger)
+  )
+    return info;
+}
+
 async function placement(building, bytes, { terrain, at, rotation, preview }) {
   const data = await readFile(terrain);
   const { root } = NbtFile.read(data);
-  if (!root.hasString("pi_site")) return { error: "STRUCTURE_TERRAIN" };
-  const info = JSON.parse(root.getString("pi_site"));
-  if (
-    !Array.isArray(info.origin) ||
-    info.origin.length !== 3 ||
-    !info.origin.every(Number.isSafeInteger)
-  )
-    return { error: "STRUCTURE_TERRAIN" };
+  const info = siteInfo(root);
+  if (!info) return { error: "STRUCTURE_TERRAIN" };
   const positions = root.getIntArray("pi_block_entities").toSimplifiedJson();
   const entities = [];
   for (let i = 0; i < positions.length; i += 3)
@@ -43,13 +48,15 @@ async function placement(building, bytes, { terrain, at, rotation, preview }) {
 }
 try {
   const bytes = await readFile(process.argv[2]);
-  const structure = Structure.fromNbt(NbtFile.read(bytes).root);
+  const { root } = NbtFile.read(bytes);
+  const structure = Structure.fromNbt(root);
   const options = process.argv[3] && JSON.parse(process.argv[3]);
   const result = options?.terrain
     ? await placement(structure, bytes, options)
     : options
       ? inspect(structure, options)
       : { base64: bytes.toString("base64") };
+  if (result.heightmap) result.heightmap.origin = siteInfo(root)?.origin;
   console.log(JSON.stringify({ size: structure.getSize(), ...result }));
 } catch (e) {
   console.log(

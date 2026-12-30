@@ -1,4 +1,31 @@
 import { reachability } from "./reachability.mjs";
+import { terrainApi } from "./terrain.mjs";
+
+const { heightmapFrom } = terrainApi({});
+
+function surface(structure, from, to, ignore) {
+  const map = heightmapFrom(structure, { from, to, ignore });
+  const heights = [],
+    blocks = [];
+  let count = 0;
+  for (let z = from[2]; z <= to[2]; z++) {
+    const row = [],
+      ids = [];
+    for (let x = from[0]; x <= to[0]; x++) {
+      const y = map.get(x, z);
+      row.push(y);
+      ids.push(
+        y === null
+          ? null
+          : structure.getBlock([x, y, z]).state.getName().toString(),
+      );
+      if (y !== null) count++;
+    }
+    heights.push(row);
+    blocks.push(ids);
+  }
+  return { count, heightmap: { from, to, heights, blocks } };
+}
 
 // Y slices are maps with north at the top. Upright slices start at the highest Y.
 function sliceGrid(blocks, axis, lo, hi) {
@@ -39,7 +66,10 @@ export function inspect(structure, options) {
       const access = reachability(structure, options);
       return { count: access.targets.length, access };
     } catch (error) {
-      if (error instanceof RangeError && error.message.startsWith("reachability:"))
+      if (
+        error instanceof RangeError &&
+        error.message.startsWith("reachability:")
+      )
         return { issue: "REACHABILITY", reason: error.message };
       throw error;
     }
@@ -66,6 +96,7 @@ export function inspect(structure, options) {
     )
   )
     return { issue: "RANGE" };
+  if (action === "heightmap") return surface(structure, lo, hi, options.ignore);
   const id = block && !block.includes(":") ? "minecraft:" + block : block;
   const blocks = structure
     .getBlocks()

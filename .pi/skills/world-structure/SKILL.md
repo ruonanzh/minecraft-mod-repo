@@ -11,6 +11,8 @@ Use [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for the build
 ## Find the site
 
 Use `inspect_world` to identify the save and inspect the actual terrain.
+Use `inspect_structure` with `heightmap` to compare surface heights and materials in a [terrain snapshot](../../../docs/structure/terrain.md#read-a-terrain-snapshot).
+In a recipe, `api.heightmapFrom` reads the same surface.
 A player's last position or world spawn can help locate a site. Neither proves where the player lives.
 Use visible landmarks and the player's description. Ask for a location if the evidence is ambiguous.
 

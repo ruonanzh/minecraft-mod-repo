@@ -13,7 +13,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 import { decodePng } from "../.pi/lib/png.ts";
-import { Structure } from "../vendor/structure/lodestone.mjs";
+import {
+  NbtFile,
+  NbtString,
+  Structure,
+} from "../vendor/structure/lodestone.mjs";
 
 // A red wool block with a gold block on top, in a 3 x 2 x 3 structure.
 const nbt = Buffer.from(
@@ -91,6 +95,86 @@ async function inspection(t) {
   };
   return { file, bytes, run };
 }
+test("inspect_structure heightmap reads a site, including water, empty columns and the lowest layer", async (t) => {
+  const { run, file } = await inspection(t);
+  const site = new Structure([4, 5, 3]);
+  site.addBlock([1, 0, 1], "minecraft:gravel");
+  site.addBlock([1, 1, 1], "minecraft:water");
+  site.addBlock([1, 2, 1], "minecraft:water");
+  site.addBlock([1, 3, 1], "minecraft:air");
+  site.addBlock([1, 3, 2], "other:beam");
+  site.addBlock([2, 2, 2], "minecraft:grass_block");
+  site.addBlock([2, 4, 2], "minecraft:oak_leaves");
+  const root = site.toNbt({ dataVersion: 3955 });
+  const origin = [-9, -4, 15];
+  root.set("pi_site", new NbtString(JSON.stringify({ origin })));
+  const bytes = Buffer.from(new NbtFile("", root, "gzip").write());
+  await writeFile(file, bytes);
+  const p = { action: "heightmap", from: [1, 0, 1], to: [2, 4, 2] };
+  const r = await run(p);
+  assert.equal(r.count, 3);
+  assert.deepEqual(r.heightmap.origin, origin);
+  assert.deepEqual(r.heightmap.from, p.from);
+  assert.deepEqual(r.heightmap.to, p.to);
+  assert.deepEqual(r.heightmap.heights, [
+    [2, null],
+    [3, 4],
+  ]);
+  assert.deepEqual(r.heightmap.blocks, [
+    ["minecraft:water", null],
+    ["other:beam", "minecraft:oak_leaves"],
+  ]);
+  assert.match(r.message, /^PASS/);
+  assert.match(r.message, /-9,-4,15/);
+  assert.match(r.message, /minecraft:water/);
+  const ground = await run({ ...p, ignore: ["water", "minecraft:oak_leaves"] });
+  assert.deepEqual(ground.heightmap.heights, [
+    [0, null],
+    [3, 2],
+  ]);
+  assert.equal(ground.heightmap.blocks[0][0], "minecraft:gravel");
+  assert.doesNotMatch(ground.message, /minecraft:water/);
+  const empty = await run({
+    ...p,
+    from: [1, 1, 1],
+    to: [2, 1, 1],
+    ignore: ["water"],
+  });
+  assert.equal(empty.count, 0);
+  assert.deepEqual(empty.heightmap.heights, [[null, null]]);
+  assert.match(empty.message, /^PASS/);
+  assert.deepEqual(await readFile(file), bytes);
+});
+test("inspect_structure heightmap accepts ordinary NBT and preserves local bounds", async (t) => {
+  const { run } = await inspection(t);
+  const action = "heightmap";
+  const { heightmap, count } = await run({ action });
+  assert.equal(count, 2);
+  assert.equal(heightmap.origin, undefined);
+  assert.deepEqual(heightmap.from, [0, 0, 0]);
+  assert.deepEqual(heightmap.to, [3, 4, 2]);
+  assert.equal(heightmap.heights[1][1], 3);
+  assert.equal(heightmap.blocks[1][1], "minecraft:ladder");
+  assert.equal(heightmap.heights[0][0], null);
+  const clipped = await run({ action, from: [1, 0, 1], to: [1, 2, 1] });
+  assert.deepEqual(clipped.heightmap.heights, [[2]]);
+  await assert.rejects(
+    run({ action, from: [2, 1, 1], to: [1, 3, 1] }),
+    /STRUCTURE_RANGE/,
+  );
+});
+test("heightmap keeps every column in Code Mode when the text preview is truncated", async (t) => {
+  const { run, file } = await inspection(t);
+  const site = new Structure([160, 1, 160]);
+  site.addBlock([159, 0, 159], "minecraft:sand");
+  await writeFile(file, site.writeNbt({ dataVersion: 3955 }));
+  const r = await run({ action: "heightmap" });
+  assert.equal(r.count, 1);
+  assert.equal(r.heightmap.blocks[159][159], "minecraft:sand");
+  assert.equal(r.heightmap.heights[159][159], 0);
+  assert.match(r.message, /Truncated/);
+  assert.ok(Buffer.byteLength(r.message) < 50000);
+});
 test("inspect_structure reads multiple routes from the current NBT without editing it", async (t) => {
   const { run, file } = await inspection(t);
   const s = new Structure([5, 6, 1]);

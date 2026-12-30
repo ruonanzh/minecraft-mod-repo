@@ -125,6 +125,13 @@ type Data = {
   materials?: Record<string, number>;
   blockEntities?: number;
   runs?: { from: number[]; to: number[]; state: string }[];
+  heightmap?: {
+    from: number[];
+    to: number[];
+    origin?: number[];
+    heights: (number | null)[][];
+    blocks: (string | null)[][];
+  };
   shown?: number;
   grid?: {
     columns: string;
@@ -161,6 +168,7 @@ export async function inspectData(
     runs,
     shown,
     grid,
+    heightmap,
     issue,
     reason,
     access,
@@ -193,6 +201,7 @@ export async function inspectData(
     runs,
     shown,
     grid,
+    heightmap,
     issue,
     reason,
     access,

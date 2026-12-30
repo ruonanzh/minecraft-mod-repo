@@ -12,11 +12,12 @@ export default function register(pi: ExtensionAPI) {
     name: "inspect_structure",
     label: "Inspect structure",
     description:
-      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Estimate walking routes between foot positions.",
+      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read surface heights and block IDs. Estimate walking routes between foot positions.",
     promptSnippet:
-      "Read material counts, block positions, states and slices from a structure NBT. Estimate walking routes between foot positions.",
+      "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions.",
     promptGuidelines: [
       "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are zero-based [x, y, z].",
+      "For inspect_structure, heightmap returns local heights and block IDs by row. Use ignore to skip blocks such as water.",
       "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
       "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode use text(result.message).",
     ],
@@ -30,13 +31,20 @@ export default function register(pi: ExtensionAPI) {
             Type.Literal("summary"),
             Type.Literal("query"),
             Type.Literal("slice"),
+            Type.Literal("heightmap"),
             Type.Literal("reachability"),
           ],
           {
             description:
-              "Default summary. Query groups identical adjacent blocks. Slice takes axis and at. Reachability takes start and targets.",
+              "Optional. Defaults to summary. Query groups identical adjacent blocks. Slice takes axis and at. Heightmap reads the highest remaining block in each column. Reachability takes start and targets.",
           },
         ),
+      ),
+      ignore: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "Optional. Block IDs to skip for heightmap, with or without the minecraft: prefix. Defaults to skipping only air.",
+        }),
       ),
       start: xyz(
         "Required for reachability. Starting foot position [x, y, z] above the floor.",
@@ -87,6 +95,19 @@ export default function register(pi: ExtensionAPI) {
         message: Type.String(),
         count: Type.Integer(),
         size: Type.Array(Type.Integer()),
+        heightmap: Type.Optional(
+          Type.Object({
+            from: Type.Array(Type.Integer()),
+            to: Type.Array(Type.Integer()),
+            origin: Type.Optional(Type.Array(Type.Integer())),
+            heights: Type.Array(
+              Type.Array(Type.Union([Type.Integer(), Type.Null()])),
+            ),
+            blocks: Type.Array(
+              Type.Array(Type.Union([Type.String(), Type.Null()])),
+            ),
+          }),
+        ),
         reachableCount: Type.Optional(Type.Integer()),
         targets: Type.Optional(
           Type.Array(
@@ -117,8 +138,17 @@ export default function register(pi: ExtensionAPI) {
     async execute(_id, p, signal, _u, ctx) {
       signal?.throwIfAborted();
       const data = await inspectData(ctx, p);
-      const { size, count, materials, missing, grid, runs, shown, issue } =
-        data;
+      const {
+        size,
+        count,
+        materials,
+        missing,
+        grid,
+        runs,
+        shown,
+        issue,
+        heightmap,
+      } = data;
       if (issue === "REACHABILITY")
         throw Error("STRUCTURE_REACHABILITY: " + data.reason);
       if (data.access) {
@@ -187,13 +217,47 @@ export default function register(pi: ExtensionAPI) {
       const lines = [
         "PASS | " +
           count +
-          " records | " +
+          (heightmap ? " nonempty columns | " : " records | ") +
           data.input +
           " | " +
           size.join("x") +
           plane,
       ];
-      if (materials) {
+      if (heightmap) {
+        const { from, to, origin, heights, blocks } = heightmap;
+        const codes = new Map<string, string>();
+        const rows = heights.map((row, z) => {
+          const cells = row.map((y, x) => {
+            const id = blocks[z][x];
+            if (id === null) return ".";
+            if (!codes.has(id)) {
+              const i = codes.size;
+              codes.set(
+                id,
+                String.fromCharCode(65 + (i % 26)) +
+                  (i < 26 ? "" : Math.floor(i / 26)),
+              );
+            }
+            return String(y) + codes.get(id);
+          });
+          return "z=" + (from[2] + z) + " " + cells.join(" ");
+        });
+        lines.push(
+          "Local [" +
+            from +
+            "] to [" +
+            to +
+            "] | X increases across each row. Cells show Y and block code. . = empty",
+        );
+        if (origin)
+          lines.push(
+            "World origin [" +
+              origin +
+              "] | Add the origin to local coordinates.",
+          );
+        for (const [id, code] of codes) lines.push(code + " = " + id);
+        for (const row of rows) lines.push(row);
+      } else if (materials) {
         lines.push(
           Object.keys(materials).length +
             " materials | " +
@@ -258,6 +322,7 @@ export default function register(pi: ExtensionAPI) {
         }),
         ...(runs && { runs, shown: shown ?? 0 }),
         ...(grid && { grid }),
+        ...(heightmap && { heightmap }),
       };
       return {
         content: [{ type: "text" as const, text: message }],

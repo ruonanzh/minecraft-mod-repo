@@ -44,7 +44,7 @@ Describe what changed, how to use it and what stayed the same. Include only rele
 | Structures | Interactive structure card and finished NBT. |
 | Verification | Observed effects, relevant screenshots and unchecked behavior. Distinguish previews, isolated tests, installation, loading and play. |
 
-Include the installation outcome when requested. Leave a field for the player's next change.
+Leave a field for the player's next change.
 Use localized labels. Embed images or link local PNGs and files relative to the page in `.preview/`.
 
 ```html

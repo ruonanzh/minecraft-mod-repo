@@ -149,4 +149,3 @@ Identify the target world before changing its files.
 Explain potential block replacement before placing a structure.
 
 Report installation, import, loading and gameplay results separately.
-Include the outcome on the result page when applicable.

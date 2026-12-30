@@ -19,7 +19,9 @@ description: "Use before every player reply or mod page, including questions, de
 
 ## Show the work in chat
 
-For a completed mod or revision, link the result page in the final reply. This also applies when the player requested installation with the work.
+If one sentence fully answers the request, reply in chat. No Mod Page is needed.
+
+For a completed mod or revision, link the result page in the final reply.
 Explain the effect, how to use it and any limits. Link the editable files directly, including recipe and model JSON when relevant.
 Show finished artwork inline with its Art Card link in the same message. Use the links from the tool result.
 Use the player's language for all labels and the actual workspace paths. For example:

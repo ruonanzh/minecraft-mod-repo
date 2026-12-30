@@ -40,13 +40,14 @@ assert.doesNotMatch(readFileSync("AGENTS.md", "utf8"), /^## Rules|proposal|confi
 assert.match(page, /## Read feedback and revise[\s\S]+pi-page-feedback[\s\S]+same page/);
 assert.match(page, /\.preview\/.+\.modpage\.html/);
 const installer = skill("mod-installer");
-assert.match(installer, /installation or uninstallation (only|alone).+other file changes.+report in text only/i);
-assert.match(installer, /install_mod.+receipt.+other files unchanged/);
+assert.match(installer, /install_mod.+main JAR.+receipt/i);
+assert.doesNotMatch(installer, /report in text only/i);
 assert.doesNotMatch(installer, /result page|mod-page/i);
 assert.match(creator, /result page.+mod-page/i);
 assert.match(page, /Art Card/i);
 assert.match(page, /recipe\/.+\.json/i);
 const speech = skill("how-to-speak");
+assert.match(speech, /one sentence.+reply in chat.+no mod page/i);
 assert.match(speech, /result page.+final reply|final reply.+result page/i);
 assert.match(speech, /!\[.+?\]\(your_mods\/.+\.png\)\s+\[.+?\]\(your_mods\/.+\.modpage\.html\)/);
 assert.match(skill("how-to-speak"), /Isolated client[\s\S]+multiplayer/);

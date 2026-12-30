@@ -30,7 +30,6 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 - Use `api.heightmap` to store and query [ground heights](../../../docs/structure/terrain.md). Choose your own terrain generation algorithm.
   Use `map.get` and `map.set` for individual columns, `map.flatten` for building sites and `api.placeOnTerrain` for foundations.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
-- See the [building examples](../../../reference/INDEX.md#buildings) for a hillside villa, an island lighthouse and a floating forge.
 
 Use `find_game_asset` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.
 
@@ -39,6 +38,17 @@ Use `find_game_asset` with `block_states` to check vanilla block properties and 
 ```json
 {"action":"block_states","queries":["oak_stairs","chest"]}
 ```
+
+## Building examples
+
+Choose a relevant example when it helps with the design or implementation.
+
+- [Hillside Villa](../../../reference/structure/hillside-villa.mjs) — Modern architecture, offset floors, furnished interiors, hillside landscaping and an infinity pool.
+- [Island Lighthouse](../../../reference/structure/island-lighthouse.mjs) — Coastal terrain, tapered towers, winding paths, reefs and connected buildings.
+- [Celestial Forge](../../../reference/structure/celestial-forge.mjs) — Large fantasy structures, procedural geometry, reusable parts, local coordinates and terrain placement.
+
+See the [reference index](../../../reference/INDEX.md#buildings) for previews and source files.
+Study the relevant sections and adapt the ideas to the player's request.
 
 ## Review and delivery
 

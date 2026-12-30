@@ -12,6 +12,9 @@ test("behavior independently checks values and binds all requested checks to thi
     runId: "run-12345678",
     control: "normal",
     checks: ["before", "after"],
+    worldPreset: "normal",
+    seed: "-9223372036854775808",
+    generateStructures: true,
     jar: "x.jar",
     version: "1",
     sha256: hash,
@@ -59,6 +62,20 @@ test("behavior independently checks values and binds all requested checks to thi
   const warm = () =>
     verify(folder, input, { ...input, exit: 0, clientRun }, read);
   assert.equal(warm().status, "PASS");
+  for (const [key, other] of Object.entries({
+    worldPreset: "flat",
+    seed: "314159",
+    generateStructures: false,
+  })) {
+    report[key] = other;
+    assert.throws(warm, /EVIDENCE_CHANGED/);
+    report[key] = input[key];
+  }
+  input.generateStructures = report.generateStructures = false;
+  const control = warm();
+  assert.equal(control.generateStructures, false);
+  assert.equal(control.worldPreset, "normal");
+  assert.equal(control.seed, "-9223372036854775808");
   report.loadedFrom = path.resolve(
     folder,
     "../../",

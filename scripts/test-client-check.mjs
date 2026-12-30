@@ -140,6 +140,9 @@ test("behavior requires distinct named checks and rejects mixed plans", () => {
   assert.deepEqual(scenario([...base, ...checks]), {
     id: "behavior",
     checks: ["before", "after.count"],
+    worldPreset: "flat",
+    seed: "314159",
+    generateStructures: false,
   });
   for (const extra of [
     [],
@@ -149,6 +152,51 @@ test("behavior requires distinct named checks and rejects mixed plans", () => {
     [...checks, ...base],
   ])
     assert.throws(() => scenario([...base, ...extra]));
+});
+test("behavior can select a fresh normal or flat world with an exact Java seed", () => {
+  const base = ["--scenario", "behavior", "--check", "site"];
+  const preset = (...options) => scenario([...base, ...options]);
+  assert.deepEqual(preset("--world", "normal", "--seed", "123"), {
+    id: "behavior",
+    checks: ["site"],
+    worldPreset: "normal",
+    seed: "123",
+    generateStructures: true,
+  });
+  const control = preset(
+    "--no-structures",
+    "--seed",
+    "123",
+    "--world",
+    "normal",
+  );
+  assert.equal(control.generateStructures, false);
+  assert.equal(control.worldPreset, "normal");
+  assert.equal(control.seed, "123");
+  assert.equal(preset("--no-structures").generateStructures, false);
+  assert.throws(() => preset("--no-structures", "--no-structures"));
+  assert.equal(preset("--world", "normal").seed, "314159");
+  assert.equal(preset("--seed", "0").worldPreset, "flat");
+  assert.equal(preset("--seed=-123", "--world=normal").seed, "-123");
+  for (const seed of ["0", "-9223372036854775808", "9223372036854775807"])
+    assert.equal(preset("--seed", seed, "--world", "flat").seed, seed);
+  for (const seed of [
+    "",
+    "1.5",
+    "0x2",
+    "9223372036854775808",
+    "-9223372036854775809",
+  ])
+    assert.throws(() => preset("--seed", seed), /INVALID_SEED/);
+  assert.throws(() => preset("--world", "bogus"), /INVALID_WORLD/);
+  assert.throws(() => preset("--world", "normal", "--world", "flat"));
+  assert.throws(() => preset("--seed", "1", "--seed", "2"));
+  assert.throws(() => preset("--seed=1", "--seed=2"));
+  assert.throws(() => preset("--world=normal", "--world=flat"));
+  assert.throws(() => scenario([...args, "15", "--world", "normal"]));
+  assert.throws(() =>
+    scenario(["--scenario", "title-clock", "--label", "x", "--seed", "2"]),
+  );
 });
 test("installation binds the current behavior, required checks and latest run", async (t) => {
   const { project } = await import("./mod-artifact-fixture.mjs");
@@ -315,14 +363,39 @@ test("installation binds the current behavior, required checks and latest run", 
   save("plan", { ...request, toolsSha256: "changed" });
   await assert.rejects(evidence.verifiedRun(root, sha256), /STALE_TEST_PLAN/);
   save("plan", request);
+  const normal = ["--world", "normal", "--seed", "123"];
+  for (const [suffix, flags, enabled] of [
+    ["1", normal, true],
+    ["2", [...normal, "--no-structures"], false],
+    ["3", [], false],
+  ]) {
+    const round = "20261215T171532777Z-0000000" + suffix;
+    const folder = path.join(runs, round);
+    const sameChecks = [...args, ...flags];
+    make(round, sameChecks, source, path.join(folder, "client"));
+    const plan = await evidence.testPlan(root, round, sameChecks);
+    fs.writeFileSync(path.join(folder, "plan.json"), JSON.stringify(plan));
+    const { client } = await evidence.summarize(root, plan);
+    assert.equal(client.generateStructures, enabled);
+    assert.equal(client.worldPreset, flags.length ? "normal" : "flat");
+    assert.equal(client.seed, flags.length ? "123" : "314159");
+  }
   const nextId = "20261215T171532778Z-00000000";
   const hidden = await evidence.testPlan(root, nextId, [
     "--client",
     "--offline",
+    "--world",
+    "normal",
+    "--seed",
+    "-5678901234567890123",
+    "--no-structures",
     ...args.slice(2),
     "--check",
     "extra",
   ]);
+  assert.equal(hidden.client.scenario.worldPreset, "normal");
+  assert.equal(hidden.client.scenario.seed, "-5678901234567890123");
+  assert.equal(hidden.client.scenario.generateStructures, false);
   const nextDir = path.join(runs, nextId);
   fs.mkdirSync(nextDir);
   fs.writeFileSync(path.join(nextDir, "plan.json"), JSON.stringify(hidden));

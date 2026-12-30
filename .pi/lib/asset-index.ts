@@ -327,6 +327,10 @@ function index(zip: Archive, version: string) {
     return {
       version,
       chinese: !!zh,
+      structureNames: (key: string) =>
+        ["filled_map." + key, "biome.minecraft." + key]
+          .flatMap((id) => [en[id], zh?.[id]])
+          .filter((name): name is string => typeof name === "string"),
       info,
       search,
       searchModels,
@@ -349,5 +353,9 @@ export function vanillaAssets(cwd: string) {
       localized: index(openZip(v.clientJar), binding.minecraftVersion),
     };
   const id = (v.manifest.assetIndex as { id?: string } | undefined)?.id;
-  return cache.localized(chinese(binding.launcherRoot, id));
+  return {
+    ...cache.localized(chinese(binding.launcherRoot, id)),
+    clientJar: v.clientJar,
+    clientId: v.client.sha1,
+  };
 }

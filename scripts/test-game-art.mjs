@@ -44,7 +44,7 @@ function put(f, b) {
   fs.mkdirSync(dirname(f), { recursive: true });
   fs.writeFileSync(f, b);
 }
-async function setup(t, kind = "find", extra = {}) {
+async function setup(t, kind = "find", extra = {}, data = {}) {
   const cwd = fs.mkdtempSync(join(tmpdir(), "mc-art-index-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const mod = join(cwd, "your_mods/demo"),
@@ -130,11 +130,12 @@ async function setup(t, kind = "find", extra = {}) {
     }),
     ...extra,
   };
-  const jar = zip(
-    Object.fromEntries(
+  const jar = zip({
+    ...Object.fromEntries(
       Object.entries(parts).map(([k, v]) => ["assets/minecraft/" + k, v]),
     ),
-  );
+    ...data,
+  });
   put(join(root, "launcher_profiles.json"), '{"profiles":{}}');
   const version = join(root, "versions", base, base);
   put(version + ".jar", jar);
@@ -180,12 +181,182 @@ async function setup(t, kind = "find", extra = {}) {
     cwd,
     mod,
     parts,
+    ctx,
     language,
     run,
     empty: { cwd, sessionManager: { getEntries: () => [] } },
     read: (f) => decodePng(fs.readFileSync(join(mod, f))).rgba,
   };
 }
+async function templates(t) {
+  const { Structure, NbtList, NbtFile, NbtCompound, NbtString } =
+    await import("../vendor/structure/lodestone.mjs");
+  function part(name) {
+    const s = new Structure([1, 2, 1]);
+    s.addBlock([0, 0, 0], "minecraft:" + name);
+    return s.toNbt({ dataVersion: 3955 });
+  }
+  const hull = part("red_wool");
+  hull.set(
+    "palettes",
+    new NbtList([
+      hull.getList("palette"),
+      part("gold_block").getList("palette"),
+    ]),
+  );
+  hull.delete("palette");
+  const compress = (root) => Buffer.from(new NbtFile("", root, "gzip").write());
+  const original = compress(hull);
+  const start = part("jigsaw");
+  const metadata = new NbtCompound();
+  metadata.set("pool", new NbtString("minecraft:pillager_outpost/towers"));
+  start.getList("blocks").get(0).set("nbt", metadata);
+  const fixture = await setup(
+    t,
+    "find",
+    {},
+    {
+      "data/minecraft/structure/shipwreck/with_mast.nbt": original,
+      "data/minecraft/structure/pillager_outpost/base_plate.nbt":
+        compress(start),
+      "data/minecraft/structure/village/desert/houses/desert_small_house_1.nbt":
+        compress(part("sandstone")),
+      "data/minecraft/structure/pillager_outpost/watchtower.nbt": compress(
+        part("oak_planks"),
+      ),
+      "data/minecraft/worldgen/template_pool/pillager_outpost/towers.json":
+        JSON.stringify({
+          elements: [
+            {
+              element: {
+                elements: [
+                  { location: "minecraft:pillager_outpost/watchtower" },
+                ],
+              },
+            },
+          ],
+        }),
+    },
+  );
+  return { ...fixture, original };
+}
+
+test("search_structure ranks visible parts across terms, lists pools and preserves empty starts in text", async (t) => {
+  const { run, empty } = await templates(t);
+  const action = "search_structure";
+  const a = await run(
+    { action, queries: ["哨站", "shipwreck", "沉船"], limit: 2 },
+    empty,
+  );
+  const { items, message, image } = a.structuredContent;
+  assert.equal(a.content[0].text, message);
+  assert.equal(a.content[1].data, image.data);
+  assert.ok(decodePng(Buffer.from(image.data, "base64")).width >= 512);
+  assert.equal(items.length, 2);
+  const tower = items.find((i) => i.key === "pillager_outpost/watchtower");
+  assert.deepEqual(tower.pools, ["minecraft:pillager_outpost/towers"]);
+  assert.equal(items.find((i) => i.key.startsWith("shipwreck/")).palettes, 2);
+  const b = await run(
+    { action, query: "minecraft:pillager_outpost/base_plate", preview: false },
+    empty,
+  );
+  assert.equal(b.content.length, 1);
+  assert.equal(b.details.items[0].jigsaw, true);
+  assert.equal(b.details.items[0].visible, false);
+  assert.deepEqual(b.details.items[0].size, [1, 2, 1]);
+  const via = await run(
+    { action, query: "pillager_outpost/base_plate" },
+    empty,
+  );
+  assert.equal(via.details.items[0].via, "pillager_outpost/base_plate");
+  assert.equal(via.details.items[0].key, tower.key);
+  const desert = await run(
+    { action, query: "沙漠村庄", preview: false },
+    empty,
+  );
+  assert.equal(
+    desert.details.items[0]?.key,
+    "village/desert/houses/desert_small_house_1",
+  );
+  const c = await run({ action, query: "nonexistent/no/such/key" }, empty);
+  assert.deepEqual(c.details.items, []);
+  await assert.rejects(
+    run({ action, query: "shipwreck", palette: 2 }),
+    /STRUCTURE_PALETTE.*0.*1/,
+  );
+});
+
+test("inspect_structure reads the requested palette before returning materials", async (t) => {
+  const { ctx, mod, original } = await templates(t);
+  fs.writeFileSync(join(mod, "boat.nbt"), original);
+  let tool;
+  (await importTestExtension("../.pi/extensions/inspect-structure.ts")).default(
+    { registerTool: (x) => (tool = x) },
+  );
+  const result = await tool.execute(
+    "inspect",
+    { input: "boat.nbt", palette: 1 },
+    undefined,
+    undefined,
+    ctx,
+  );
+  assert.deepEqual(result.structuredContent.materials, {
+    "minecraft:gold_block": 1,
+  });
+});
+
+test("extract_structure preserves bytes, checks the complete selection and protects edits", async (t) => {
+  const { run, cwd, original, mod, ctx } = await templates(t);
+  const action = "extract_structure",
+    key = "minecraft:shipwreck/with_mast";
+  await assert.rejects(
+    run({ action, keys: [key, "../escape"] }),
+    /STRUCTURE_KEY/,
+  );
+  assert.ok(!fs.existsSync(join(mod, ".preview")));
+  const a = await run({ action, keys: [key, "pillager_outpost/watchtower"] });
+  assert.equal(a.details.items.length, 2);
+  const input = a.structuredContent.items[0].path;
+  assert.ok(a.structuredContent.message.includes(input));
+  assert.match(a.structuredContent.message, /palettes=2.*cacheHit=false/);
+  assert.equal(a.content[0].text, a.structuredContent.message);
+  assert.match(
+    input,
+    /\.preview\/vanilla\/1\.21\.1\/data\/minecraft\/structure\/shipwreck\/with_mast\.nbt$/,
+  );
+  assert.equal((await run({ action, key })).details.items[0].cacheHit, true);
+  const tool = async (name, p) => {
+    const ext = await importTestExtension("../.pi/extensions/" + name + ".ts");
+    let tool;
+    ext.default({ registerTool: (x) => (tool = x) });
+    return (
+      await tool.execute("test", { input, ...p }, undefined, undefined, ctx)
+    ).structuredContent;
+  };
+  assert.equal(
+    (await tool("inspect-structure", {})).materials["minecraft:red_wool"],
+    1,
+  );
+  assert.equal(
+    (await tool("inspect-structure", { palette: 1 })).materials[
+      "minecraft:gold_block"
+    ],
+    1,
+  );
+  await assert.rejects(
+    tool("inspect-structure", { palette: 2 }),
+    /STRUCTURE_PALETTE.*0.*1/,
+  );
+  const red = await tool("preview-structure", {});
+  const gold = await tool("preview-structure", { palette: 1 });
+  assert.ok(red.image && gold.image && red.image.data !== gold.image.data);
+  const file = join(cwd, input);
+  assert.deepEqual(fs.readFileSync(file), original);
+  fs.writeFileSync(file, "edits");
+  await assert.rejects(run({ action, key }), /ASSET_CONFLICT/);
+  assert.equal(fs.readFileSync(file, "utf8"), "edits");
+});
+
 // Replace only the Java invocation. Keep launcher discovery, indexing and previews real.
 async function blockFixture(t) {
   const fixture = await setup(t);

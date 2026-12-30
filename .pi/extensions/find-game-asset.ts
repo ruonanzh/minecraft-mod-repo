@@ -16,6 +16,8 @@ import {
 } from "../lib/block-states.ts";
 import { mergeHits } from "../lib/asset-search.ts";
 import { comparison } from "../lib/asset-sheet.ts";
+import { paletteParameter } from "../lib/structure-options.ts";
+import { searchStructures, selectTemplates } from "../lib/structure-search.ts";
 import { decodePng } from "../lib/png.ts";
 import {
   renderStaticModel,
@@ -238,21 +240,25 @@ async function lookupStates(
 export default function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: "find_game_asset",
-    label: "Find Minecraft textures, models and block states",
+    label:
+      "Find Minecraft textures, models, structure templates and block states",
     description:
-      "Search vanilla textures and models by Chinese name, English name or resource key. Preview static models or extract their JSON files and textures. Look up vanilla block properties and defaults by ID.",
+      "Search vanilla textures, models and structure templates by name or resource key. Preview and extract original assets. Look up vanilla block properties and defaults by ID.",
     promptSnippet:
-      "Find, preview and extract vanilla textures and models. Look up vanilla block properties and defaults by ID.",
+      "Find, preview and extract vanilla textures, models and structure templates. Look up vanilla block properties and defaults by ID.",
     promptGuidelines: [
       "For find_game_asset, block_states lists allowed values and defaults from the local game. The first lookup builds a local index automatically. Pass a block ID in query or several IDs in queries.",
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
-      "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch and extract_model write to .preview/vanilla/ in the bound mod.",
+      "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
+      "Use find_game_asset with search_structure to compare vanilla building parts by name or key. Use extract_structure to copy original NBT files with all palettes.",
     ],
     parameters: Type.Object({
       action: Type.Union([
         Type.Literal("search"),
         Type.Literal("block_states"),
         Type.Literal("search_model"),
+        Type.Literal("search_structure"),
+        Type.Literal("extract_structure"),
         Type.Literal("preview_model"),
         Type.Literal("extract_model"),
         Type.Literal("info"),
@@ -270,9 +276,10 @@ export default function register(pi: ExtensionAPI) {
       queries: Type.Optional(
         Type.Array(Type.String(), {
           description:
-            "Block IDs for block_states, or terms for search or search_model. Each search term contributes its best match before ranking.",
+            "Block IDs for block_states, or terms for search, search_model or search_structure. Each search term contributes its best match before ranking.",
         }),
       ),
+      palette: paletteParameter,
       preview: Type.Optional(
         Type.Boolean({
           description:
@@ -284,7 +291,7 @@ export default function register(pi: ExtensionAPI) {
           minimum: 1,
           maximum: 20,
           description:
-            "Search previews default to 12 textures or 6 models. Up to 12 with a preview or 20 with preview disabled.",
+            "Search previews default to 12 textures, 6 models or 4 structures. Up to 12 with a preview or 20 with preview disabled.",
         }),
       ),
       type: Type.Optional(
@@ -296,7 +303,7 @@ export default function register(pi: ExtensionAPI) {
       key: Type.Optional(
         Type.String({
           description:
-            "Texture key for info or extract. Model or block state key for model, preview_model or extract_model.",
+            "Texture key for info or extract. Model or block state key for model, preview_model or extract_model. Template key for extract_structure.",
         }),
       ),
       keys: Type.Optional(
@@ -304,7 +311,7 @@ export default function register(pi: ExtensionAPI) {
           minItems: 1,
           maxItems: 200,
           description:
-            "Preview up to 12 numbered textures or batch extract up to 200.",
+            "Preview up to 12 numbered textures or batch extract up to 200 textures or structure templates.",
         }),
       ),
     }),
@@ -350,7 +357,9 @@ export default function register(pi: ExtensionAPI) {
         ? "Local vanilla textures and models."
         : "No local Simplified Chinese names. Search by English name or resource key.";
       const head = { status: "PASS", message, version, chinese };
-      const searching = p.action === "search" || p.action === "search_model";
+      const structures = p.action === "search_structure";
+      const searching =
+        p.action === "search" || p.action === "search_model" || structures;
       let image: ReturnType<typeof comparison> | undefined;
       const data = async () => {
         if (searching) {
@@ -365,7 +374,8 @@ export default function register(pi: ExtensionAPI) {
             throw Error("SEARCH_REQUIRED: Supply query, queries or type.");
           const models = p.action === "search_model";
           const preview = p.preview !== false;
-          const limit = p.limit ?? (preview ? (models ? 6 : 12) : 20);
+          const limit =
+            p.limit ?? (preview ? (structures ? 4 : models ? 6 : 12) : 20);
           const max = preview ? 12 : 20;
           if (!Number.isInteger(limit) || limit < 1 || limit > max)
             throw Error(
@@ -375,6 +385,19 @@ export default function register(pi: ExtensionAPI) {
                   ? ". Set preview to false for up to 20 results."
                   : "."),
             );
+          if (structures) {
+            const result = await searchStructures(
+              ctx,
+              catalog,
+              ids,
+              limit,
+              preview,
+              p.palette,
+              signal,
+            );
+            image = result.image;
+            return { ...head, ...result.details };
+          }
           const items = candidates(
             catalog,
             terms.length ? terms : [""],
@@ -416,6 +439,41 @@ export default function register(pi: ExtensionAPI) {
             }
           }
           return { ...head, items, message: lines.join("\n") };
+        }
+        if (p.action === "extract_structure") {
+          const parts = await selectTemplates(
+            catalog,
+            p.keys ?? (p.key ? [p.key] : []),
+          );
+          const saved = await extract(
+            ctx,
+            catalog,
+            parts.map(({ key }) => "data/minecraft/structure/" + key + ".nbt"),
+            true,
+            signal,
+          );
+          return {
+            ...head,
+            message: [
+              "PASS | Minecraft " +
+                version +
+                " | Original structure templates with all palettes.",
+              ...saved.map(
+                ({ path, cacheHit }, i) =>
+                  path +
+                  " | palettes=" +
+                  parts[i].palettes +
+                  " | cacheHit=" +
+                  cacheHit,
+              ),
+            ].join("\n"),
+            items: parts.map(({ key, palettes, size }, i) => ({
+              key,
+              palettes,
+              size,
+              ...saved[i],
+            })),
+          };
         }
         if (p.action === "preview_model" || p.action === "extract_model") {
           const key = assetKey(p.key ?? "");
@@ -557,9 +615,10 @@ export default function register(pi: ExtensionAPI) {
       const content = [
         {
           type: "text" as const,
-          text: searching
-            ? details.message
-            : details.status + " " + JSON.stringify(details),
+          text:
+            searching || p.action === "extract_structure"
+              ? details.message
+              : details.status + " " + JSON.stringify(details),
         },
         ...(image ? [image] : []),
       ];

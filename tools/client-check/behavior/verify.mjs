@@ -88,6 +88,8 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   assert.equal(report.minecraft, minecraft);
   assert.equal(report.neoforge, neoforge);
   assert.equal(report.world, "Check-" + input.runId.slice(-8));
+  for (const key of ["worldPreset", "seed", "generateStructures"])
+    assert.equal(report[key], input[key], "EVIDENCE_CHANGED");
   assert(
     read("saves/" + report.world + "/level.dat", null).length > 128,
     "SAVE_MISSING",
@@ -141,6 +143,9 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   return {
     ...context,
     status: "PASS",
+    worldPreset: report.worldPreset,
+    seed: report.seed,
+    generateStructures: report.generateStructures,
     sessions: report.sessions,
     checks: report.checks,
     frames: report.frames.map((f) => f.png),

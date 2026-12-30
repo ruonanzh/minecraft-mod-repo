@@ -1,4 +1,10 @@
 import { Type } from "typebox";
+export const paletteParameter = Type.Optional(
+  Type.Integer({
+    minimum: 0,
+    description: "Zero-based palette index for a structure template. Defaults to 0.",
+  }),
+);
 export const siteParameters = {
   terrain: Type.Optional(
     Type.String({

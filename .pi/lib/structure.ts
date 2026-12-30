@@ -59,11 +59,16 @@ export async function structurePaths(ctx: ExtensionContext) {
   }
   return { workspace, mod, display, file };
 }
+export function paletteError(count: number) {
+  return Error("STRUCTURE_PALETTE: Use a palette index from 0 to " + (count - 1) + ".");
+}
+
 async function readStructure<T>(
   ctx: ExtensionContext,
   input: string,
   options?: object,
   site?: SiteOptions,
+  palette?: number,
 ) {
   const { workspace, mod, display, file } = await structurePaths(ctx);
   const src = file(input, ".nbt");
@@ -99,6 +104,7 @@ async function readStructure<T>(
       inspection: options,
     };
   }
+  if (palette !== undefined) options = { ...options, palette };
   const reader = fileURLToPath(
     new URL("../../tools/structure/read.mjs", import.meta.url),
   );
@@ -110,7 +116,9 @@ async function readStructure<T>(
   const parsed = JSON.parse(stdout) as T & {
     size: number[];
     error?: string;
+    paletteCount?: number;
   };
+  if (parsed.error === "STRUCTURE_PALETTE") throw paletteError(parsed.paletteCount!);
   if (parsed.error === "STRUCTURE_TERRAIN")
     throw Error(
       "STRUCTURE_TERRAIN: Use a terrain NBT from inspect_world extract.",
@@ -128,8 +136,8 @@ async function readStructure<T>(
 export const openStructure = (
   ctx: ExtensionContext,
   input: string,
-  site?: SiteOptions,
-) => readStructure<{ base64: string } & Placement>(ctx, input, undefined, site);
+  site?: SiteOptions & { palette?: number },
+) => readStructure<{ base64: string } & Placement>(ctx, input, undefined, site, site?.palette);
 
 type Data = {
   origin?: number[];
@@ -170,7 +178,7 @@ type Data = {
 
 export async function inspectData(
   ctx: ExtensionContext,
-  { site, ...options }: { input: string; action?: string; site?: SiteOptions },
+  { site, palette, ...options }: { input: string; action?: string; site?: SiteOptions; palette?: number },
 ) {
   const {
     input,
@@ -195,6 +203,7 @@ export async function inspectData(
       action: options.action ?? "summary",
     },
     site,
+    palette,
   );
   let missing: string[] | undefined;
   if (materials) {

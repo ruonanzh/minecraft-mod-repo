@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { siteParameters } from "../lib/structure-options.ts";
+import { paletteParameter, siteParameters } from "../lib/structure-options.ts";
 import { previewStructure, registerPreviewCleanup } from "../lib/structure-preview.ts";
 
 const xyz = (description: string) =>
@@ -22,6 +22,7 @@ export default function (pi: ExtensionAPI) {
       "With terrain, preview_structure returns result.stats and result.changes. Each change has a world pos and before and after block states. Filter changes in Code Mode.",
     ],
     parameters: Type.Object({
+      palette: paletteParameter,
       ...siteParameters,
       input: Type.String({
         description:

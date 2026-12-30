@@ -6,7 +6,9 @@ The runner loads the current main JAR and a separate test helper in an isolated 
 
 ## Isolated client
 
-Use `Behavior.java` for game logic, recipes, controls, screens and rendering. The client opens a fresh flat survival world on peaceful difficulty.
+Use `Behavior.java` for game logic, recipes, controls, screens and rendering. By default, the client opens a fresh flat survival world on peaceful difficulty.
+For natural structures, use `--world normal --seed 123`. Compare the same location with `--no-structures` and the same seed.
+The switch changes the world's structure generation setting. Check the target structure itself to determine whether it generated.
 Each run gets a new test class and save. Static fields in the main mod can persist while the client stays open.
 The [Scenario API](../tools/client-check/world-check/src/main/java/dev/gameragent/checks/Scenario.java) coordinates the render thread and integrated server.
 The following declaration checks only a precondition.
@@ -60,6 +62,7 @@ The top-level `verdict.json` records the result. The `client/` directory keeps t
 In `client/process.json`, `clientRun` identifies the run that started the game. `clientReused` indicates whether the game was already running.
 
 - In `client/`, inspect `report.json` for checks, ticks, sessions and frames. Compare screenshots in `evidence/` with the requested appearance.
+- `worldPreset`, `seed` and `generateStructures` record the world settings from the integrated server. The seed is a decimal string.
 - For input, inspect `inputs` entries for `commandId`, `holdMs`, `pressed`, `released` and `using`. Compare these with the observed effects.
 
 Client tests are optional. A recorded failure blocks installation until the same JAR passes or a corrected build replaces it.

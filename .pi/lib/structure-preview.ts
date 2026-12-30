@@ -35,6 +35,7 @@ export function findBrowser() {
 }
 
 type Options = SiteOptions & {
+  palette?: number;
   input: string;
   out?: string;
   lighting?: string;

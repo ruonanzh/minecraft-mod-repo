@@ -12,8 +12,14 @@ import { verify as world } from "../../tools/client-check/world-check/verify.mjs
 import { verify as menu } from "../../tools/client-check/acceptance/verify.mjs";
 
 export function scenario(args: string[]) {
-  const { values: v } = parseArgs({
-    args,
+  // parseArgs treats a separate negative seed as another option.
+  const parsed = args.slice();
+  const index = parsed.indexOf("--seed");
+  if (index >= 0 && /^-\d/.test(parsed[index + 1]))
+    parsed.splice(index, 2, "--seed=" + parsed[index + 1]);
+  const { values: v, tokens } = parseArgs({
+    args: parsed,
+    tokens: true,
     options: {
       scenario: { type: "string" },
       check: { type: "string", multiple: true },
@@ -21,16 +27,42 @@ export function scenario(args: string[]) {
       block: { type: "string" },
       recipe: { type: "string" },
       light: { type: "string" },
+      world: { type: "string" },
+      seed: { type: "string" },
+      "no-structures": { type: "boolean" },
     },
   });
+  const worldArgs =
+    Number(v.world !== undefined) +
+    Number(v.seed !== undefined) +
+    Number(!!v["no-structures"]);
+  const worldPreset = v.world ?? "flat";
+  if (
+    (worldArgs && v.scenario !== "behavior") ||
+    (worldPreset !== "flat" && worldPreset !== "normal")
+  )
+    throw Error(
+      "INVALID_WORLD: Use --world flat or --world normal with Behavior.java.",
+    );
   if (
     v.scenario === "behavior" &&
     v.check?.length &&
-    args.length === 2 + 2 * v.check.length &&
+    tokens.length === 1 + v.check.length + worldArgs &&
     new Set(v.check).size === v.check.length &&
     v.check.every((name) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name))
-  )
-    return { id: v.scenario, checks: v.check };
+  ) {
+    const rawSeed = v.seed ?? "314159";
+    const seed = /^[+-]?\d+$/.test(rawSeed) ? BigInt(rawSeed) : null;
+    if (seed === null || BigInt.asIntN(64, seed) !== seed)
+      throw Error("INVALID_SEED: Use a signed 64-bit integer for --seed.");
+    return {
+      id: v.scenario,
+      checks: v.check,
+      worldPreset,
+      seed: String(seed),
+      generateStructures: worldPreset === "normal" && !v["no-structures"],
+    };
+  }
   assert(!v.check, "INVALID_ARGUMENTS");
   assert.equal(args.length, Object.keys(v).length * 2, "INVALID_ARGUMENTS");
   if (

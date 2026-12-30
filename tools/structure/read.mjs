@@ -4,6 +4,7 @@ import { NbtFile, Structure } from "../../vendor/structure/lodestone.mjs";
 import { inspect, inspectPlacement } from "./inspect.mjs";
 import { createOverlay } from "./overlay.mjs";
 import { siteFraming } from "./framing.mjs";
+import { selectPalette } from "./palette.mjs";
 
 function siteInfo(root) {
   if (!root.hasString("pi_site")) return;
@@ -64,10 +65,12 @@ async function placement(building, bytes, options) {
   };
 }
 try {
-  const bytes = await readFile(process.argv[2]);
-  const { root } = NbtFile.read(bytes);
-  const structure = Structure.fromNbt(root);
   const options = process.argv[3] && JSON.parse(process.argv[3]);
+  const { root, bytes } = selectPalette(
+    await readFile(process.argv[2]),
+    options?.palette,
+  );
+  const structure = Structure.fromNbt(root);
   const result = options?.action
     ? inspect(structure, options)
     : options?.terrain
@@ -80,7 +83,12 @@ try {
   console.log(
     JSON.stringify({
       error:
-        e.code && !e.code.startsWith("Z_") ? "STRUCTURE_FILE" : "STRUCTURE_NBT",
+        e.message === "STRUCTURE_PALETTE"
+          ? e.message
+          : e.code && !e.code.startsWith("Z_")
+            ? "STRUCTURE_FILE"
+            : "STRUCTURE_NBT",
+      paletteCount: e.count,
     }),
   );
 }

@@ -51,7 +51,8 @@ public final class WorldCheck {
     private static final Vec3 EYE_TARGET = Vec3.atCenterOf(LAMP);
     private static final Vec3 FEET = new Vec3(10.05,80,11.40);
     private static final String[] STAGES = {"00-empty","01-placed-off","02-on","03-off","04-on","05-off"};
-    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light, String id, String behaviorSha256) {}
+    record Plan(String runId, String jar, String sha256, String control, String mod, String block, String recipe, int light, String id, String behaviorSha256,
+                String worldPreset, String seed, boolean generateStructures) {}
     record Sample(String id, boolean lit, int emission, int source, int adjacent,
                   int sky, int adjacentSky, boolean air, String held) {}
     private Scenario scenario;
@@ -198,8 +199,10 @@ public final class WorldCheck {
         var settings=new LevelSettings(worldId,scenario==null?GameType.CREATIVE:GameType.SURVIVAL,false,Difficulty.PEACEFUL,
                 true,rules,WorldDataConfiguration.DEFAULT);
         enter("joining");
-        mc.createWorldOpenFlows().createFreshLevel(worldId,settings,new WorldOptions(314159L,false,false),
-             registries->registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),title);
+        var preset="normal".equals(plan.worldPreset())?WorldPresets.NORMAL:WorldPresets.FLAT;
+        long seed=plan.seed()==null?314159L:Long.parseLong(plan.seed());
+        mc.createWorldOpenFlows().createFreshLevel(worldId,settings,new WorldOptions(seed,plan.generateStructures(),false),
+             registries->registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(preset).createWorldDimensions(),title);
     }
 
     // Only the isolated fixture is built directly. The test target must begin as air.
@@ -371,6 +374,10 @@ public final class WorldCheck {
                 server=mc.getSingleplayerServer();
                 require(server!=null && server.getWorldData().getLevelName().equals(worldId),"NOT_TEST_WORLD");
                 if(scenario!=null){
+                    var options=server.getWorldData().worldGenOptions();
+                    report.put("worldPreset",server.getWorldData().isFlatWorld()?"flat":"normal");
+                    report.put("seed",Long.toString(options.seed()));
+                    report.put("generateStructures",options.generateStructures());
                     enter("behavior");
                     execution=scenario.start(mc,worldId,name->frames.add(picture(mc,name)),report);
                     return;

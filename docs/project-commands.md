@@ -33,6 +33,15 @@ node tools/mod-dev/run.ts test NAME --check ID
 node tools/mod-dev/run.ts test NAME --check ID --check SECOND_ID --offline
 ```
 
+For world generation checks, choose `--world normal` to enable natural structures.
+Add `--no-structures` for a comparison with the same seed and structure generation disabled.
+The defaults are `--world flat` without structures and `--seed 314159`. A seed is a signed 64-bit decimal integer.
+
+```sh
+node tools/mod-dev/run.ts test NAME --check ID --world normal --seed 123
+node tools/mod-dev/run.ts test NAME --check ID --world normal --seed 123 --no-structures
+```
+
 Setup compiles the helper separately. Each test compiles the current `Behavior.java` and loads it with a new class loader.
 The isolated NeoForge client and ModLens connection can stay open for three minutes between tests of the same project.
 Each test opens a new world. A changed main JAR or build environment starts a new client.

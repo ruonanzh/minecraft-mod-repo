@@ -44,6 +44,10 @@ Use `find_game_asset` with `block_states` to check vanilla block properties and 
 
 ### Building examples
 
+For [vanilla references](../../../docs/structure/vanilla.md), use `find_game_asset` with `search_structure`.
+Compare the numbered previews. Use `extract_structure` to inspect the original NBT.
+A template can be one part of a larger building.
+
 Choose a relevant example when it helps with the design or implementation.
 
 - [Hillside Villa](../../../reference/structure/hillside-villa.mjs) — Modern architecture, offset floors, furnished interiors, hillside landscaping and an infinity pool.

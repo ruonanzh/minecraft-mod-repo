@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { inspectData } from "../lib/structure.ts";
-import { siteParameters } from "../lib/structure-options.ts";
+import { paletteParameter, siteParameters } from "../lib/structure-options.ts";
 
 const xyz = (description: string) =>
   Type.Optional(
@@ -27,6 +27,7 @@ export default function register(pi: ExtensionAPI) {
       "For inspect_structure, use result.runs for block ranges and states, result.grid for slices and surface maps and result.materials for counts. See docs/structure/terrain.md for Code Mode examples.",
     ],
     parameters: Type.Object({
+      palette: paletteParameter,
       input: Type.String({
         description: "NBT path relative to the bound mod or workspace root.",
       }),

@@ -24,7 +24,17 @@ function surface(structure, from, to, ignore) {
     heights.push(row);
     blocks.push(ids);
   }
-  return { count, heightmap: { from, to, heights, blocks } };
+  // Project only the selected surface. The legend uses block IDs, not state variants.
+  function* cells() {
+    for (const [z, row] of blocks.entries()) {
+      for (const [x, id] of row.entries()) {
+        if (id !== null)
+          yield { pos: [x + from[0], heights[z][x], z + from[2]], state: id };
+      }
+    }
+  }
+  const grid = sliceGrid(cells(), "y", from, to);
+  return { count, heightmap: { from, to, heights, blocks }, grid };
 }
 
 // Y slices are maps with north at the top. Upright slices start at the highest Y.
@@ -33,7 +43,7 @@ function sliceGrid(blocks, axis, lo, hi) {
     v = axis === "y" ? 2 : 1;
   const w = hi[u] - lo[u] + 1,
     h = hi[v] - lo[v] + 1;
-  // Wide or complex slices still have exact coordinates in the run list.
+  // The caller keeps the full heightmap or the slice runs when the grid cannot fit.
   if (w > 200 || h > 200) return;
   const rows = Array.from({ length: h }, () => Array(w).fill("."));
   const codes = new Map();

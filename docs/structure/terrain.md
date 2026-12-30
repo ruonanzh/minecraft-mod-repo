@@ -39,6 +39,10 @@ Only `map.fill` writes the surface to the scene. A change to the map alone leave
 
 For an [extracted site](world.md#extract-terrain-for-a-project), `result.heightmap.heights[row][column]` gives local Y.
 The same indices in `result.heightmap.blocks` give the block ID. Both values are `null` for an empty column.
+The top-down material map uses one symbol per block ID. A dot marks an empty column.
+`result.grid.legend` and `result.heightmap.blocks` use full IDs such as `minecraft:gravel`.
+The map shows the surface after the same `ignore` filter. Unlike a slice, it groups different states of one block under one symbol.
+The grid supports up to 200 rows, 200 columns and 62 distinct IDs. Larger selections still return both arrays.
 Rows start at `from[2]` and increase along Z. Columns start at `from[0]` and increase along X.
 Add `origin` to the local position for world coordinates. Ordinary structures have no world origin.
 The scan covers only the selected volume. Plants, roofs and leaves can hide the ground.
@@ -46,6 +50,28 @@ The scan covers only the selected volume. Plants, roofs and leaves can hide the 
 ### Code Mode examples
 
 Replace `.preview/site.nbt` with the snapshot path. Each example is independent except for the two calls that share stored maps.
+
+**Read the surface map.** The first symbol represents the local column at `firstColumn` and `firstRow`.
+Use the same row and column indices in `result.heightmap.heights` for local Y.
+
+```js
+const result = await tools.inspect_structure({ input: '.preview/site.nbt', action: 'heightmap' })
+const grid = result.grid
+if (grid) {
+  text({ x: grid.firstColumn, z: grid.firstRow, legend: grid.legend })
+  text(grid.rows.join('\n'))
+} else text(result.message)
+```
+
+**Read adjacent blocks.** One `query` reads the whole region between two inclusive local corners.
+Use `pos` for a single block. This example checks a row at a fixed height, including blocks below the surface.
+
+```js
+const { runs, shown, count } = await tools.inspect_structure({
+  input: '.preview/site.nbt', action: 'query', from: [0, 0, 0], to: [7, 0, 0]
+})
+text({ runs, shown, count })
+```
 
 **Compare surfaces.** Read both maps once and reuse their arrays. This example prints the middle row in world coordinates.
 The second map ignores water. A difference in height alone does not prove that every intervening block contains water.

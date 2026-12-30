@@ -17,12 +17,13 @@ export default function register(pi: ExtensionAPI) {
       "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions.",
     promptGuidelines: [
       "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are zero-based [x, y, z].",
-      "For inspect_structure, heightmap returns local heights and block IDs by row. Use ignore to skip blocks such as water.",
+      "For adjacent blocks, call inspect_structure once with query and inclusive from and to corners. Use pos for one block.",
+      "For inspect_structure, heightmap returns local heights and block IDs by row. Read result.grid.rows and result.grid.legend for a top-down material map when available. Use ignore to skip blocks such as water.",
       "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
       "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode, use text(result.message) for a summary. For analysis, use the structured results from inspect_structure.",
       "For inspect_structure, reuse result.heightmap.heights and result.heightmap.blocks across columns. Add result.heightmap.origin for world coordinates on terrain snapshots.",
       "For inspect_structure, use store and load to reuse small heightmaps or selected rows across Code Mode calls. Refresh them when the snapshot or filters change.",
-      "For inspect_structure, use result.runs for block ranges and states, result.grid for slices and result.materials for counts. See docs/structure/terrain.md for Code Mode examples.",
+      "For inspect_structure, use result.runs for block ranges and states, result.grid for slices and surface maps and result.materials for counts. See docs/structure/terrain.md for Code Mode examples.",
     ],
     parameters: Type.Object({
       input: Type.String({
@@ -233,6 +234,7 @@ export default function register(pi: ExtensionAPI) {
           const cells = row.map((y, x) => {
             const id = blocks[z][x];
             if (id === null) return ".";
+            if (grid) return String(y);
             if (!codes.has(id)) {
               const i = codes.size;
               codes.set(
@@ -250,7 +252,9 @@ export default function register(pi: ExtensionAPI) {
             from +
             "] to [" +
             to +
-            "] | X increases across each row. Cells show Y and block code. . = empty",
+            (grid
+              ? "] | Surface materials. X increases across each row. Z increases down the map. . = empty"
+              : "] | X increases across each row. Cells show Y and block code. . = empty"),
         );
         if (origin)
           lines.push(
@@ -258,7 +262,15 @@ export default function register(pi: ExtensionAPI) {
               origin +
               "] | Add the origin to local coordinates.",
           );
-        for (const [id, code] of codes) lines.push(code + " = " + id);
+        if (grid) {
+          lines.push(
+            ...Object.entries(grid.legend).map(([code, id]) => code + " = " + id),
+            ...grid.rows,
+            "Local heights by row.",
+          );
+        } else {
+          for (const [id, code] of codes) lines.push(code + " = " + id);
+        }
         for (const row of rows) lines.push(row);
       } else if (materials) {
         lines.push(

@@ -124,6 +124,13 @@ test("inspect_structure heightmap reads a site, including water, empty columns a
     ["minecraft:water", null],
     ["other:beam", "minecraft:oak_leaves"],
   ]);
+  assert.deepEqual(r.grid, {
+    columns: "x", firstColumn: 1, vertical: "z", firstRow: 1,
+    rows: ["A.", "BC"],
+    legend: { A: "minecraft:water", B: "other:beam", C: "minecraft:oak_leaves" },
+  });
+  assert.match(r.message, /A = minecraft:water[\s\S]*\nA\.\nBC\n/);
+  assert.match(r.message, /z=1 2 \.\nz=2 3 4/);
   assert.match(r.message, /^PASS/);
   assert.match(r.message, /-9,-4,15/);
   assert.match(r.message, /minecraft:water/);
@@ -133,6 +140,8 @@ test("inspect_structure heightmap reads a site, including water, empty columns a
     [3, 2],
   ]);
   assert.equal(ground.heightmap.blocks[0][0], "minecraft:gravel");
+  assert.equal(ground.grid.legend[ground.grid.rows[0][0]], "minecraft:gravel");
+  assert.equal(ground.grid.legend[ground.grid.rows[1][1]], "minecraft:grass_block");
   assert.doesNotMatch(ground.message, /minecraft:water/);
   const empty = await run({
     ...p,
@@ -142,6 +151,8 @@ test("inspect_structure heightmap reads a site, including water, empty columns a
   });
   assert.equal(empty.count, 0);
   assert.deepEqual(empty.heightmap.heights, [[null, null]]);
+  assert.deepEqual(empty.grid.rows, [".."]);
+  assert.deepEqual(empty.grid.legend, {});
   assert.match(empty.message, /^PASS/);
   assert.deepEqual(await readFile(file), bytes);
 });
@@ -163,6 +174,26 @@ test("inspect_structure heightmap accepts ordinary NBT and preserves local bound
     /STRUCTURE_RANGE/,
   );
 });
+test("heightmap uses one symbol per block ID and keeps the full data beyond grid limits", async (t) => {
+  const { run, file } = await inspection(t);
+  const site = new Structure([201, 2, 1]);
+  site.addBlock([0, 0, 0], "minecraft:oak_log", { axis: "x" });
+  site.addBlock([1, 1, 0], "minecraft:oak_log", { axis: "z" });
+  for (let x = 2; x < 64; x++) site.addBlock([x, 0, 0], "other:tile_" + x);
+  await writeFile(file, site.writeNbt({ dataVersion: 3955 }));
+  const read = (x) => run({ action: "heightmap", to: [x, 1, 0] });
+  const surface = await read(62);
+  assert.equal(surface.grid.rows[0].slice(0, 2), "AA");
+  assert.equal(Object.keys(surface.grid.legend).length, 62);
+  assert.equal(surface.grid.legend.A, "minecraft:oak_log");
+  const dense = await read(63);
+  assert.equal(dense.grid, undefined);
+  assert.match(dense.message, /other:tile_63/);
+  assert.equal(dense.heightmap.blocks[0][63], "other:tile_63");
+  const wide = await run({ action: "heightmap", to: [200, 0, 0], ignore: ["other:tile_63"] });
+  assert.equal(wide.grid, undefined);
+  assert.equal(wide.heightmap.heights[0].length, 201);
+});
 test("heightmap keeps every column in Code Mode when the text preview is truncated", async (t) => {
   const { run, file } = await inspection(t);
   const site = new Structure([160, 1, 160]);
@@ -172,6 +203,7 @@ test("heightmap keeps every column in Code Mode when the text preview is truncat
   assert.equal(r.count, 1);
   assert.equal(r.heightmap.blocks[159][159], "minecraft:sand");
   assert.equal(r.heightmap.heights[159][159], 0);
+  assert.equal(r.grid.legend[r.grid.rows[159][159]], "minecraft:sand");
   assert.match(r.message, /Truncated/);
   assert.ok(Buffer.byteLength(r.message) < 50000);
 });

@@ -1,22 +1,33 @@
 # Ground heights and foundations
 
 A height is the integer Y of the top ground block. An empty column has height `null`.
-The [recipe](recipe-api.md) below levels a site and supports a wider platform over the slope.
+Any terrain algorithm can supply the heights. The [recipe](recipe-api.md) below uses distance from the center to shape a hill.
+The map tracks ground heights while the recipe chooses materials. A deck extends over the slope on stone supports.
 
 ```js
 export default function build(api) {
-  const scene = api.createStructure([12, 9, 10])
-  const land = api.heightmap([12, 10], (x, z) => 1 + Math.floor(x / 3))
-  land.smooth().flatten({ from: [4, 3], to: [7, 6], height: 3, falloff: 1 })
+  const scene = api.createStructure([13, 9, 13])
+  const land = api.heightmap([13, 13], (x, z) => {
+    const radius = Math.hypot(x - 6, z - 6)
+    return radius > 6 ? null : 5 - Math.floor(radius / 1.5)
+  })
+  land.smooth().flatten({ from: [4, 4], to: [8, 8], height: 4, falloff: 1 })
+  const ridge = land.get(3, 6)
+  land.set(3, 6, ridge + 1)
   land.fill(scene, (x, y, z, top) => y === top ? 'grass_block' : 'dirt')
-  const deck = api.createStructure([8, 1, 4])
-  api.fill(deck, [0, 0, 0], [7, 0, 3], 'spruce_planks')
-  api.placeOnTerrain(scene, deck, land, { at: [2, 3], foundation: 'cobblestone' })
+
+  const deck = api.createStructure([6, 1, 3])
+  api.fill(deck, [0, 0, 0], [5, 0, 2], 'spruce_planks')
+  api.placeOnTerrain(scene, deck, land, { at: [6, 5], foundation: 'cobblestone' })
   return scene
 }
 ```
 
 ## Create or read a surface
+
+Use integer column coordinates. If a custom loop already computes heights, create an empty map and call `map.set(x, z, top)` inside that loop.
+Later passes can use `map.get(x, z)` for planting or decoration. Keep terrain types in a separate table if needed.
+Only `map.fill` writes the surface to the scene. A change to the map alone leaves existing blocks intact.
 
 - `api.heightmap([width, depth], sample)` calls `sample(x, z)` for each column. Omit the function for an empty map.
 - `api.heightmapFrom(scene, { from, to, ignore })` takes a snapshot. The optional inclusive `[x, y, z]` corners restrict the scan without changing its coordinates.
@@ -44,3 +55,5 @@ Supply local pairs such as `footprint: [[0, 0], [3, 0]]` for selected supports.
 An optional `foundation` block fills gaps from the existing surface up to the chosen ground level.
 Empty columns receive no foundation. Supply `height` when the footprint has no ground.
 Placement leaves the heightmap unchanged.
+
+[Celestial Forge](../../reference/structure/celestial-forge.mjs) records the plaza surface while it places blocks. Towers and lantern posts use that map for their base heights.

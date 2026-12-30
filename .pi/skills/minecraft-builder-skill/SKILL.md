@@ -25,8 +25,10 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
   `api.randomAt` gives repeatable variation by coordinate.
   `api.outline` traces the edge of a filled area on one horizontal plane. Examples include a platform railing or a courtyard wall.
   `api.connectivity` finds disconnected groups, endpoints and isolated cells on one horizontal plane. It does not check whether a player can walk between levels. It can reveal gaps in railings, walls or paths where blocks touch only at corners.
-- Use [composition](../../../docs/structure/composition.md) for reusable parts, local coordinates and moving a building with its contents.
-- Use [terrain](../../../docs/structure/terrain.md) for ground heights, level sites and foundations.
+- Build independent structures in [local coordinates](../../../docs/structure/composition.md) with `api.createStructure`. Use `api.place` to position each part in the scene.
+  This lets you move or reuse a building without rewriting its internal coordinates.
+- Use `api.heightmap` to store and query [ground heights](../../../docs/structure/terrain.md). Choose your own terrain generation algorithm.
+  Use `map.get` and `map.set` for individual columns, `map.flatten` for building sites and `api.placeOnTerrain` for foundations.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
 

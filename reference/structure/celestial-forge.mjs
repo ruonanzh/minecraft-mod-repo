@@ -14,8 +14,32 @@ const SUN = { x: CX, y: 118, z: CZ, r: 9 }
 const PLAZA_Y = 62
 const ISLAND_R = 40
 
+// The anvil has its own origin. The beam meets the top at local [6, 9, 5].
+function makeAnvil(api) {
+  const part = api.createStructure([17, 9, 11])
+  api.fill(part, [1, 0, 0], [11, 1, 10], 'minecraft:polished_blackstone')
+  for (const x of [1, 11]) {
+    for (const z of [0, 10]) api.setBlock(part, [x, 2, z], 'minecraft:gold_block')
+  }
+  api.fill(part, [2, 2, 1], [10, 3, 9], 'minecraft:deepslate_tiles')
+  api.fill(part, [4, 4, 3], [8, 5, 7], 'minecraft:blackstone')
+  api.fill(part, [0, 6, 1], [12, 7, 9], 'minecraft:polished_deepslate')
+  api.fill(part, [1, 8, 2], [11, 8, 8], 'minecraft:iron_block')
+  api.fill(part, [13, 6, 3], [14, 7, 7], 'minecraft:polished_deepslate')
+  api.fill(part, [15, 7, 4], [16, 7, 6], 'minecraft:polished_deepslate')
+  return part
+}
+
+function makePost(api, lamp) {
+  const post = api.createStructure([1, 3, 1])
+  api.fill(post, [0, 0, 0], [0, 1, 0], 'minecraft:polished_blackstone_wall')
+  api.setBlock(post, [0, 2, 0], lamp)
+  return post
+}
+
 export default function build(api) {
   const structure = api.createStructure(SIZE)
+  const plaza = api.heightmap([SIZE[0], SIZE[2]])
 
   // ---------------------------------------------------------------- helpers
   const set = (x, y, z, block) => {
@@ -205,7 +229,9 @@ export default function build(api) {
   island(CX, CZ, PLAZA_Y, ISLAND_R, { depthScale: 1.2, spikes: 16 })
 
   // ====================================================== 2. ANCIENT PLAZA
+  // Record the walkable surface separately from the rock shell and decorations.
   discAt(CX, CZ, PLAZA_Y, ISLAND_R, (x, z, d, ang) => {
+    plaza.set(x, z, PLAZA_Y)
     // mossy cracks of deep age, everywhere
     const age = hash(x, PLAZA_Y, z) % 100
     if (d > 38.2) return age < 12 ? 'minecraft:cracked_polished_blackstone_bricks' : 'minecraft:polished_blackstone'
@@ -233,15 +259,15 @@ export default function build(api) {
   })
 
   // rim lantern posts (skip where bridges, towers, waterfalls live)
+  const warmPost = makePost(api, 'minecraft:lantern[hanging=false]')
+  const soulPost = makePost(api, 'minecraft:soul_lantern[hanging=false]')
   const featureAngles = [45, 140, 224, 322, 0, 90, 180, 270, 112, 158, 230, 292, 67, 203, 256].map(d => (d * Math.PI) / 180)
   for (let deg = 0; deg < 360; deg += 12) {
     const a = (deg * Math.PI) / 180
     if (featureAngles.some(f => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f))) < 0.12)) continue
-    const x = CX + Math.cos(a) * 39
-    const z = CZ + Math.sin(a) * 39
-    set(x, PLAZA_Y + 1, z, 'minecraft:polished_blackstone_wall')
-    set(x, PLAZA_Y + 2, z, 'minecraft:polished_blackstone_wall')
-    set(x, PLAZA_Y + 3, z, deg % 24 === 0 ? 'minecraft:lantern[hanging=false]' : 'minecraft:soul_lantern[hanging=false]')
+    const at = [Math.round(CX + Math.cos(a) * 39), Math.round(CZ + Math.sin(a) * 39)]
+    const post = deg % 24 === 0 ? warmPost : soulPost
+    api.placeOnTerrain(structure, post, plaza, { at })
   }
 
   // ruined arches — fragments of an older forge, mostly collapsed
@@ -263,30 +289,20 @@ export default function build(api) {
   ball(CX + 22, PLAZA_Y + 1, CZ - 18, 1.8, 'minecraft:cobbled_deepslate')
 
   // ====================================== 3. THE GREAT ANVIL + MOLTEN BEAM
-  // base
-  fillBox([CX - 5, PLAZA_Y + 1, CZ - 5], [CX + 5, PLAZA_Y + 2, CZ + 5], 'minecraft:polished_blackstone')
-  for (const [ox, oz] of [[-5, -5], [-5, 5], [5, -5], [5, 5]]) set(CX + ox, PLAZA_Y + 3, CZ + oz, 'minecraft:gold_block')
-  fillBox([CX - 4, PLAZA_Y + 3, CZ - 4], [CX + 4, PLAZA_Y + 4, CZ + 4], 'minecraft:deepslate_tiles')
-  // waist
-  fillBox([CX - 2, PLAZA_Y + 5, CZ - 2], [CX + 2, PLAZA_Y + 6, CZ + 2], 'minecraft:blackstone')
-  // anvil head (overhanging slab, oriented x)
-  fillBox([CX - 6, PLAZA_Y + 7, CZ - 4], [CX + 6, PLAZA_Y + 8, CZ + 4], 'minecraft:polished_deepslate')
-  fillBox([CX - 5, PLAZA_Y + 9, CZ - 3], [CX + 5, PLAZA_Y + 9, CZ + 3], 'minecraft:iron_block')
-  // horn
-  fillBox([CX + 7, PLAZA_Y + 7, CZ - 2], [CX + 8, PLAZA_Y + 8, CZ + 2], 'minecraft:polished_deepslate')
-  fillBox([CX + 9, PLAZA_Y + 8, CZ - 1], [CX + 10, PLAZA_Y + 8, CZ + 1], 'minecraft:polished_deepslate')
+  const anvil = api.place(structure, makeAnvil(api), [CX - 6, PLAZA_Y + 1, CZ - 5])
+  const [ax, ay, az] = anvil.toWorld([6, 9, 5])
   // molten splash where the beam strikes
-  discAt(CX, CZ, PLAZA_Y + 10, 3.2, (x, z, d) => d < 1.8 ? 'minecraft:magma_block' : pick(x, 72, z, [[2, 'minecraft:orange_stained_glass'], [1, 'minecraft:magma_block']]))
-  set(CX, PLAZA_Y + 10, CZ, 'minecraft:glowstone')
-  for (const [ox, oz] of [[4, 2], [-3, 4], [-4, -3], [3, -4]]) set(CX + ox, PLAZA_Y + 10, CZ + oz, 'minecraft:end_rod[facing=up]')
+  discAt(ax, az, ay, 3.2, (x, z, d) => d < 1.8 ? 'minecraft:magma_block' : pick(x, ay, z, [[2, 'minecraft:orange_stained_glass'], [1, 'minecraft:magma_block']]))
+  set(ax, ay, az, 'minecraft:glowstone')
+  for (const [ox, oz] of [[4, 2], [-3, 4], [-4, -3], [3, -4]]) set(ax + ox, ay, az + oz, 'minecraft:end_rod[facing=up]')
 
   // beam of molten light from sun to anvil
-  for (let y = PLAZA_Y + 11; y <= SUN.y - SUN.r - 1; y += 1) {
-    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(CX + ox, y, CZ + oz, 'minecraft:orange_stained_glass')
-    set(CX, y, CZ, y % 5 === 0 ? 'minecraft:shroomlight' : 'minecraft:yellow_stained_glass')
+  for (let y = ay + 1; y <= SUN.y - SUN.r - 1; y += 1) {
+    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(ax + ox, y, az + oz, 'minecraft:orange_stained_glass')
+    set(ax, y, az, y % 5 === 0 ? 'minecraft:shroomlight' : 'minecraft:yellow_stained_glass')
     // spark spiral
     const sa = y * 0.55
-    set(CX + Math.cos(sa) * 3, y, CZ + Math.sin(sa) * 3, y % 3 === 0 ? 'minecraft:end_rod[facing=up]' : 'minecraft:orange_stained_glass')
+    set(ax + Math.cos(sa) * 3, y, az + Math.sin(sa) * 3, y % 3 === 0 ? 'minecraft:end_rod[facing=up]' : 'minecraft:orange_stained_glass')
   }
 
   // ============================================== 4. THE ARTIFICIAL SUN
@@ -428,7 +444,9 @@ export default function build(api) {
   const towerRadii = [4, 3, 5, 3, 3, 4, 3, 4]
   for (let i = 0; i < towerAngles.length; i += 1) {
     const a = (towerAngles[i] * Math.PI) / 180
-    tower(Math.round(CX + Math.cos(a) * 33), Math.round(CZ + Math.sin(a) * 33), PLAZA_Y, towerHeights[i], towerRadii[i])
+    const x = Math.round(CX + Math.cos(a) * 33)
+    const z = Math.round(CZ + Math.sin(a) * 33)
+    tower(x, z, plaza.get(x, z), towerHeights[i], towerRadii[i])
   }
 
   // =========================================== 9. SATELLITE SKY ISLANDS

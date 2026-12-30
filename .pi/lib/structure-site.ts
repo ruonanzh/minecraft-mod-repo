@@ -3,6 +3,9 @@ export type SiteOptions = {
   at?: number[];
   rotation?: number;
   preview?: boolean;
+  view?: "building" | "overview";
+  camera?: number[];
+  target?: number[];
 };
 type Site = {
   world: string;
@@ -14,6 +17,7 @@ type Site = {
 };
 export type Placement = {
   site?: Site;
+  framing?: { camera: number[]; target: number[]; adjusted: boolean };
   stats?: {
     replaced: number;
     filled: number;

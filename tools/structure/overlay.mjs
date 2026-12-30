@@ -43,7 +43,7 @@ export function createOverlay(terrain, building, origin, entities = []) {
   const blocks = building
     .getBlocks()
     .filter(({ state }) => !state.is("structure_void"));
-  return function overlay(at, rotation = 0) {
+  return function overlay(at, rotation = 0, onBlock) {
     const [dx, dy, dz] = at.map((value, i) => value - origin[i]);
     const turns = rotation / 90;
     const stats = {
@@ -83,6 +83,7 @@ export function createOverlay(terrain, building, origin, entities = []) {
       const id = before?.state.getName().toString();
       const wasAir = !id || air.has(id);
       const isAir = air.has(next.getName().toString());
+      if (!isAir) onBlock?.(target, wasAir);
       if ((wasAir && isAir) || before?.state.equals(next)) {
         stats.unchanged++;
       } else if (wasAir) {

@@ -347,6 +347,32 @@ test("real preview returns pixels in both contexts, saves only on request and ho
   );
   assert.match(b.content[0].text, /your_mods\/isle\/\.preview\/detail.png/);
 });
+test("preview_structure reuses a PNG for a new output path but not for a changed scene or session", async (t) => {
+  const { preview, modPath, ctx } = await fixture(t);
+  const first = await preview();
+  const again = await preview({
+    input: "your_mods/isle/red brick.nbt",
+    lighting: "day",
+    out: ".preview/second.png",
+  });
+  assert.match(again.structuredContent.message, /Reused PNG/);
+  assert.deepEqual(again.structuredContent.image, first.structuredContent.image);
+  assert.equal(
+    (await readFile(join(modPath, ".preview/second.png"))).toString("base64"),
+    first.structuredContent.image.data,
+  );
+  const night = await preview({ lighting: "night" });
+  assert.doesNotMatch(night.structuredContent.message, /Reused PNG/);
+  assert.notEqual(night.structuredContent.image.data, first.structuredContent.image.data);
+  const replacement = new Structure([3, 2, 3]);
+  replacement.addBlock([1, 0, 1], "minecraft:grass_block");
+  await writeFile(join(modPath, "red brick.nbt"), replacement.writeNbt({ dataVersion: 3955 }));
+  const changed = await preview();
+  assert.doesNotMatch(changed.structuredContent.message, /Reused PNG/);
+  assert.notEqual(changed.structuredContent.image.data, first.structuredContent.image.data);
+  ctx.sessionManager = { ...ctx.sessionManager };
+  assert.doesNotMatch((await preview()).structuredContent.message, /Reused PNG/);
+});
 test("ordinary grass is visible without an explicit snowy state and preview leaves NBT untouched", async (t) => {
   const { preview, modPath } = await fixture(t);
   const field = new Structure([5, 1, 5]);

@@ -268,7 +268,7 @@ export async function inspectWorld(
           "\nNEXT: Check Chrome or Edge for the terrain image.",
         area,
       );
-    const bytes = await capture(browser, base64, { input: world }, signal);
+    const { png: bytes } = await capture(ctx, browser, base64, {}, signal);
     return reply(message, area, {
       type: "image",
       mimeType: "image/png",

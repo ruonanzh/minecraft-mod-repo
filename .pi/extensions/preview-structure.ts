@@ -1,13 +1,14 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { siteParameters } from "../lib/structure-options.ts";
-import { previewStructure } from "../lib/structure-preview.ts";
+import { previewStructure, registerPreviewCleanup } from "../lib/structure-preview.ts";
 
 const xyz = (description: string) =>
   Type.Optional(
     Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description }),
   );
 export default function (pi: ExtensionAPI) {
+  registerPreviewCleanup(pi);
   pi.registerTool({
     name: "preview_structure",
     label: "Preview structure",
@@ -15,7 +16,9 @@ export default function (pi: ExtensionAPI) {
       "Preview a Minecraft structure NBT as an image. Choose a camera, target or lighting. Optionally save the PNG. Use terrain and at to preview the building at world coordinates. Rotation uses clockwise quarter turns.",
     promptSnippet: "Render an NBT building directly as a PNG with Lodestone.",
     promptGuidelines: [
-      "`preview_structure` frames the building automatically. In Code Mode, use text(result.message) and, when present, image(result.image).",
+      'On a terrain snapshot, preview_structure frames the building and avoids obstructions where possible. Use view: "overview" for the full site.',
+      "For preview_structure, set out to keep the PNG. Repeating the same view with out can reuse a recent render.",
+      "For preview_structure in Code Mode, use text(result.message) and, when present, image(result.image).",
     ],
     parameters: Type.Object({
       ...siteParameters,
@@ -23,11 +26,16 @@ export default function (pi: ExtensionAPI) {
         description:
           "Structure NBT path relative to the bound mod or workspace root.",
       }),
+      view: Type.Optional(
+        Type.Union([Type.Literal("building"), Type.Literal("overview")], {
+          description: "Optional. Frame the building by default or show the entire terrain snapshot with overview.",
+        }),
+      ),
       camera: xyz(
-        "Optional. Camera position [x, y, z] in structure blocks. Defaults to a fitted view.",
+        "Optional. Local [x, y, z] in the snapshot or structure. The preview may adjust an obstructed camera on terrain.",
       ),
       target: xyz(
-        "Optional. Look at [x, y, z] in structure blocks. Defaults to the structure center.",
+        "Optional. Look at local [x, y, z] in the snapshot or structure. Defaults to the center of the selected view.",
       ),
       lighting: Type.Optional(
         Type.Union([Type.Literal("day"), Type.Literal("night")], {

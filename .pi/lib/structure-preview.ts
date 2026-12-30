@@ -1,15 +1,13 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import type { Readable, Writable } from "node:stream";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createPreviewBrowser } from "./structure-browser.ts";
 import { chatLink } from "./delivery-links.ts";
 import { replaceArt } from "./art.ts";
 import { openStructure } from "./structure.ts";
 import { siteText, type SiteOptions } from "./structure-site.ts";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export function findBrowser() {
   const paths =
@@ -39,16 +37,39 @@ export function findBrowser() {
 type Options = SiteOptions & {
   input: string;
   out?: string;
-  camera?: number[];
-  target?: number[];
   lighting?: string;
 };
+
+const sessions = new WeakMap<
+  ExtensionContext["sessionManager"],
+  { engine: ReturnType<typeof createPreviewBrowser>; images: Map<string, Buffer> }
+>();
+
+export function registerPreviewCleanup(pi: ExtensionAPI) {
+  // The host may exit before the idle timer runs. Keep saved renders between turns.
+  pi.on?.("agent_end", (_event, ctx) =>
+    sessions.get(ctx.sessionManager)?.engine.close(),
+  );
+  pi.on?.("session_shutdown", async (_event, ctx) => {
+    const session = sessions.get(ctx.sessionManager);
+    sessions.delete(ctx.sessionManager);
+    await session?.engine.close();
+  });
+}
+
 export async function capture(
+  ctx: ExtensionContext,
   browser: string,
   base64: string,
-  p: Options,
+  p: Pick<Options, "camera" | "target" | "lighting">,
   signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
+  let session = sessions.get(ctx.sessionManager);
+  if (!session) {
+    session = { engine: createPreviewBrowser(), images: new Map() };
+    sessions.set(ctx.sessionManager, session);
+  }
   const viewer = await readFile(
     new URL("../../editors/minecraft_mod_page/structure.js", import.meta.url),
     "utf8",
@@ -56,8 +77,16 @@ export async function capture(
   const settings = JSON.stringify({
     camera: p.camera,
     target: p.target,
-    lighting: p.lighting,
+    lighting: p.lighting ?? "day",
   });
+  // The scene includes the rotated building and terrain. Save paths do not affect pixels.
+  const key = createHash("sha256")
+    .update(viewer)
+    .update(base64)
+    .update(settings)
+    .digest("hex");
+  const cached = session.images.get(key);
+  if (cached) return { png: cached, reused: true };
   const expression =
     viewer +
     "\n;(async()=>{const root=document.body;root.dataset.mcStructure=" +
@@ -65,95 +94,12 @@ export async function capture(
     ";root.dataset.viewOptions=" +
     JSON.stringify(settings) +
     ';const c=document.createElement("canvas");c.width=1024;c.height=768;root.append(c);await window.mountMinecraftStructure(root);return c.toDataURL()})()';
-  const dir = await mkdtemp(join(tmpdir(), "mc-structure-"));
-  // A private browser pipe needs no listener, HTTP server or page navigation.
-  const child = spawn(
-    browser,
-    [
-      "--headless",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "--enable-unsafe-swiftshader",
-      "--user-data-dir=" + dir,
-      "--remote-debugging-pipe",
-      "about:blank",
-    ],
-    {
-      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
-      windowsHide: true,
-    },
-  );
-  const closed = once(child, "exit").catch(() => {});
-  const input = child.stdio[3] as Writable,
-    output = child.stdio[4] as Readable;
-  input.on("error", () => child.kill());
-  const stop = () => child.kill();
-  const timeout = setTimeout(stop, 60000);
-  signal?.addEventListener("abort", stop, { once: true });
-  let seq = 0,
-    buffer = "";
-  const stream = output.setEncoding("utf8")[Symbol.asyncIterator]();
-  async function send(method: string, params: object = {}, sessionId?: string) {
-    input.write(
-      JSON.stringify({ method, params, id: ++seq, sessionId }) + "\0",
-    );
-    for (;;) {
-      const end = buffer.indexOf("\0");
-      if (end < 0) {
-        const chunk = await stream.next();
-        if (chunk.done)
-          throw Error(
-            "STRUCTURE_RENDER: Browser stopped. Check WebGL support.",
-          );
-        buffer += chunk.value;
-        continue;
-      }
-      const reply = JSON.parse(buffer.slice(0, end));
-      buffer = buffer.slice(end + 1);
-      if (reply.id !== seq) continue;
-      if (reply.error) throw Error("STRUCTURE_RENDER: " + reply.error.message);
-      return reply.result;
-    }
-  }
-  try {
-    signal?.throwIfAborted();
-    const { targetId } = await send("Target.createTarget", {
-      url: "about:blank",
-    });
-    const { sessionId } = await send("Target.attachToTarget", {
-      targetId,
-      flatten: true,
-    });
-    const response = await send(
-      "Runtime.evaluate",
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    );
-    const data = response.result?.value;
-    if (!data)
-      throw Error(
-        "STRUCTURE_RENDER: " +
-          (response.exceptionDetails?.exception?.description?.split("\n")[0] ||
-            "No image. Check browser WebGL support."),
-      );
-    return Buffer.from(data.split(",")[1], "base64");
-  } finally {
-    output.resume();
-    if (!child.killed && input.writable)
-      input.write(
-        JSON.stringify({ id: ++seq, method: "Browser.close" }) + "\0",
-      );
-    await closed;
-    clearTimeout(timeout);
-    signal?.removeEventListener("abort", stop);
-    await rm(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 100,
-    });
-  }
+  const data = await session.engine.evaluate(browser, expression, signal);
+  const png = Buffer.from(data.split(",")[1], "base64");
+  session.images.set(key, png);
+  if (session.images.size > 8)
+    session.images.delete(session.images.keys().next().value!);
+  return { png, reused: false };
 }
 export async function previewStructure(
   ctx: ExtensionContext,
@@ -172,7 +118,10 @@ export async function previewStructure(
       details: { reason: "BROWSER_MISSING" },
     };
   }
-  const png = await capture(browser, a.base64, p, signal);
+  const { png, reused } = await capture(
+    ctx, browser, a.base64, { ...p, ...a.framing }, signal,
+  );
+  signal?.throwIfAborted();
   if (out) await replaceArt(out, png);
   const image = {
     type: "image" as const,
@@ -186,6 +135,11 @@ export async function previewStructure(
     a.size.join("x") +
     " | " +
     (p.lighting || "day") +
+    (a.framing
+      ? "\nCamera [" + a.framing.camera + "] | Target [" + a.framing.target + "]"
+      : "") +
+    (a.framing?.adjusted ? "\nCamera adjusted to reduce obstruction." : "") +
+    (reused ? "\nReused PNG." : "") +
     siteText(a) +
     (out ? "\n" + chatLink(a.display(out), "Preview") : "");
   return {
@@ -196,6 +150,8 @@ export async function previewStructure(
       size: a.size,
       out: out && a.display(out),
       stats: a.stats,
+      framing: a.framing,
+      reused,
     },
   };
 }

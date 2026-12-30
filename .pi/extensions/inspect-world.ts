@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { inspectWorld } from "../lib/world.ts";
+import { registerPreviewCleanup } from "../lib/structure-preview.ts";
 
 const xyz = (corner: string) =>
   Type.Optional(
@@ -14,6 +15,7 @@ const xyz = (corner: string) =>
     }),
   );
 export default function register(pi: ExtensionAPI) {
+  registerPreviewCleanup(pi);
   pi.registerTool({
     name: "inspect_world",
     label: "Inspect world",

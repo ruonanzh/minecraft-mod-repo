@@ -45,7 +45,7 @@ The scan covers only the selected volume. Plants, roofs and leaves can hide the 
 
 ### Code Mode examples
 
-Each example runs independently. Replace `.preview/site.nbt` with the snapshot path.
+Replace `.preview/site.nbt` with the snapshot path. Each example is independent except for the two calls that share stored maps.
 
 **Compare surfaces.** Read both maps once and reuse their arrays. This example prints the middle row in world coordinates.
 The second map ignores water. A difference in height alone does not prove that every intervening block contains water.
@@ -68,6 +68,35 @@ const columns = top.heights[row].map((y, i) => ({
 }))
 text({ z: oz + top.from[2] + row, columns })
 ```
+
+**Reuse maps across calls.** Local variables last for one Code Mode call.
+For several questions about a small site, store each map when you first read it.
+Use this call instead of fetching the same maps again.
+
+```js
+const input = '.preview/site.nbt'
+for (const [key, ignore] of [['siteSurface', []], ['siteGround', ['water']]]) {
+  const { heightmap } = await tools.inspect_structure({ input, action: 'heightmap', ignore })
+  store(key, heightmap)
+  text({ key, origin: heightmap.origin, from: heightmap.from, to: heightmap.to })
+}
+```
+
+In a later call, read the stored maps without calling the tool again.
+This example compares both surfaces along the middle row.
+
+```js
+const top = load('siteSurface')
+const base = load('siteGround')
+const row = Math.floor(top.heights.length / 2)
+text({ z: top.origin[2] + top.from[2] + row,
+  surface: top.heights[row], ground: base.heights[row] })
+```
+
+The row contains local heights. Add `top.origin[1]` to each nonempty height for world Y.
+Refresh both maps after replacing the snapshot or changing the selection or filters.
+Only successful calls save values. Each key holds up to 262,144 JSON characters. All keys together hold up to 1,048,576.
+For large selections, store only the rows you need. Use `image(result.image)` to show a preview instead of storing image data.
 
 **Find blocks and water layers.** Each `query` matches one exact block ID.
 Each run groups adjacent blocks with the same state in one column.

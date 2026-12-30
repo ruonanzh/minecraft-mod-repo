@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { NbtFile, Structure } from "../../vendor/structure/lodestone.mjs";
 import { inspect } from "./inspect.mjs";
 import { createOverlay } from "./overlay.mjs";
+import { siteFraming } from "./framing.mjs";
 
 function siteInfo(root) {
   if (!root.hasString("pi_site")) return;
@@ -15,7 +16,8 @@ function siteInfo(root) {
     return info;
 }
 
-async function placement(building, bytes, { terrain, at, rotation, preview }) {
+async function placement(building, bytes, options) {
+  const { terrain, at, rotation, preview } = options;
   const data = await readFile(terrain);
   const { root } = NbtFile.read(data);
   const info = siteInfo(root);
@@ -25,13 +27,18 @@ async function placement(building, bytes, { terrain, at, rotation, preview }) {
   for (let i = 0; i < positions.length; i += 3)
     entities.push(positions.slice(i, i + 3));
   const ground = Structure.fromNbt(root);
+  const framing =
+    preview && (options.camera || options.view !== "overview")
+      ? siteFraming(options)
+      : undefined;
   const { scene, stats } = createOverlay(
     ground,
     building,
     info.origin,
     entities,
-  )(at, rotation);
+  )(at, rotation, framing?.onBlock);
   return {
+    framing: framing?.view(scene),
     base64: preview
       ? Buffer.from(scene.writeNbt({ dataVersion: 3955 })).toString("base64")
       : bytes.toString("base64"),

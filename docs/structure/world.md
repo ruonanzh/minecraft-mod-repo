@@ -58,6 +58,13 @@ The position marks the lowest X, Y and Z corner after rotation, including empty 
 Rotation turns the building clockwise around the vertical axis. The preview rotates common directional block properties.
 Custom blocks and special orientation rules can differ in the game.
 Camera and target use local coordinates in the terrain snapshot.
+By default, `preview_structure` frames the placed building. Set `view` to `"overview"` to see the full site without a custom camera.
+The preview tries to avoid nearby trees and terrain. It can move a blocked camera and report the new position.
+An enclosed site may still hide the building.
+
+Set `out` to save a PNG while you inspect it. A later call with the same scene, camera and lighting can reuse the image.
+The session keeps up to eight recent renders in memory. Changing the destination alone does not change the image.
+The headless browser serves multiple previews in separate tabs. It closes after 45 seconds of inactivity or when the reply or session ends.
 
 `render_structure_card`
 

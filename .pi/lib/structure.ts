@@ -86,7 +86,8 @@ async function readStructure<T>(
     const rotation = site.rotation ?? 0;
     if (![0, 90, 180, 270].includes(rotation))
       throw Error("STRUCTURE_ROTATION: Use 0, 90, 180 or 270 degrees.");
-    options = { terrain, at: site.at, rotation, preview: site.preview };
+    const { at, preview, view, camera, target } = site;
+    options = { terrain, at, rotation, preview, view, camera, target };
   }
   const reader = fileURLToPath(
     new URL("../../tools/structure/read.mjs", import.meta.url),

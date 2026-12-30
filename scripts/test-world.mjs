@@ -155,6 +155,17 @@ async function crossing(t) {
   return { read, site, tools, modPath };
 }
 
+test("site cutaways hide snapshot-local blocks after rotation without changing placement effects", async (t) => {
+  const { tools, site } = await crossing(t);
+  const p = { input: "bridge.nbt", ...site, view: "overview" };
+  const full = await tools.preview_structure(p);
+  const cut = await tools.preview_structure({
+    ...p, hide: [{ from: [2, 0, 1], to: [4, 0, 1] }],
+  });
+  assert(cut.structuredContent.image.data !== full.structuredContent.image.data);
+  assert.deepEqual(cut.structuredContent.changes, full.structuredContent.changes);
+  assert.deepEqual(cut.structuredContent.stats, full.structuredContent.stats);
+});
 test("inspect_structure site reads the rotated building and terrain in world coordinates", async (t) => {
   const { read, site } = await crossing(t);
   const summary = await read({});

@@ -44,8 +44,9 @@ Use `find_game_asset` with `block_states` to check vanilla block properties and 
 
 ### Building examples
 
-For [vanilla references](../../../docs/structure/vanilla.md), use `find_game_asset` with `search_structure`.
-Compare the numbered previews. Use `extract_structure` to inspect the original NBT.
+When the design resembles a [vanilla structure](../../../docs/structure/vanilla.md), look up similar templates with `find_game_asset` and `search_structure`.
+Compare the numbered previews for proportions, layout, materials and construction details. Adapt useful ideas to the player's design.
+Use `extract_structure` to inspect the original NBT.
 A template can be one part of a larger building.
 
 Choose a relevant example when it helps with the design or implementation.
@@ -60,6 +61,7 @@ Study the relevant sections and adapt the ideas to the player's request.
 ## Review and delivery
 
 Use `preview_structure` to see the building. Choose views that help you judge the design.
+Use `hide` to [reveal interiors in a preview](../../../docs/structure/structure.md#preview-interiors).
 For a site in an existing world, use [world-structure](../world-structure/SKILL.md).
 Use `inspect_structure` for material counts, block positions or slices through hidden areas.
 For [routes between levels](../../../docs/structure/reachability.md), use `api.reachability` in a recipe or `inspect_structure` with `reachability` on the exported NBT.

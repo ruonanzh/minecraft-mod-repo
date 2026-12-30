@@ -4,6 +4,8 @@
 
 `find_game_asset` reads the installed Java Edition 1.21.1 client. A template can be a single room, a roof, a ship or a complete building.
 A template preview shows stored blocks. It does not assemble jigsaw pieces or simulate terrain, processors or entities.
+Compare templates with a similar shape or purpose. Their proportions, entrances and material choices can guide an original design.
+For a hidden floor plan, use a [cutaway preview](structure.md#preview-interiors) of an extracted template.
 
 ```js
 const result = await tools.find_game_asset({

@@ -3,6 +3,7 @@ export type SiteOptions = {
   at?: number[];
   rotation?: number;
   preview?: boolean;
+  hide?: { from: number[]; to: number[] }[];
   view?: "building" | "overview";
   camera?: number[];
   target?: number[];

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createPreviewBrowser } from "./structure-browser.ts";
 import { chatLink } from "./delivery-links.ts";
 import { replaceArt } from "./art.ts";
-import { openStructure } from "./structure.ts";
+import { coordinates, openStructure } from "./structure.ts";
 import { siteText, type SiteOptions } from "./structure-site.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -107,6 +107,9 @@ export async function previewStructure(
   p: Options,
   signal?: AbortSignal,
 ) {
+  if (p.hide !== undefined && (!Array.isArray(p.hide) ||
+    p.hide.some((box) => !coordinates(box?.from) || !coordinates(box?.to))))
+    throw Error("STRUCTURE_HIDE: Supply from and to as integer [x, y, z] corners for each box.");
   const a = await openStructure(ctx, p.input, { ...p, preview: true });
   const out = p.out === undefined ? undefined : a.file(p.out, ".png");
   const browser = findBrowser();
@@ -136,6 +139,7 @@ export async function previewStructure(
     a.size.join("x") +
     " | " +
     (p.lighting || "day") +
+    (p.hide?.length ? "\nCutaway preview only." : "") +
     (a.framing
       ? "\nCamera [" + a.framing.camera + "] | Target [" + a.framing.target + "]"
       : "") +

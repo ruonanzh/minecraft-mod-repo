@@ -17,6 +17,15 @@ function siteInfo(root) {
     return info;
 }
 
+// Edit only the in-memory view, after placement effects have been measured.
+function cutaway(scene, boxes) {
+  for (const { pos } of scene.getBlocks()) {
+    if (boxes.some(({ from, to }) => pos.every((n, i) =>
+      n >= Math.min(from[i], to[i]) && n <= Math.max(from[i], to[i])
+    ))) scene.addBlock(pos, "minecraft:air");
+  }
+}
+
 async function placement(building, bytes, options) {
   const { terrain, at, rotation, preview } = options;
   const data = await readFile(terrain);
@@ -47,6 +56,7 @@ async function placement(building, bytes, options) {
       outside: stats.outside,
     };
   }
+  if (preview && options.hide?.length) cutaway(scene, options.hide);
   return {
     changes,
     framing: framing?.view(scene),
@@ -71,11 +81,16 @@ try {
     options?.palette,
   );
   const structure = Structure.fromNbt(root);
+  let rendered = bytes;
+  if (options?.hide?.length && !options.terrain && !options.action) {
+    cutaway(structure, options.hide);
+    rendered = Buffer.from(structure.writeNbt({ dataVersion: 3955 }));
+  }
   const result = options?.action
     ? inspect(structure, options)
     : options?.terrain
       ? await placement(structure, bytes, options)
-      : { base64: bytes.toString("base64") };
+      : { base64: rendered.toString("base64") };
   if (result.heightmap && !result.origin)
     result.heightmap.origin = siteInfo(root)?.origin;
   console.log(JSON.stringify({ size: structure.getSize(), ...result }));

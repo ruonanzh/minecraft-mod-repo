@@ -379,6 +379,36 @@ test("real preview returns pixels in both contexts, saves only on request and ho
   );
   assert.match(b.content[0].text, /your_mods\/isle\/\.preview\/detail.png/);
 });
+test("preview_structure hides inclusive boxes only in the requested image", async (t) => {
+  const { preview, modPath } = await fixture(t);
+  const scene = new Structure([3, 2, 1]);
+  const src = join(modPath, "room.nbt");
+  const view = { input: "room.nbt", camera: [1.5, 6, 1.5], target: [1.5, 0.5, 0.5] };
+  for (let x = 0; x < 3; x++) scene.addBlock([x, 0, 0], "minecraft:red_concrete");
+  await writeFile(join(modPath, "floor.nbt"), scene.writeNbt({ dataVersion: 3955 }));
+  for (let x = 0; x < 3; x++) scene.addBlock([x, 1, 0], "minecraft:gold_block");
+  const original = Buffer.from(scene.writeNbt({ dataVersion: 3955 }));
+  await writeFile(src, original);
+  const full = await preview(view);
+  const hide = [
+    { from: [1, 1, 0], to: [0, 1, 0] },
+    { from: [2, 1, 0], to: [2, 1, 0] },
+  ];
+  const cut = await preview({ ...view, hide, out: ".preview/cut.png" });
+  const pixels = (r) => r.structuredContent.image.data;
+  assert(pixels(cut) !== pixels(full), "the roof is still visible");
+  assert(pixels(cut) === pixels(await preview({ ...view, input: "floor.nbt" })));
+  assert.match(cut.structuredContent.message, /Cutaway preview only/);
+  assert.equal((await readFile(join(modPath, ".preview/cut.png"))).toString("base64"), pixels(cut));
+  assert((await preview({ ...view, hide })).details.reused);
+  assert(pixels(await preview({ ...view, hide: [] })) === pixels(full));
+  assert.deepEqual(await readFile(src), original);
+});
+test("preview_structure rejects incomplete and fractional cutaway corners", async (t) => {
+  const { preview } = await fixture(t);
+  for (const hide of [[{ from: [0, 0, 0] }], [{ from: [0, 1, 0], to: [1.5, 2, 3] }]])
+    await assert.rejects(preview({ hide }), /STRUCTURE_HIDE.*integer/);
+});
 test("preview_structure reuses a PNG for a new output path but not for a changed scene or session", async (t) => {
   const { preview, modPath, ctx } = await fixture(t);
   const first = await preview();

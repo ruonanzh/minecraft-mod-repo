@@ -29,6 +29,34 @@ Unsupported:
 - Multiple regions inside one `Structure`.
 - Automatic chunk/world placement.
 
+## Preview interiors
+
+`preview_structure` can hide blocks in one image. Each box in `hide` includes both corners, in either order.
+Use integer coordinates local to the structure. With terrain, use local coordinates in the snapshot after placement and rotation.
+The original files, interactive card and placement effects stay unchanged.
+Omit `hide` for the full view. To look straight down or up, give the camera and target the same X and Z.
+
+In Code Mode, this example shows a room from outside and from above with the roof hidden.
+Adapt the input path, roof bounds and camera positions to the building.
+
+```js
+const input = "structures/house.nbt"
+const target = [5, 2, 4]
+const views = [
+  { camera: [14, 10, 16] },
+  { camera: [5, 15, 4], hide: [{ from: [0, 5, 0], to: [9, 9, 7] }] }
+]
+const results = await Promise.all(views.map(view =>
+  tools.preview_structure({ input, target, ...view })
+))
+for (const result of results) {
+  text(result.message)
+  if (result.image) image(result.image)
+}
+```
+
+Each call returns its image directly. Set `out` on a view to keep a PNG as well.
+
 ## `Structure`
 
 Inside a builder recipe

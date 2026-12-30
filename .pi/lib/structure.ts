@@ -104,6 +104,7 @@ async function readStructure<T>(
       inspection: options,
     };
   }
+  if (site?.preview && site.hide?.length) options = { ...options, hide: site.hide };
   if (palette !== undefined) options = { ...options, palette };
   const reader = fileURLToPath(
     new URL("../../tools/structure/read.mjs", import.meta.url),

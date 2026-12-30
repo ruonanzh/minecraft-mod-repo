@@ -157,7 +157,12 @@ async function mount(root) {
         .multiplyScalar(distance * zoom)
         .add(target)
         .toArray();
-    r.lookAt(eye, target.toArray());
+    // Lodestone stores coordinates as floats. A vertical view needs a nonparallel up axis.
+    const vertical =
+      Math.fround(eye[0]) === Math.fround(target.x) &&
+      Math.fround(eye[2]) === Math.fround(target.z);
+    const up = vertical ? [0, 0, eye[1] > target.y ? -1 : 1] : [0, 1, 0];
+    r.lookAt(eye, target.toArray(), up);
     // Lodestone 0.6 resets the clear color to black while rebuilding shadows.
     if (r.shadowDirty) r.drawStructure();
     r.renderer.setClearColor(dark ? 0x14223b : 0xbdd8e8, 1);

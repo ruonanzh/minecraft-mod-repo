@@ -147,7 +147,7 @@ Do not ask again when the player has already authorized the action.
 
 For mod installation, use [mod-installer](../mod-installer/SKILL.md).
 
-For structure import, follow the [placement guide](../../../docs/structure/placement.md).
+For structure import, use [world-structure](../world-structure/SKILL.md).
 Identify the target world before changing its files.
 Explain potential block replacement before placing a structure.
 

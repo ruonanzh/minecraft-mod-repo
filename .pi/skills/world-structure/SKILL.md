@@ -1,6 +1,6 @@
 ---
 name: world-structure
-description: "Use for local Java Edition saves, terrain extraction and building previews at a specific world location."
+description: "Use for local Java Edition saves, terrain extraction, building previews at a specific location and imports into world copies."
 ---
 
 # Buildings in existing worlds
@@ -22,6 +22,9 @@ Use visible landmarks and the player's description. Ask for a location if the ev
 
 ## Design and review
 
+Propose the building and its site. Keep import separate from the design proposal.
+Show the placement card and its effects before the player decides whether to import.
+
 Keep the terrain snapshot separate from the finished structure.
 Fit the design to the surrounding ground, paths and existing buildings.
 Use [world coordinates](../../../docs/structure/world.md) for placement and local coordinates for the structure.
@@ -34,4 +37,10 @@ Share the placement card and the building NBT in chat and on the [result page](.
 Explain the effects on existing blocks and any unknown areas.
 A saved site records a choice on the card. It leaves the world unchanged.
 For revisions, check the player's saved position and comments.
-For authorized import, see the [placement guide](../../../docs/structure/placement.md).
+
+## Import
+
+For an authorized import, use `import_structure` with the saved site card.
+Explain which world copy to open and what changed.
+If the site has changed, review the new effects with the player.
+For manual placement, see the [placement guide](../../../docs/structure/placement.md).

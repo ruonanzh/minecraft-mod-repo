@@ -80,6 +80,7 @@ for (const term of ["create_mod_folder", "existing project"]) {
 }
 assert.match(creator, /preserve unrelated player (?:edits|changes)/i);
 assert.match(creator, /gameplay tests, installation and import require separate authorization/i);
+assert.match(skill("world-structure"), /keep import separate from the design proposal/i);
 assert.match(creator, /install or import only when the player explicitly (?:requests|approves)/i);
 assert.match(creator, /do not ask again.+already authorized/i);
 assert.match(creator, /first version.+proposal.+confirm/i);

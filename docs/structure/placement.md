@@ -3,6 +3,9 @@
 A structure is a compressed `.nbt` file. Placing it can replace blocks, including with explicit air, and start fluid updates.
 Try a copy of the world first. A preview leaves the world unchanged.
 
+For a saved site card, [import into a world copy](world.md#import-into-a-world-copy) with `import_structure`.
+The instructions below cover manual placement in an open world.
+
 ## File location and template ID
 
 The active launcher profile selects the game directory. For a local world, the world directory is `<gameDir>/saves/<world>`.

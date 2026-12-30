@@ -84,4 +84,33 @@ These controls change neither NBT file nor the world.
 - Blocks outside the selection have unknown effects. The image clips them at the selection boundary.
 - Counts compare stored states. The preview does not simulate fluid flow, neighbor updates or drops.
 
-See the [placement guide](placement.md) for the separate import and placement operations.
+## Import into a world copy
+
+`import_structure` reads the terrain, building, world, dimension and saved placement from the site card.
+A card without saved adjustments uses its displayed starting position and rotation.
+The original NBT files are not needed for this operation.
+
+```json
+{"card":".preview/<site_card>.modpage.html"}
+```
+
+The source must be a closed local Java Edition 1.21.1 world with ordinary files.
+The destination is a new directory under the selected instance's `saves/`.
+Allow space for a full world copy and the temporary client files.
+The original world stays unchanged. An existing destination gets a separate numbered copy.
+
+The prepared NeoForge client opens only the temporary copy, without the player's extra mods.
+Use a vanilla dimension and a single block palette with vanilla blocks. Template entities are unsupported.
+A history of other mods can indicate missing content. Worlds that depend on these mods can lose data in the copy.
+
+The importer compares affected positions with the terrain snapshot before placement.
+Changes to blocks, block entity presence or available chunks can require a new preview.
+The snapshot cannot detect changes inside containers. Placement can replace their contents.
+Minecraft saves the copy before player login. The importer checks block types, player data and game rules after shutdown.
+Neighbour updates can change block states. The report lists the number of differences and the first affected position.
+A successful import does not verify walking routes or other gameplay.
+
+If import fails, check the reported cause. Close an open save or update a stale preview before retrying.
+Only a verified copy appears in the instance. To return to the original, open its previous name.
+
+See the [placement guide](placement.md) for manual placement.

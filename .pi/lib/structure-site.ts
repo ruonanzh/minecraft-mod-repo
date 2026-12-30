@@ -150,7 +150,12 @@ export function siteMarkup(site: Site, lang?: string) {
     .join("");
   return [
     "<style>.mc-site{background:#1d3443;padding:12px 16px;display:grid;gap:9px;font:14px/1.5 system-ui}.mc-site>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mc-site input{background:#122834;color:#fff;border:1px solid #537280;border-radius:6px;padding:6px;width:9ch;font:inherit}.mc-site b{font-variant-numeric:tabular-nums;color:#99eacb}.mc-site [data-count=outside]:not([data-zero]){color:#ffbe89}.mc-site small{overflow-wrap:anywhere}.mc-site [data-materials]:empty{display:none}.mc-site span{margin-right:7px}.mc-site output{color:#ffd89a}.mc-scene[data-moving=true] canvas{cursor:move}</style>",
-    '<div class="mc-site"><div>' +
+    '<div class="mc-site"><small>' +
+      (site.world + " / " + site.dimension)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;") +
+      "</small><div>" +
       button("compare", compare, true) +
       button("move", move, true) +
       button("turn", turn) +

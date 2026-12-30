@@ -178,6 +178,7 @@ test("terrain and building stay separate, with shared preview and card coverage 
   assert.match(result.content[0].text, /minecraft:stone/);
   const page = await readFile(join(cwd, result.details.path), "utf8");
   assert.match(page, /data-site=/);
+  assert.match(page, /<small>instance\/Forest 1 .*overworld<\/small>/);
   const image = await tools.preview_structure(opts);
   assert.deepEqual(image.details.stats, result.details.stats);
   assert.equal(image.content[1].mimeType, "image/png");

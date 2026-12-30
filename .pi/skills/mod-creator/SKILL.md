@@ -25,7 +25,6 @@ Reuse the bound directory for revisions.
 ## Research
 
 Read [docs/INDEX.md](../../../docs/INDEX.md) first.
-Consult the relevant documentation, game resources and worked examples.
 
 Choose the skills that match the request.
 
@@ -35,21 +34,16 @@ Choose the skills that match the request.
 - [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
 - [world-structure](../world-structure/SKILL.md) for existing worlds and site previews.
 
-Use `find_game_asset` for vanilla assets and block properties.
-Use `inspect_game_code` for game and loader questions.
-Signatures alone cannot establish behavior.
-
 Prefer matching code, original resources and current observations over guides.
 Record the build and source path.
 
 Game Helper cannot use `inspect_game_code`.
 In that session, use read-only references and state any gaps.
 
-Choose the implementation from the request and available evidence.
-
 ## Proposal and confirmation
 
-For a proposal, research only what the player needs to understand the design, judge feasibility and choose between options. Work out implementation details after the player confirms the proposal.
+For a first version, check what affects feasibility and the player's choices.
+Once you can explain the design and its tradeoffs, share the proposal.
 
 For the first version, prepare a proposal with [mod-page](../mod-page/SKILL.md). Explain the observable changes, important choices and default design. Link the proposal and wait for confirmation in chat.
 
@@ -64,7 +58,13 @@ Ask only about ambiguous requirements or conflicting edits.
 
 ## Implementation
 
-Choose the implementation method that fits the request.
+For a first version, work out implementation details after the player confirms the proposal.
+Consult the relevant documentation, game resources and worked examples.
+Use `find_game_asset` for vanilla assets and block properties.
+Use `inspect_game_code` for game and loader questions.
+Signatures alone cannot establish behavior.
+
+Choose the implementation method from the request and available evidence.
 For existing projects, reread the current sources before editing.
 Preserve unrelated player changes and registry IDs.
 

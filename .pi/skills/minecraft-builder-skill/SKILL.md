@@ -6,11 +6,14 @@ description: "Use for designing, generating, previewing or revising Minecraft bu
 # Minecraft structures
 
 Use [mod-creator](../mod-creator/SKILL.md) for project scope and proposals.
+Match the player's setting, scale and intended use.
+Describe the layout, materials and how the structure fits the site.
 For a new structure, share the proposal page first. Wait for the player's confirmation before building.
-Match the player's setting, scale and intended use. Choose the layout, materials and construction method.
-For revisions, read the current source and preserve unrelated player changes.
 
 ## Building with blocks
+
+Choose the construction method and exact block positions for the design.
+For revisions, read the current source and preserve unrelated player changes.
 
 The local builder runs JavaScript recipes and writes a vanilla structure `.nbt` file.
 Keep the editable recipe and output in the bound mod directory.
@@ -39,7 +42,7 @@ Use `find_game_asset` with `block_states` to check vanilla block properties and 
 {"action":"block_states","queries":["oak_stairs","chest"]}
 ```
 
-## Building examples
+### Building examples
 
 Choose a relevant example when it helps with the design or implementation.
 

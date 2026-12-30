@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { connectivity, forRing } from "../tools/structure/geometry.mjs";
+import { reachability } from "../tools/structure/reachability.mjs";
 import {
   BlockState,
   NbtCompound,
@@ -251,6 +253,44 @@ test("single lookups agree with block order, replacements and NBT round trips", 
     assert.deepEqual(field.getBlock(pos), field.getBlocks()[0]);
     field.addBlock(pos, "stone");
     assert.equal(field.getBlock(pos).nbt, undefined);
+  }
+});
+
+test("the exported island lighthouse has a usable gallery", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "island lighthouse "));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const runner = resolve(import.meta.dirname, "../tools/structure/run-build.mjs");
+  const recipe = resolve(import.meta.dirname, "../reference/structure/island-lighthouse.mjs");
+  const { nbtPath } = JSON.parse(
+    execFileSync(process.execPath, [runner, recipe, "--out-dir", dir, "--json"], {
+      encoding: "utf8",
+    }),
+  );
+  const scene = Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
+
+  await t.test("the stone path leads to the full walkway around the lantern room", () => {
+    const targets = [];
+    forRing([29, 36], { innerRadius: 4.5, outerRadius: 6.95 }, ({ x, z }) => {
+      targets.push([x, 43, z]);
+    });
+    const route = reachability(scene, { start: [40, 10, 36], targets, openDoors: true });
+    assert.equal(route.targets.filter(target => target.reachable).length, targets.length);
+  });
+
+  for (const y of [43, 44]) {
+    await t.test(`the iron railing forms a closed loop at Y=${y}`, () => {
+      const bars = scene.getBlocks().filter(({ pos: [x, h, z], state }) => {
+        const radius = Math.hypot(x - 29, z - 36);
+        return h === y && radius > 4.5 && radius < 9 && state.getName().path === "iron_bars";
+      });
+      const cells = bars.map(({ pos: [x, , z] }) => [x, z]);
+      assert.equal(connectivity(cells).components, 1);
+      const sides = ["north", "south", "east", "west"];
+      for (const { pos, state } of bars) {
+        const properties = state.getProperties();
+        assert.equal(sides.filter(k => properties[k] === "true").length, 2, pos.join(","));
+      }
+    });
   }
 });
 

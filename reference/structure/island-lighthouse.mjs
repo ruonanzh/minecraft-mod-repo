@@ -584,13 +584,14 @@ export default function build(api) {
     }
   }
 
-  // Round gallery deck at y = 42 (walkable surface on top).
-  const DECK_R = 7.75
-  for (let dx = -8; dx <= 8; dx += 1) {
-    for (let dz = -8; dz <= 8; dz += 1) {
+  // Clip the corners of the deck, leaving room for the railing outside the walkway.
+  const deck = []
+  for (let dx = -7; dx <= 7; dx += 1) {
+    for (let dz = -7; dz <= 7; dz += 1) {
+      if (Math.abs(dx) + Math.abs(dz) > 11) continue
+      deck.push([LH_X + dx, LH_Z + dz])
+      if (dx === 1 && dz === 0) continue // Keep the ladder shaft inside the outline.
       const d = Math.hypot(dx, dz)
-      if (d > DECK_R) continue
-      if (dx === 1 && dz === 0) continue // ladder shaft
       let b
       if (d <= 4.45) {
         b = (dx + dz + 100) % 2 === 0 ? 'minecraft:polished_andesite' : 'minecraft:stone_bricks'
@@ -604,14 +605,10 @@ export default function build(api) {
     }
   }
 
-  // Iron bar railing around the gallery.
-  for (let dx = -8; dx <= 8; dx += 1) {
-    for (let dz = -8; dz <= 8; dz += 1) {
-      const d = Math.hypot(dx, dz)
-      if (d <= 6.95 || d > DECK_R) continue
-      set(LH_X + dx, 43, LH_Z + dz, 'minecraft:iron_bars')
-      set(LH_X + dx, 44, LH_Z + dz, 'minecraft:iron_bars')
-    }
+  // Follow the deck edge so the bars share a side at every turn.
+  for (const [x, z] of api.outline(deck)) {
+    set(x, 43, z, 'minecraft:iron_bars')
+    set(x, 44, z, 'minecraft:iron_bars')
   }
 
   // Door from the tower onto the gallery.
@@ -659,6 +656,10 @@ export default function build(api) {
       if (p) set(p.x, y, p.z, 'minecraft:iron_bars')
     }
   }
+
+  // Open the lantern room wall just inside the east gallery door.
+  clear(LH_X + 3, 43, LH_Z)
+  clear(LH_X + 3, 44, LH_Z)
 
   // Beacon-like sea lantern core inside the lantern room.
   set(LH_X, 43, LH_Z, 'minecraft:gold_block')

@@ -19,7 +19,9 @@ export default function register(pi: ExtensionAPI) {
       "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are zero-based [x, y, z].",
       "For inspect_structure, heightmap returns local heights and block IDs by row. Use ignore to skip blocks such as water.",
       "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
-      "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode use text(result.message).",
+      "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode, use text(result.message) for a summary. For analysis, use the structured results from inspect_structure.",
+      "For inspect_structure, reuse result.heightmap.heights and result.heightmap.blocks across columns. Add result.heightmap.origin for world coordinates on terrain snapshots.",
+      "For inspect_structure, use result.runs for block ranges and states, result.grid for slices and result.materials for counts. See docs/structure/terrain.md for Code Mode examples.",
     ],
     parameters: Type.Object({
       input: Type.String({

@@ -37,26 +37,70 @@ Only `map.fill` writes the surface to the scene. A change to the map alone leave
 
 ## Read a terrain snapshot
 
-For an [extracted site](world.md#extract-terrain-for-a-project), compare the surface with and without water.
-The first query includes water. The second finds the highest remaining block in each column.
-
-`inspect_structure`
-
-```json
-{"action":"heightmap","input":".preview/site.nbt"}
-```
-
-`inspect_structure`
-
-```json
-{"action":"heightmap","input":".preview/site.nbt","ignore":["water"]}
-```
-
-In Code Mode, `result.heightmap.heights[row][column]` gives local Y.
+For an [extracted site](world.md#extract-terrain-for-a-project), `result.heightmap.heights[row][column]` gives local Y.
 The same indices in `result.heightmap.blocks` give the block ID. Both values are `null` for an empty column.
 Rows start at `from[2]` and increase along Z. Columns start at `from[0]` and increase along X.
 Add `origin` to the local position for world coordinates. Ordinary structures have no world origin.
 The scan covers only the selected volume. Plants, roofs and leaves can hide the ground.
+
+### Code Mode examples
+
+Each example runs independently. Replace `.preview/site.nbt` with the snapshot path.
+
+**Compare surfaces.** Read both maps once and reuse their arrays. This example prints the middle row in world coordinates.
+The second map ignores water. A difference in height alone does not prove that every intervening block contains water.
+
+```js
+const input = '.preview/site.nbt'
+const read = async ignore =>
+  (await tools.inspect_structure({ input, action: 'heightmap', ignore })).heightmap
+const top = await read([])
+const base = await read(['water'])
+const [ox, oy, oz] = top.origin
+const row = Math.floor(top.heights.length / 2)
+const worldY = y => y === null ? null : oy + y
+const columns = top.heights[row].map((y, i) => ({
+  x: ox + top.from[0] + i,
+  surface: worldY(y),
+  surfaceBlock: top.blocks[row][i],
+  ground: worldY(base.heights[row][i]),
+  groundBlock: base.blocks[row][i]
+}))
+text({ z: oz + top.from[2] + row, columns })
+```
+
+**Find blocks and water layers.** Each `query` matches one exact block ID.
+Each run groups adjacent blocks with the same state in one column.
+For water, `run.from[1]` and `run.to[1]` give the lowest and highest local Y of that run.
+The number of blocks in the run is `run.to[1] - run.from[1] + 1`.
+
+```js
+const input = '.preview/site.nbt'
+for (const block of ['lantern', 'water']) {
+  const { runs, shown, count } = await tools.inspect_structure({
+    input, action: 'query', block, limit: 200
+  })
+  text({ block, shown, count, incomplete: shown < count, sample: runs.slice(0, 5) })
+}
+```
+
+The sample prints up to five runs. The tool limits runs, but `shown` and `count` measure individual blocks.
+If `shown < count`, divide the selection into smaller regions with inclusive local corners `from` and `to`.
+
+**Read a vertical slice.** Set `at` to the local Z of the section.
+The grid shows the highest row first. Its legend maps each symbol to a block state.
+
+```js
+const result = await tools.inspect_structure({
+  input: '.preview/site.nbt', action: 'slice', axis: 'z', at: 0
+})
+if (result.grid) text(result.grid)
+else text(result.message)
+```
+
+For a large section or many distinct states, a smaller region can restore the grid.
+
+### Read a surface in a recipe
 
 This recipe helper reads the snapshot next to a project script in the mod directory.
 Pass local X and Z to the helper. Use the result to position a part in a separate structure.

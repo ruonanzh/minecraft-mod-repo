@@ -41,6 +41,7 @@ A chunk at X index -1 covers X coordinates -16 through -1.
 The NBT stores non-air blocks and properties. It also stores the world origin and block entity positions.
 It omits container contents, entity data and sign text. A snapshot cannot restore a save.
 Use `inspect_structure` on this file for [heightmaps](terrain.md#read-a-terrain-snapshot), local slices or block queries.
+See the [Code Mode examples](terrain.md#code-mode-examples) for surface comparisons, block ranges and vertical slices.
 The world position equals the snapshot origin plus the local position.
 For this selection, local [6, 8, 4] corresponds to world [-10, 64, 8].
 

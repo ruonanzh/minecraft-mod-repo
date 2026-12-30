@@ -49,6 +49,8 @@ Choose the implementation from the request and available evidence.
 
 ## Proposal and confirmation
 
+For a proposal, research only what the player needs to understand the design, judge feasibility and choose between options. Work out implementation details after the player confirms the proposal.
+
 For the first version, prepare a proposal with [mod-page](../mod-page/SKILL.md). Explain the observable changes, important choices and default design. Link the proposal and wait for confirmation in chat.
 
 Until confirmation, write only the proposal.

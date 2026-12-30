@@ -1,0 +1,60 @@
+# Worked examples
+
+Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#static-models) · [Peppermint icon](#peppermint-icon) · [Mod sources](#mod-sources)
+
+## Buildings
+
+| Example | What to look for | Source |
+| --- | --- | --- |
+| [Hillside villa](previews/hillside-villa.png) · 42 × 20 × 30 | Section 2 cuts a path into the slope. Section 3 builds the pool. Sections 4–7 connect two offset floors. | [Recipe](structure/hillside-villa.mjs) |
+| [Island lighthouse](previews/island-lighthouse.png) · 73 × 64 × 73 | `terrainHeightAt` shapes the coast. `pathDist` measures distance from the path. `towerRadius` tapers the tower. | [Recipe](structure/island-lighthouse.mjs) |
+| Celestial Forge · 200 × 190 × 200 | `makeAnvil` uses local coordinates. `toWorld` locates the beam. `placeOnTerrain` positions repeated posts on the plaza heightmap. | [Recipe](structure/celestial-forge.mjs) |
+
+The villa and lighthouse calculate their own terrain. The forge shows the [composition](../docs/structure/composition.md) and [terrain](../docs/structure/terrain.md) APIs.
+Dimensions follow X, Y, Z. For the lighthouse and forge, see [placement beyond 48 blocks](../docs/structure/placement.md#placement).
+
+This command runs the villa recipe from the workspace root. It writes the NBT and summary in the bound mod.
+
+```sh
+node tools/structure/run-build.mjs "reference/structure/hillside-villa.mjs" --out-dir "your_mods/<mod_directory_name>/structures"
+```
+
+For edits, copy the recipe into the bound mod and run that copy. See the [recipe API](../docs/structure/recipe-api.md) for export options.
+
+## Static models
+
+These examples contain artwork only. Each model uses local PNGs under its own resource namespace.
+
+### Retro camera
+
+[Preview](previews/retro-camera.png) · [Model JSON](retro-camera/src/main/resources/assets/retro_camera/models/block/retro_camera.json) · [Textures](retro-camera/src/main/resources/assets/retro_camera/textures/block/) · [Generator](retro-camera/generate-camera.mjs)
+
+`lensDisc` builds the lens in layers. `globalFaceUV` maps the glass across multiple parts.
+The generator writes the 108-element model and 16 textures beside the script under `src/main/resources/`.
+To reproduce the camera, copy the generator into an empty mod directory. A repeat run overwrites those assets.
+
+```sh
+node "your_mods/<mod_directory_name>/generate-camera.mjs"
+```
+
+### Mint candy machine
+
+[Preview](previews/mint-candy-machine.png) · [Model JSON](mint-candy-machine/src/main/resources/assets/mint_candy_machine/models/block/mint_candy_machine.json) · [Textures](mint-candy-machine/src/main/resources/assets/mint_candy_machine/textures/block/)
+
+`Jar_Glass` surrounds `Candy_Pile` and `Candy_Heap`. The model uses seven elements and eight textures.
+The [block states](mint-candy-machine/src/main/resources/assets/mint_candy_machine/blockstates/mint_candy_machine.json) rotate the model for four directions.
+The [item model](mint-candy-machine/src/main/resources/assets/mint_candy_machine/models/item/mint_candy_machine.json) reuses the geometry and sets the inventory view.
+
+For a [local preview](../docs/art/models.md#local-preview) of either model, keep its model and textures together under the same namespace in the bound mod.
+
+## Peppermint icon
+
+[Original 16 × 16 PNG](mint-candy-machine/src/main/resources/assets/mint_candy_machine/textures/item/peppermint_candy.png) · [Enlarged preview](previews/peppermint.png)
+
+The mint and white bands form the spiral. Transparent corners keep the outline round.
+The loose candy has its own icon. The candy inside the jar uses a [separate texture](mint-candy-machine/src/main/resources/assets/mint_candy_machine/textures/block/machine_candy.png).
+
+## Mod sources
+
+- [Hello Pi](hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a clock to the title screen.
+- [Waystation Lamp](pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) links an empty-hand interaction to [block states](pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json), [crafting](pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json) and [drops](pi-lamp/src/main/resources/data/pi_lamp/loot_table/blocks/waystation_lamp.json).

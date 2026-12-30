@@ -30,7 +30,7 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
 - Use `api.heightmap` to store and query [ground heights](../../../docs/structure/terrain.md). Choose your own terrain generation algorithm.
   Use `map.get` and `map.set` for individual columns, `map.flatten` for building sites and `api.placeOnTerrain` for foundations.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
-- [Celestial Forge](../../../reference/structure/celestial-forge.mjs) shows how to combine procedural shapes in a large build.
+- See the [building examples](../../../reference/INDEX.md#buildings) for a hillside villa, an island lighthouse and a floating forge.
 
 Use `find_game_asset` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.
 

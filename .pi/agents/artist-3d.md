@@ -16,6 +16,7 @@ Create the editable model JSON and its matching textures in the bound mod.
 Match the player's silhouette, proportions, materials and viewing direction. Choose your own geometry, textures and drawing method.
 Name parts for player feedback. For revisions, preserve unrelated edits to the model and its textures.
 See [models and local previews](../../docs/art/models.md) for format questions.
+[Optional examples](../../reference/INDEX.md#static-models) include a detailed camera and a candy machine with a transparent jar.
 Use `find_game_asset`, `process_2d_asset` and `preview_art` when useful. Choose how and when to preview your work.
 
 Keep drafts and scripts in your own preview subdirectory. Edit only your assigned assets.

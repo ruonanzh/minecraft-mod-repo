@@ -6,7 +6,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 
 - `mod-repo.json` records the target build and main JAR layout.
 - `.pi/extensions/` registers tools for game paths, runtime setup, code inspection, mod validation and installation.
-- `reference/` contains the Hello Pi and Waystation Lamp example mods.
+- [`reference/`](reference/INDEX.md) contains example mods, building recipes, models and textures.
 - [The documentation index](docs/INDEX.md) links to the task wiki, tool references and optional examples.
 - `editors/minecraft_recipe/` opens recipe source files in bound projects.
 - `editors/minecraft_model/` opens editable model JSON files from chat and result pages.

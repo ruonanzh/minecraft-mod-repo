@@ -20,6 +20,7 @@ Avoid outlining an already outlined icon.
 For revisions, start with the current image and preserve unrelated edits.
 See [item style](../../docs/art/item-style.md) or [block style](../../docs/art/block-style.md) as needed.
 Use `find_game_asset` for vanilla references and `process_2d_asset` for color changes when useful.
+The [peppermint icon](../../reference/INDEX.md#peppermint-icon) shows a spiral at item scale.
 Choose how and when to preview your work.
 
 Keep drafts and scripts in your own preview subdirectory. Edit only your assigned assets.

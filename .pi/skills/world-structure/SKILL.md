@@ -1,0 +1,31 @@
+---
+name: world-structure
+description: "Use for local Java Edition saves, terrain extraction and building previews at a specific world location."
+---
+
+# Buildings in existing worlds
+
+Use [mod-creator](../mod-creator/SKILL.md) for scope and authorization.
+Use [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for the building itself.
+
+## Find the site
+
+Use `inspect_world` to identify the save and inspect the actual terrain.
+A player's last position or world spawn can help locate a site. Neither proves where the player lives.
+Use visible landmarks and the player's description. Ask for a location if the evidence is ambiguous.
+
+## Design and review
+
+Keep the terrain snapshot separate from the finished structure.
+Fit the design to the surrounding ground, paths and existing buildings.
+Use [world coordinates](../../../docs/structure/world.md) for placement and local coordinates for the structure.
+Use `preview_structure` with the terrain to judge the fit. Check what the building replaces and what lies outside the snapshot.
+
+## Delivery
+
+Use `render_structure_card` with the terrain and position for an interactive site preview.
+Share the placement card and the building NBT in chat and on the [result page](../mod-page/SKILL.md).
+Explain the effects on existing blocks and any unknown areas.
+A saved site records a choice on the card. It leaves the world unchanged.
+For revisions, check the player's saved position and comments.
+For authorized import, see the [placement guide](../../../docs/structure/placement.md).

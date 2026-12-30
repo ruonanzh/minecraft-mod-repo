@@ -33,6 +33,7 @@ Choose the skills that match the request.
 - [block-texture](../block-texture/SKILL.md) for block textures.
 - [block-model](../block-model/SKILL.md) for static models.
 - [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
+- [world-structure](../world-structure/SKILL.md) for existing worlds and site previews.
 
 Use `find_game_asset` for vanilla assets and block properties.
 Use `inspect_game_code` for game and loader questions.

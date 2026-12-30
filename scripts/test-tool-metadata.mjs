@@ -3,6 +3,7 @@ import test from "node:test";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 
 const topics = {
+  "inspect-world": [/world/i, /snapshot/i, /terrain/i, /unchanged/i],
   "preview-structure": [/NBT/, /lighting/, /image/],
   "inspect-structure": [/NBT/, /materials/, /query/, /slice/],
   "render-structure-card": [/3D/, /links/, /NBT/],

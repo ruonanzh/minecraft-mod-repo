@@ -8,9 +8,10 @@ import { join } from "node:path";
 import { chatLink } from "./delivery-links.ts";
 import { replaceArt } from "./art.ts";
 import { openStructure } from "./structure.ts";
+import { siteText, type SiteOptions } from "./structure-site.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-function findBrowser() {
+export function findBrowser() {
   const paths =
     process.platform === "win32"
       ? [
@@ -35,14 +36,14 @@ function findBrowser() {
   return paths.find((p) => existsSync(p));
 }
 
-type Options = {
+type Options = SiteOptions & {
   input: string;
   out?: string;
   camera?: number[];
   target?: number[];
   lighting?: string;
 };
-async function capture(
+export async function capture(
   browser: string,
   base64: string,
   p: Options,
@@ -159,7 +160,7 @@ export async function previewStructure(
   p: Options,
   signal?: AbortSignal,
 ) {
-  const a = await openStructure(ctx, p.input);
+  const a = await openStructure(ctx, p.input, { ...p, preview: true });
   const out = p.out === undefined ? undefined : a.file(p.out, ".png");
   const browser = findBrowser();
   if (!browser) {
@@ -185,10 +186,16 @@ export async function previewStructure(
     a.size.join("x") +
     " | " +
     (p.lighting || "day") +
+    siteText(a) +
     (out ? "\n" + chatLink(a.display(out), "Preview") : "");
   return {
     content: [{ type: "text" as const, text: message }, image],
     structuredContent: { message, image },
-    details: { input: a.input, size: a.size, out: out && a.display(out) },
+    details: {
+      input: a.input,
+      size: a.size,
+      out: out && a.display(out),
+      stats: a.stats,
+    },
   };
 }

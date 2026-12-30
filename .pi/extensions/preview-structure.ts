@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { siteParameters } from "../lib/structure-options.ts";
 import { previewStructure } from "../lib/structure-preview.ts";
 
 const xyz = (description: string) =>
@@ -11,12 +12,13 @@ export default function (pi: ExtensionAPI) {
     name: "preview_structure",
     label: "Preview structure",
     description:
-      "Preview a Minecraft structure NBT as an image. Choose a camera, target or lighting. Optionally save the PNG.",
+      "Preview a Minecraft structure NBT as an image. Choose a camera, target or lighting. Optionally save the PNG. Use terrain and at to preview the building at world coordinates. Rotation uses clockwise quarter turns.",
     promptSnippet: "Render an NBT building directly as a PNG with Lodestone.",
     promptGuidelines: [
       "`preview_structure` frames the building automatically. In Code Mode, use text(result.message) and, when present, image(result.image).",
     ],
     parameters: Type.Object({
+      ...siteParameters,
       input: Type.String({
         description:
           "Structure NBT path relative to the bound mod or workspace root.",

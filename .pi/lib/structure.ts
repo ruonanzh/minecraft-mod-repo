@@ -10,12 +10,22 @@ import { safe } from "./runtime-files.ts";
 import { replaceArt } from "./art.ts";
 import { isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { chatLink, pageLink } from "./delivery-links.ts";
+import {
+  siteMarkup,
+  siteText,
+  type Placement,
+  type SiteOptions,
+} from "./structure-site.ts";
 
-async function readStructure<T>(
-  ctx: ExtensionContext,
-  input: string,
-  options?: object,
-) {
+export function coordinates(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(Number.isSafeInteger)
+  );
+}
+
+export async function structurePaths(ctx: ExtensionContext) {
   const { workspace, mod } = await boundModDirectory(
     ctx.cwd,
     ctx.sessionManager.getEntries(),
@@ -47,9 +57,37 @@ async function readStructure<T>(
     }
     return target;
   }
+  return { workspace, mod, display, file };
+}
+async function readStructure<T>(
+  ctx: ExtensionContext,
+  input: string,
+  options?: object,
+  site?: SiteOptions,
+) {
+  const { workspace, mod, display, file } = await structurePaths(ctx);
   const src = file(input, ".nbt");
   if (!safe(src)?.isFile())
     throw Error("STRUCTURE_FILE: Check the NBT file at " + display(src) + ".");
+  if (
+    site?.terrain !== undefined ||
+    site?.at !== undefined ||
+    site?.rotation !== undefined
+  ) {
+    if (!site.terrain || !coordinates(site.at))
+      throw Error(
+        "STRUCTURE_SITE: Supply a terrain snapshot and an integer world position in at.",
+      );
+    const terrain = file(site.terrain, ".nbt");
+    if (!safe(terrain)?.isFile())
+      throw Error(
+        "STRUCTURE_TERRAIN: Check the snapshot at " + display(terrain) + ".",
+      );
+    const rotation = site.rotation ?? 0;
+    if (![0, 90, 180, 270].includes(rotation))
+      throw Error("STRUCTURE_ROTATION: Use 0, 90, 180 or 270 degrees.");
+    options = { terrain, at: site.at, rotation, preview: site.preview };
+  }
   const reader = fileURLToPath(
     new URL("../../tools/structure/read.mjs", import.meta.url),
   );
@@ -62,6 +100,10 @@ async function readStructure<T>(
     size: number[];
     error?: string;
   };
+  if (parsed.error === "STRUCTURE_TERRAIN")
+    throw Error(
+      "STRUCTURE_TERRAIN: Use a terrain NBT from inspect_world extract.",
+    );
   if (parsed.error)
     throw Error(
       parsed.error +
@@ -72,8 +114,11 @@ async function readStructure<T>(
   return { src, input: display(src), display, file, mod, ...parsed };
 }
 
-export const openStructure = (ctx: ExtensionContext, input: string) =>
-  readStructure<{ base64: string }>(ctx, input);
+export const openStructure = (
+  ctx: ExtensionContext,
+  input: string,
+  site?: SiteOptions,
+) => readStructure<{ base64: string } & Placement>(ctx, input, undefined, site);
 
 type Data = {
   count: number;
@@ -158,9 +203,9 @@ const escape = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 export async function structureCard(
   ctx: ExtensionContext,
-  p: { input: string; name: string; lang?: string },
+  p: { input: string; name: string; lang?: string } & SiteOptions,
 ) {
-  const a = await openStructure(ctx, p.input);
+  const a = await openStructure(ctx, p.input, p);
   // Separate same-named files from different directories. Rebuilds keep the original card.
   const key = createHash("sha256").update(a.input).digest("hex").slice(0, 10);
   const path = a.file(".preview/structure-" + key + ".modpage.html", ".html");
@@ -204,7 +249,16 @@ export async function structureCard(
       " · " +
       escape(basename(a.src)) +
       "</p>",
-    '<section class="mc-scene" data-mc-structure="' + a.base64 + '">',
+    '<section class="mc-scene" data-mc-structure="' +
+      a.base64 +
+      '"' +
+      (a.site
+        ? ' data-site="' +
+          escape(JSON.stringify(a.site)).replaceAll('"', "&quot;") +
+          '"'
+        : "") +
+      ">",
+    a.site ? siteMarkup(a.site, p.lang) : "",
     "<canvas></canvas><p hidden data-error>" +
       failed +
       "</p><footer><small>" +
@@ -220,9 +274,14 @@ export async function structureCard(
     "</body></html>",
   ].join("\n");
   await replaceArt(path, html);
-  const details = { path: a.display(path), input: a.input, size: a.size };
+  const details = {
+    path: a.display(path),
+    input: a.input,
+    size: a.size,
+    stats: a.stats,
+  };
   const text = [
-    "PASS: " + details.path + " | " + a.size.join("x"),
+    "PASS: " + details.path + " | " + a.size.join("x") + siteText(a),
     chatLink(details.path, p.name),
     chatLink(a.input, basename(a.src)),
     "Final Mod Page: " +

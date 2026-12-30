@@ -41,7 +41,7 @@ Describe what changed, how to use it and what stayed the same. Include only rele
 | Crafting | Ingredients, layout, output and a link to the editable recipe source file when available. |
 | Artwork | Finished images and links to their Art Cards. Group related faces or variants. |
 | Static models | A preview and the editable model JSON for each finished model. Use the HTML link from `preview_model`. |
-| Structures | Interactive structure card and finished NBT. |
+| Structures | Interactive structure card and finished NBT. For a world site, include the placement card and the effects on existing blocks. |
 | Verification | Observed effects, relevant screenshots and unchecked behavior. Distinguish previews, isolated tests, installation, loading and play. |
 
 Leave a field for the player's next change.

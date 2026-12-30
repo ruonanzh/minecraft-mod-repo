@@ -1,0 +1,79 @@
+# Local worlds and site previews
+
+## Find a world
+
+`inspect_world`
+
+```json
+{"action":"list"}
+```
+
+The tool checks `saves/` in the recorded instance and launcher root.
+The ID includes the source and the directory name. Two worlds can share a display name.
+Position data comes from `level.dat`. A running game can have more recent changes in memory.
+
+## Read a selection
+
+`inspect_world`
+
+```json
+{"action":"preview","world":"instance/Valley","from":[-16,56,4],"to":[31,83,51]}
+```
+
+Both corners are inclusive world block coordinates. This example selects 48 by 28 by 48 blocks.
+The default dimension is the overworld. The other vanilla dimensions are `the_nether` and `the_end`.
+The reader supports Java Edition 1.21.1 with DataVersion 3955.
+It reads completed terrain chunks in Anvil regions. External chunks and LZ4 compression are unsupported.
+If chunks are unavailable, the result identifies the gaps. Counts cover readable chunks only.
+The tool omits the image and snapshot for an incomplete selection.
+A chunk at X index -1 covers X coordinates -16 through -1.
+
+`region` returns counts without an image. In Code Mode, use `text(result.message)` and, when present, `image(result.image)`.
+
+## Extract terrain for a project
+
+`inspect_world`
+
+```json
+{"action":"extract","world":"instance/Valley","from":[-16,56,4],"to":[31,83,51],"out":".preview/site.nbt"}
+```
+
+The NBT stores non-air blocks and properties. It also stores the world origin and block entity positions.
+It omits container contents, entity data and sign text. A snapshot cannot restore a save.
+Use `inspect_structure` on this file for local slices or block queries.
+The world position equals the snapshot origin plus the local position.
+For this selection, local [6, 8, 4] corresponds to world [-10, 64, 8].
+
+## Compare a site
+
+`preview_structure`
+
+```json
+{"input":"structures/gate.nbt","terrain":".preview/site.nbt","at":[-10,64,8],"rotation":90}
+```
+
+The building stays in its own NBT. The terrain input is the snapshot from `extract`.
+The position marks the lowest X, Y and Z corner after rotation, including empty margins.
+Rotation turns the building clockwise around the vertical axis. The preview rotates common directional block properties.
+Custom blocks and special orientation rules can differ in the game.
+Camera and target use local coordinates in the terrain snapshot.
+
+`render_structure_card`
+
+```json
+{"input":"structures/gate.nbt","terrain":".preview/site.nbt","at":[-10,64,8],"rotation":90,"name":"Garden gate"}
+```
+
+The card can show the original terrain and the proposed placement from the same angle.
+The player can drag in whole blocks, change height, rotate or enter coordinates.
+Saving records `siteX`, `siteY`, `siteZ` and `siteRotation` in the page feedback.
+These controls change neither NBT file nor the world.
+
+## Direct changes
+
+- Replaced blocks include non-air blocks cleared by explicit air. Missing template cells and `structure_void` leave the terrain intact.
+- Filled cells were air. The block entity count includes writes at known block entity positions.
+- Blocks outside the selection have unknown effects. The image clips them at the selection boundary.
+- Counts compare stored states. The preview does not simulate fluid flow, neighbor updates or drops.
+
+See the [placement guide](placement.md) for the separate import and placement operations.

@@ -6,6 +6,7 @@ import {
   loadDefaultPackResources,
 } from "@mattzh72/lodestone";
 import { Vector3 } from "three";
+import { siteControls } from "./site.js";
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const packs = loadDefaultPackResources({
@@ -73,9 +74,28 @@ async function mount(root) {
   const canvas = root.querySelector("canvas");
   const button = (key) => root.querySelector('[data-view="' + key + '"]');
   const opts = JSON.parse(root.dataset.viewOptions || "{}");
-  const structure = Structure.fromNbt(
+  const building = Structure.fromNbt(
     NbtFile.read(bytes(root.dataset.mcStructure)).root,
   );
+  let site;
+  if (root.dataset.site) {
+    const info = JSON.parse(root.dataset.site);
+    const ground = NbtFile.read(bytes(info.terrain)).root;
+    const positions = ground
+      .getIntArray("pi_block_entities")
+      .toSimplifiedJson();
+    const entities = [];
+    for (let i = 0; i < positions.length; i += 3)
+      entities.push(positions.slice(i, i + 3));
+    site = siteControls(
+      root,
+      Structure.fromNbt(ground),
+      building,
+      info,
+      entities,
+    );
+  }
+  const structure = site ? site.scene() : building;
   const size = structure.getSize();
   const { resources, assets } = await packs;
   // Lodestone's pack omits its defaults. Use the first listed visual variant
@@ -176,6 +196,27 @@ async function mount(root) {
     queue();
   });
   observer.observe(canvas);
+  let disposed = false,
+    pending;
+  async function rebuild(next) {
+    if (pending) {
+      pending = next;
+      return;
+    }
+    pending = next;
+    root.dataset.ready = "false";
+    while (!disposed && pending) {
+      const current = pending;
+      r.setStructure(current);
+      await r.whenReady();
+      if (pending === current) pending = null;
+    }
+    if (!disposed) {
+      draw();
+      root.dataset.ready = "true";
+    }
+  }
+  site?.bind(rebuild);
   button("night").onclick = () => {
     dark = !dark;
     button("night").setAttribute("aria-pressed", String(dark));
@@ -191,9 +232,14 @@ async function mount(root) {
   };
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
+    site?.start(e);
   };
   canvas.onpointermove = (e) => {
     if (!canvas.hasPointerCapture(e.pointerId)) return;
+    const scale =
+      (2 * distance * zoom * Math.tan((fov * Math.PI) / 360)) /
+      canvas.clientHeight;
+    if (site?.move(e, yaw, pitch, scale)) return;
     if (e.shiftKey || e.buttons === 2) {
       const delta = (zoom * Math.max(...size)) / canvas.clientHeight;
       target.x -= Math.cos(yaw) * e.movementX * delta;
@@ -215,6 +261,8 @@ async function mount(root) {
     queue();
   };
   return () => {
+    disposed = true;
+    site?.dispose();
     observer.disconnect();
     cancelAnimationFrame(frame);
     r.dispose();

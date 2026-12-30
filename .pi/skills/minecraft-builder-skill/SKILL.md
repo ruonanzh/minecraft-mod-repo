@@ -53,6 +53,7 @@ Study the relevant sections and adapt the ideas to the player's request.
 ## Review and delivery
 
 Use `preview_structure` to see the building. Choose views that help you judge the design.
+For a site in an existing world, use [world-structure](../world-structure/SKILL.md).
 Use `inspect_structure` for material counts, block positions or slices through hidden areas.
 For [routes between levels](../../../docs/structure/reachability.md), use `api.reachability` in a recipe or `inspect_structure` with `reachability` on the exported NBT.
 This estimates access from foot positions. It cannot confirm gameplay.

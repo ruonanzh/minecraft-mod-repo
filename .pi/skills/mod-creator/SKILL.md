@@ -5,21 +5,73 @@ description: "Use for Minecraft Java Edition mod research, proposals, creation, 
 
 # Make a mod
 
-## Scope and project stage
+## Player communication
 
-Identify the player action, target, expected effect and behavior to preserve. Research alone requires no writes.
-If no directory is bound, use `create_mod_folder` before writing. Reuse the bound directory for revisions.
-For the first version of a new mod, write only the proposal through `mod-page` until confirmation in chat.
-A bound directory can still hold a first version under discussion. When proposing, explain adjustable choices and observable effects. Link the proposal and end that turn.
-For an existing mod, implement clear change requests directly. Ask only about ambiguous requirements or conflicting edits before changing affected files.
+Use [how-to-speak](../how-to-speak/SKILL.md) throughout the conversation.
+Apply it to questions, proposals, progress updates, failures and delivery.
 
-## Evidence and design choices
+## Workspace and project
 
-Read [docs/INDEX.md](../../../docs/INDEX.md) first. Match the request to its keywords and open only the relevant official pages.
-For artwork, use [item-icon](../item-icon/SKILL.md) for item icons and [block-texture](../block-texture/SKILL.md) for block faces.
-For static geometry or a model annotation, use [block-model](../block-model/SKILL.md).
-For buildings made of blocks, use [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md). A standalone structure needs no mod build.
-For a model alone, deliver the editable artwork and result page. Runtime setup and builds apply to playable mods.
+Identify the player's goal, expected effect and behavior to preserve.
+Distinguish research, new projects and changes to existing projects.
+
+Use [setup-workspace](../setup-workspace/SKILL.md) for missing prerequisites.
+Reuse the existing workspace and development environment when ready.
+
+Research alone requires no writes.
+If no directory is bound, use `create_mod_folder` before writing.
+Reuse the bound directory for revisions.
+
+## Research
+
+Read [docs/INDEX.md](../../../docs/INDEX.md) first.
+Consult the relevant documentation, game resources and worked examples.
+
+Choose the skills that match the request.
+
+- [item-icon](../item-icon/SKILL.md) for item icons.
+- [block-texture](../block-texture/SKILL.md) for block textures.
+- [block-model](../block-model/SKILL.md) for static models.
+- [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
+
+Use `find_game_asset` for vanilla assets and block properties.
+Use `inspect_game_code` for game and loader questions.
+Signatures alone cannot establish behavior.
+
+Prefer matching code, original resources and current observations over guides.
+Record the build and source path.
+
+Game Helper cannot use `inspect_game_code`.
+In that session, use read-only references and state any gaps.
+
+Choose the implementation from the request and available evidence.
+
+## Proposal and confirmation
+
+For the first version, prepare a proposal with [mod-page](../mod-page/SKILL.md). Explain the observable changes, important choices and default design. Link the proposal and wait for confirmation in chat.
+
+Until confirmation, write only the proposal.
+For proposal feedback, update the same page.
+
+Confirmation authorizes creation of the proposed work.
+Gameplay tests, installation and import require separate authorization.
+
+For an existing mod, implement clear change requests directly.
+Ask only about ambiguous requirements or conflicting edits.
+
+## Implementation
+
+Choose the implementation method that fits the request.
+For existing projects, reread the current sources before editing.
+Preserve unrelated player changes and registry IDs.
+
+Change generated content at its source.
+Keep reference files and game archives intact.
+
+Use the authorized shell (`bash` or `powershell`) for [project commands](../../../docs/project-commands.md).
+If neither shell is available, report the blocker and stop shell work.
+
+### Artwork and parallel work
 
 After first-version confirmation, call `subagent` with a top-level `tasks` list, even for one artist. Group independent assignments in one call. Continue independent work as soon as the call returns a workflow ID.
 Send the player's visual request and shared resource IDs. Give each asset to one artist.
@@ -45,32 +97,56 @@ Describe what the player should see. Keep suggested details flexible and let eac
 
 Keep Art Card delivery with the parent agent.
 
-Prefer matching code, original resources and current observations over guides. Record the build and source path.
-Game Helper cannot use `inspect_game_code`. In that session, use read-only references and state any gaps.
-In development, use `inspect_game_code` for game and loader questions. Signatures alone cannot establish behavior.
-Choose data, existing hooks or new code from the request and evidence in the bound project.
+## Build and validation
 
-For an existing project, skip initialization. Reread current sources before revisions and preserve unrelated player edits and registry IDs.
-Change generated content at its source. Keep reference files and game archives intact.
+For a playable mod, build the current project and run `validate_mod`.
+Require passing validation before delivery or installation.
+After changing mod sources or resources, rebuild and validate again.
 
-## Development access
+For standalone artwork, models and structures, use the relevant skill
+to check the finished files and previews.
+These deliverables require no mod build.
 
-Use `setup-workspace` for missing development prerequisites.
-Use the authorized shell (`bash` or `powershell`) for [project commands](../../../docs/project-commands.md).
-If neither shell is available, report the blocker and stop shell work.
+Correct known failures within scope.
+Report what was checked and what remains unverified.
 
-## Build and verify a playable mod
+## Optional gameplay tests
 
-Build and validate the current mod. Require passing `validate_mod` results.
 By default, deliver without launching Minecraft or writing gameplay tests.
-Run isolated [behavior checks](../../../docs/behavior-checks.md) when the player requests them.
-State what was checked and what remains unverified.
-Distinguish setup errors from gameplay failures. Correct known failures within scope.
 
-## Deliver the mod
+Run isolated [behavior checks](../../../docs/behavior-checks.md) when the player requests them.
+
+Use the isolated client and a separate test world.
+Keep test files and test worlds outside the player's instance.
+
+After changing only `Behavior.java`, rerun the authorized test directly.
+
+Distinguish setup errors from gameplay failures.
+Report the observed behavior and any untested conditions.
+
+## Delivery
 
 For each completed mod or revision, create or update its result page with [mod-page](../mod-page/SKILL.md).
-If the player also requests installation, use [mod-installer](../mod-installer/SKILL.md) and include the outcome in the same delivery.
-Finish with [how-to-speak](../how-to-speak/SKILL.md) and the deliverables from the relevant skills.
-After changing mod sources or resources, rebuild and validate before installation.
-After changing only `Behavior.java`, rerun the test directly.
+
+Collect the deliverables from the relevant skills.
+Include the finished files, editable sources and applicable preview cards.
+
+Link the result page and finished deliverables in chat.
+Explain how to use the work and identify any unverified behavior.
+
+Delivery does not require installation or import.
+
+## Installation and import
+
+Install or import only when the player explicitly requests or approves that action.
+Use existing authorization for the current request.
+Do not ask again when the player has already authorized the action.
+
+For mod installation, use [mod-installer](../mod-installer/SKILL.md).
+
+For structure import, follow the [placement guide](../../../docs/structure/placement.md).
+Identify the target world before changing its files.
+Explain potential block replacement before placing a structure.
+
+Report installation, import, loading and gameplay results separately.
+Include the outcome on the result page when applicable.

@@ -68,15 +68,19 @@ for (const body of [creator, installer]) {
   assert.match(body, /validate_mod/);
   assert.doesNotMatch(body, /withhold installation until evidence|require a complete pass/i);
   assert.doesNotMatch(body, /confirmed proposal/i);
-  assert.match(body, /(?:request|player action).+(preserve|retain|keep)/i);
+  assert.match(body, /(?:request|player action|player's goal).+(preserve|retain|keep)/i);
 }
 for (const file of ["INDEX.md", "project-commands.md", "behavior-checks.md"]) {
   assert.ok(creator.includes("](../../../docs/" + file + ")"), file);
 }
 assert.doesNotMatch(creator, /\]\(\.\.\/\.\.\/\.\.\/docs\/wiki\//);
-for (const term of ["create_mod_folder", "player edits", "existing project"]) {
+for (const term of ["create_mod_folder", "existing project"]) {
   assert.ok(creator.includes(term), term);
 }
+assert.match(creator, /preserve unrelated player (?:edits|changes)/i);
+assert.match(creator, /gameplay tests, installation and import require separate authorization/i);
+assert.match(creator, /install or import only when the player explicitly (?:requests|approves)/i);
+assert.match(creator, /do not ask again.+already authorized/i);
 assert.match(creator, /first version.+proposal.+confirm/i);
 assert.match(creator, /^(?=.*existing mod)(?=.*\bimplement\b)(?=.*\bdirectly\b)/im);
 assert.doesNotMatch(creator, /each revision.+proposal|every change.+confirm/i);

@@ -27,8 +27,15 @@ Show the placement card and its effects before the player decides whether to imp
 
 Keep the terrain snapshot separate from the finished structure.
 Fit the design to the surrounding ground, paths and existing buildings.
-Use [world coordinates](../../../docs/structure/world.md) for placement and local coordinates for the structure.
-Use `preview_structure` with the terrain to judge the fit. Check what the building replaces and what lies outside the snapshot.
+
+Standalone structures and terrain snapshots use local coordinates.
+Combined site queries use [world coordinates](../../../docs/structure/world.md).
+
+Use `inspect_structure` with `site` to examine the building and surrounding terrain together, including walking routes.
+
+Use `preview_structure` with terrain to review the placement.
+Use `stats` for totals and `changes` for individual block changes.
+Check what the building replaces and what lies outside the snapshot.
 
 ## Delivery
 

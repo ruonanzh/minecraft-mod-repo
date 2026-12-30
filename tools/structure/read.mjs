@@ -1,7 +1,7 @@
 // Keep Lodestone and its module cache outside the long-lived Agent Host.
 import { readFile } from "node:fs/promises";
 import { NbtFile, Structure } from "../../vendor/structure/lodestone.mjs";
-import { inspect } from "./inspect.mjs";
+import { inspect, inspectPlacement } from "./inspect.mjs";
 import { createOverlay } from "./overlay.mjs";
 import { siteFraming } from "./framing.mjs";
 
@@ -31,13 +31,23 @@ async function placement(building, bytes, options) {
     preview && (options.camera || options.view !== "overview")
       ? siteFraming(options)
       : undefined;
+  const changes = preview ? [] : undefined;
   const { scene, stats } = createOverlay(
     ground,
     building,
     info.origin,
     entities,
-  )(at, rotation, framing?.onBlock);
+  )(at, rotation, framing?.onBlock, changes);
+  if (options.inspection) {
+    return {
+      ...inspectPlacement(scene, options.inspection, info.origin),
+      size: scene.getSize(),
+      origin: info.origin,
+      outside: stats.outside,
+    };
+  }
   return {
+    changes,
     framing: framing?.view(scene),
     base64: preview
       ? Buffer.from(scene.writeNbt({ dataVersion: 3955 })).toString("base64")
@@ -58,12 +68,13 @@ try {
   const { root } = NbtFile.read(bytes);
   const structure = Structure.fromNbt(root);
   const options = process.argv[3] && JSON.parse(process.argv[3]);
-  const result = options?.terrain
-    ? await placement(structure, bytes, options)
-    : options
-      ? inspect(structure, options)
+  const result = options?.action
+    ? inspect(structure, options)
+    : options?.terrain
+      ? await placement(structure, bytes, options)
       : { base64: bytes.toString("base64") };
-  if (result.heightmap) result.heightmap.origin = siteInfo(root)?.origin;
+  if (result.heightmap && !result.origin)
+    result.heightmap.origin = siteInfo(root)?.origin;
   console.log(JSON.stringify({ size: structure.getSize(), ...result }));
 } catch (e) {
   console.log(

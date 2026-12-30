@@ -19,6 +19,7 @@ export default function (pi: ExtensionAPI) {
       'On a terrain snapshot, preview_structure frames the building and avoids obstructions where possible. Use view: "overview" for the full site.',
       "For preview_structure, set out to keep the PNG. Repeating the same view with out can reuse a recent render.",
       "For preview_structure in Code Mode, use text(result.message) and, when present, image(result.image).",
+      "With terrain, preview_structure returns result.stats and result.changes. Each change has a world pos and before and after block states. Filter changes in Code Mode.",
     ],
     parameters: Type.Object({
       ...siteParameters,
@@ -51,6 +52,22 @@ export default function (pi: ExtensionAPI) {
     }),
     outputSchema: Type.Object({
       message: Type.String(),
+      stats: Type.Optional(Type.Object({
+        size: Type.Array(Type.Integer()),
+        placed: Type.Integer(),
+        replaced: Type.Integer(),
+        filled: Type.Integer(),
+        cleared: Type.Integer(),
+        unchanged: Type.Integer(),
+        outside: Type.Integer(),
+        containers: Type.Integer(),
+        materials: Type.Record(Type.String(), Type.Integer()),
+      })),
+      changes: Type.Optional(Type.Array(Type.Object({
+        pos: Type.Array(Type.Integer()),
+        before: Type.String(),
+        after: Type.String(),
+      }))),
       image: Type.Optional(
         Type.Object({
           type: Type.Literal("image"),

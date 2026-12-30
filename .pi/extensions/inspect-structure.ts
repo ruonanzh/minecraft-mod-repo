@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { inspectData } from "../lib/structure.ts";
+import { siteParameters } from "../lib/structure-options.ts";
 
 const xyz = (description: string) =>
   Type.Optional(
@@ -12,16 +13,16 @@ export default function register(pi: ExtensionAPI) {
     name: "inspect_structure",
     label: "Inspect structure",
     description:
-      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read surface heights and block IDs. Estimate walking routes between foot positions.",
+      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptSnippet:
-      "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions.",
+      "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptGuidelines: [
-      "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are zero-based [x, y, z].",
+      "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are local by default. With site, inspect_structure reads the building on its terrain snapshot. All five actions use world coordinates, including heights and route endpoints.",
       "For adjacent blocks, call inspect_structure once with query and inclusive from and to corners. Use pos for one block.",
-      "For inspect_structure, heightmap returns local heights and block IDs by row. Read result.grid.rows and result.grid.legend for a top-down material map when available. Use ignore to skip blocks such as water.",
+      "For inspect_structure, heightmap returns heights and block IDs by row. Read result.grid.rows and result.grid.legend for a top-down material map when available. Use ignore to skip blocks such as water.",
       "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
       "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode, use text(result.message) for a summary. For analysis, use the structured results from inspect_structure.",
-      "For inspect_structure, reuse result.heightmap.heights and result.heightmap.blocks across columns. Add result.heightmap.origin for world coordinates on terrain snapshots.",
+      "For inspect_structure, reuse result.heightmap.heights and result.heightmap.blocks across columns. Add result.heightmap.origin for world coordinates on standalone terrain snapshots.",
       "For inspect_structure, use store and load to reuse small heightmaps or selected rows across Code Mode calls. Refresh them when the snapshot or filters change.",
       "For inspect_structure, use result.runs for block ranges and states, result.grid for slices and surface maps and result.materials for counts. See docs/structure/terrain.md for Code Mode examples.",
     ],
@@ -29,6 +30,20 @@ export default function register(pi: ExtensionAPI) {
       input: Type.String({
         description: "NBT path relative to the bound mod or workspace root.",
       }),
+      site: Type.Optional(
+        Type.Object({
+          terrain: Type.String({
+            description: "Terrain NBT from inspect_world extract.",
+          }),
+          at: Type.Array(Type.Integer(), {
+            minItems: 3,
+            maxItems: 3,
+            description:
+              "Minimum world corner [x, y, z] of the rotated building.",
+          }),
+          rotation: siteParameters.rotation,
+        }),
+      ),
       action: Type.Optional(
         Type.Union(
           [
@@ -99,6 +114,8 @@ export default function register(pi: ExtensionAPI) {
         message: Type.String(),
         count: Type.Integer(),
         size: Type.Array(Type.Integer()),
+        origin: Type.Optional(Type.Array(Type.Integer())),
+        outside: Type.Optional(Type.Integer()),
         heightmap: Type.Optional(
           Type.Object({
             from: Type.Array(Type.Integer()),
@@ -153,15 +170,28 @@ export default function register(pi: ExtensionAPI) {
         issue,
         heightmap,
       } = data;
+      const { origin, outside } = data;
+      const siteInfo = origin && { origin, outside: outside ?? 0 };
+      const coordinates = origin ? "World" : "Local";
+      const siteNote = origin
+        ? " | World coordinates | " + outside + " outside the snapshot."
+        : "";
+      const first = origin ?? [0, 0, 0];
+      const last = size.map((n, i) => first[i] + n - 1);
+      const bounds = "[" + first + "] through [" + last + "].";
       if (issue === "REACHABILITY")
-        throw Error("STRUCTURE_REACHABILITY: " + data.reason);
+        throw Error(
+          "STRUCTURE_REACHABILITY: " +
+            data.reason +
+            (origin ? ". World bounds " + bounds : ""),
+        );
       if (data.access) {
         const { targets, reachableCount, limitations } = data.access;
         const reached = targets.filter((t) => t.reachable).length;
         const status =
           reached === count ? "PASS" : limitations.length ? "PARTIAL" : "WARN";
         const report = [
-          status + " | Static route estimate | " + data.input,
+          status + " | Static route estimate | " + data.input + siteNote,
           "Start [" +
             p.start +
             "] | " +
@@ -203,6 +233,7 @@ export default function register(pi: ExtensionAPI) {
             count,
             size,
             message,
+            ...siteInfo,
             ...data.access,
           },
         };
@@ -212,11 +243,7 @@ export default function register(pi: ExtensionAPI) {
           "STRUCTURE_SLICE: Supply axis x, y or z and an integer coordinate in at.",
         );
       if (issue === "RANGE")
-        throw Error(
-          "STRUCTURE_RANGE: Use ordered coordinates from [0,0,0] through [" +
-            size.map((n) => n - 1).join(",") +
-            "].",
-        );
+        throw Error("STRUCTURE_RANGE: Use ordered coordinates from " + bounds);
       const plane = p.action === "slice" ? " | " + p.axis + "=" + p.at : "";
       const lines = [
         "PASS | " +
@@ -225,7 +252,8 @@ export default function register(pi: ExtensionAPI) {
           data.input +
           " | " +
           size.join("x") +
-          plane,
+          plane +
+          siteNote,
       ];
       if (heightmap) {
         const { from, to, origin, heights, blocks } = heightmap;
@@ -248,7 +276,8 @@ export default function register(pi: ExtensionAPI) {
           return "z=" + (from[2] + z) + " " + cells.join(" ");
         });
         lines.push(
-          "Local [" +
+          coordinates +
+            " [" +
             from +
             "] to [" +
             to +
@@ -264,9 +293,11 @@ export default function register(pi: ExtensionAPI) {
           );
         if (grid) {
           lines.push(
-            ...Object.entries(grid.legend).map(([code, id]) => code + " = " + id),
+            ...Object.entries(grid.legend).map(
+              ([code, id]) => code + " = " + id,
+            ),
             ...grid.rows,
-            "Local heights by row.",
+            coordinates + " heights by row.",
           );
         } else {
           for (const [id, code] of codes) lines.push(code + " = " + id);
@@ -330,6 +361,7 @@ export default function register(pi: ExtensionAPI) {
         count,
         size,
         message,
+        ...siteInfo,
         ...(materials && {
           materials,
           blockEntities: data.blockEntities ?? 0,

@@ -18,7 +18,11 @@ type Site = {
 export type Placement = {
   site?: Site;
   framing?: { camera: number[]; target: number[]; adjusted: boolean };
+  changes?: { pos: number[]; before: string; after: string }[];
   stats?: {
+    size: number[];
+    placed: number;
+    unchanged: number;
     replaced: number;
     filled: number;
     cleared: number;

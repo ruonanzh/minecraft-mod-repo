@@ -47,6 +47,21 @@ Rows start at `from[2]` and increase along Z. Columns start at `from[0]` and inc
 Add `origin` to the local position for world coordinates. Ordinary structures have no world origin.
 The scan covers only the selected volume. Plants, roofs and leaves can hide the ground.
 
+### Read a building on terrain
+
+With [`site`](world.md#inspect-the-combined-scene), the heightmap includes the rotated building.
+The corners, grid offsets and heights already use world coordinates. Add no offset.
+An empty column still has height `null`. Refresh stored results after moving the building.
+
+```js
+const site = { terrain: '.preview/site.nbt', at: [-10, 64, 8], rotation: 90 }
+const result = await tools.inspect_structure({
+  input: 'structures/gate.nbt', site, action: 'heightmap',
+  from: [-11, 56, 8], to: [-8, 83, 8]
+})
+text(result.heightmap.heights[0])
+```
+
 ### Code Mode examples
 
 Replace `.preview/site.nbt` with the snapshot path. Each example is independent except for the two calls that share stored maps.

@@ -70,11 +70,12 @@ async function readStructure<T>(
   if (!safe(src)?.isFile())
     throw Error("STRUCTURE_FILE: Check the NBT file at " + display(src) + ".");
   if (
+    (options && site !== undefined) ||
     site?.terrain !== undefined ||
     site?.at !== undefined ||
     site?.rotation !== undefined
   ) {
-    if (!site.terrain || !coordinates(site.at))
+    if (!site?.terrain || !coordinates(site.at))
       throw Error(
         "STRUCTURE_SITE: Supply a terrain snapshot and an integer world position in at.",
       );
@@ -87,7 +88,16 @@ async function readStructure<T>(
     if (![0, 90, 180, 270].includes(rotation))
       throw Error("STRUCTURE_ROTATION: Use 0, 90, 180 or 270 degrees.");
     const { at, preview, view, camera, target } = site;
-    options = { terrain, at, rotation, preview, view, camera, target };
+    options = {
+      terrain,
+      at,
+      rotation,
+      preview,
+      view,
+      camera,
+      target,
+      inspection: options,
+    };
   }
   const reader = fileURLToPath(
     new URL("../../tools/structure/read.mjs", import.meta.url),
@@ -122,6 +132,8 @@ export const openStructure = (
 ) => readStructure<{ base64: string } & Placement>(ctx, input, undefined, site);
 
 type Data = {
+  origin?: number[];
+  outside?: number;
   count: number;
   materials?: Record<string, number>;
   blockEntities?: number;
@@ -158,10 +170,12 @@ type Data = {
 
 export async function inspectData(
   ctx: ExtensionContext,
-  options: { input: string; action?: string },
+  { site, ...options }: { input: string; action?: string; site?: SiteOptions },
 ) {
   const {
     input,
+    origin,
+    outside,
     size,
     count,
     materials,
@@ -173,10 +187,15 @@ export async function inspectData(
     issue,
     reason,
     access,
-  } = await readStructure<Data>(ctx, options.input, {
-    ...options,
-    action: options.action ?? "summary",
-  });
+  } = await readStructure<Data>(
+    ctx,
+    options.input,
+    {
+      ...options,
+      action: options.action ?? "summary",
+    },
+    site,
+  );
   let missing: string[] | undefined;
   if (materials) {
     // Only the preview checks Lodestone coverage. Vanilla properties come from the game.
@@ -194,6 +213,8 @@ export async function inspectData(
   }
   return {
     input,
+    origin,
+    outside,
     size,
     count,
     materials,

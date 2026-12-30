@@ -77,7 +77,35 @@ The player can drag in whole blocks, change height, rotate or enter coordinates.
 Saving records `siteX`, `siteY`, `siteZ` and `siteRotation` in the page feedback.
 These controls change neither NBT file nor the world.
 
+## Inspect the combined scene
+
+Use the building as `input`. Put `terrain`, `at` and optional `rotation` inside `site` for `inspect_structure`.
+All five actions use world coordinates in this mode. The snapshot sets the bounds. The result reports its `origin` and the number of building blocks `outside`.
+For a slice, the top-level `at` selects the plane. The array in `site.at` positions the building.
+
+```js
+const input = 'structures/gate.nbt'
+const site = { terrain: '.preview/site.nbt', at: [-10, 64, 8], rotation: 90 }
+const section = await tools.inspect_structure({ input, site, action: 'slice', axis: 'z', at: 8 })
+text(section.message)
+```
+
 ## Direct changes
+
+In Code Mode, `preview_structure` takes the same placement fields at the top level.
+Use `stats` for counts and `changes` for individual changes. This example shows changes on one row.
+
+```js
+const result = await tools.preview_structure({
+  input: 'structures/gate.nbt', terrain: '.preview/site.nbt', at: [-10, 64, 8], rotation: 90
+})
+text(result.message)
+if (result.image) image(result.image)
+if (result.changes) text(result.changes.filter(({ pos }) => pos[2] === 8))
+```
+
+Each entry has a world `pos` and block state strings `before` and `after`, including directional properties.
+The list includes fills and clears. It omits unchanged states and positions outside the snapshot.
 
 - Replaced blocks include non-air blocks cleared by explicit air. Missing template cells and `structure_void` leave the terrain intact.
 - Filled cells were air. The block entity count includes writes at known block entity positions.

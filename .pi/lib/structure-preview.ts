@@ -144,7 +144,10 @@ export async function previewStructure(
     (out ? "\n" + chatLink(a.display(out), "Preview") : "");
   return {
     content: [{ type: "text" as const, text: message }, image],
-    structuredContent: { message, image },
+    structuredContent: {
+      message, image,
+      ...(a.stats && { stats: a.stats, changes: a.changes ?? [] }),
+    },
     details: {
       input: a.input,
       size: a.size,

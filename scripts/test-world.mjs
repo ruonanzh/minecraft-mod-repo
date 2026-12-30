@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   NbtFile,
+  NbtString,
   NbtTag,
   NbtRegion,
   NbtChunk,
@@ -52,6 +53,7 @@ async function setup(t) {
   const tools = {};
   for (const f of [
     "inspect-world",
+    "inspect-structure",
     "preview-structure",
     "render-structure-card",
   ]) {
@@ -124,6 +126,160 @@ test("identical world names stay distinct across sources and dimensions", async 
   assert.match(
     (await run({ ...box, action: "region" })).content[0].text,
     /^PASS/,
+  );
+});
+
+async function crossing(t) {
+  const { tools, modPath } = await setup(t);
+  const land = new Structure([7, 4, 3]);
+  for (const x of [0, 1, 5, 6]) land.addBlock([x, 0, 1], "minecraft:stone");
+  const root = land.toNbt({ dataVersion: 3955 });
+  const info = {
+    world: "instance/Forest 1",
+    dimension: "overworld",
+    origin: [-21, 64, 7],
+  };
+  root.set("pi_site", new NbtString(JSON.stringify(info)));
+  await writeFile(
+    join(modPath, "land.nbt"),
+    new NbtFile("", root, "gzip").write(),
+  );
+  const bridge = new Structure([1, 1, 3]);
+  for (let z = 0; z < 3; z++)
+    bridge.addBlock([0, 0, z], "minecraft:oak_planks");
+  const input = "bridge.nbt";
+  await writeFile(join(modPath, input), bridge.writeNbt({ dataVersion: 3955 }));
+  const site = { terrain: "land.nbt", at: [-19, 64, 8], rotation: 90 };
+  const read = async (p) =>
+    (await tools.inspect_structure({ input, site, ...p })).structuredContent;
+  return { read, site, tools, modPath };
+}
+
+test("inspect_structure site reads the rotated building and terrain in world coordinates", async (t) => {
+  const { read, site } = await crossing(t);
+  const summary = await read({});
+  assert.deepEqual(summary.size, [7, 4, 3]);
+  assert.deepEqual(summary.origin, [-21, 64, 7]);
+  assert.deepEqual(summary.materials, {
+    "minecraft:stone": 4,
+    "minecraft:oak_planks": 3,
+  });
+  const q = await read({
+    action: "query",
+    from: [-20, 64, 8],
+    to: [-19, 64, 8],
+  });
+  assert.deepEqual(q.runs, [
+    { from: [-20, 64, 8], to: [-20, 64, 8], state: "minecraft:stone" },
+    { from: [-19, 64, 8], to: [-19, 64, 8], state: "minecraft:oak_planks" },
+  ]);
+  const section = await read({ action: "slice", axis: "z", at: 8 });
+  assert.equal(section.grid.firstColumn, -21);
+  assert.equal(section.grid.firstRow, 67);
+  assert.equal(section.grid.rows.at(-1), "AABBBAA");
+  const h = await read({
+    action: "heightmap",
+    from: [-20, 64, 7],
+    to: [-19, 67, 8],
+  });
+  assert.deepEqual(h.heightmap.heights, [
+    [null, null],
+    [64, 64],
+  ]);
+  assert.deepEqual(h.heightmap.from, [-20, 64, 7]);
+  assert.deepEqual(h.heightmap.to, [-19, 67, 8]);
+  assert.deepEqual([h.grid.firstRow, h.grid.firstColumn], [7, -20]);
+  assert.match(h.message, /World heights by row/);
+  assert.doesNotMatch(h.message, /Add the origin/);
+  const path = {
+    action: "reachability",
+    start: [-21, 65, 8],
+    targets: [[-15, 65, 8]],
+  };
+  assert.deepEqual((await read(path)).targets, [
+    { position: [-15, 65, 8], reachable: true },
+  ]);
+  const moved = await read({ ...path, site: { ...site, at: [-18, 64, 8] } });
+  assert.deepEqual(moved.targets[0].nearestReachable, [-20, 65, 8]);
+  assert.match(moved.message, /nearest \[-20,65,8\]/);
+  const clipped = await read({ site: { ...site, at: [-16, 64, 8] } });
+  assert.equal(clipped.outside, 1);
+  assert.match(clipped.message, /1 outside/);
+  assert.equal((await read({ site: undefined })).count, 3);
+});
+
+test("inspect_structure site rejects invalid placement and reports actual world bounds", async (t) => {
+  const { read, site } = await crossing(t);
+  await assert.rejects(read({ site: {} }), /STRUCTURE_SITE/);
+  await assert.rejects(
+    read({ site: { ...site, terrain: "../land.nbt" } }),
+    /STRUCTURE_PATH/,
+  );
+  await assert.rejects(
+    read({ site: { ...site, rotation: 45 } }),
+    /STRUCTURE_ROTATION/,
+  );
+  await assert.rejects(
+    read({ site: { ...site, terrain: "bridge.nbt" } }),
+    /STRUCTURE_TERRAIN/,
+  );
+  await assert.rejects(
+    read({ action: "query", pos: [0, 0, 0] }),
+    /STRUCTURE_RANGE.*\[-21,64,7\].*\[-15,67,9\]/,
+  );
+  await assert.rejects(
+    read({ action: "reachability", start: [0, 0, 0], targets: [[-15, 65, 8]] }),
+    /STRUCTURE_REACHABILITY.*\[-21,64,7\].*\[-15,67,9\]/,
+  );
+});
+
+test("preview_structure exposes only changed states in world coordinates in Code Mode", async (t) => {
+  const { tools, modPath, site } = await crossing(t);
+  const build = new Structure([1, 1, 7]);
+  for (const [z, id] of [
+    "dirt",
+    "structure_void",
+    "oak_log",
+    "air",
+    "stone",
+    "air",
+    "gold_block",
+  ].entries())
+    build.addBlock(
+      [0, 0, z],
+      "minecraft:" + id,
+      id === "oak_log" ? { axis: "x" } : {},
+    );
+  await writeFile(
+    join(modPath, "mixed.nbt"),
+    build.writeNbt({ dataVersion: 3955 }),
+  );
+  const p = { input: "mixed.nbt", ...site, at: [-22, 64, 8] };
+  const shot = await tools.preview_structure(p);
+  const { stats, changes, message, image } = shot.structuredContent;
+  assert.deepEqual(stats, shot.details.stats);
+  assert.deepEqual(
+    [stats.filled, stats.cleared, stats.unchanged, stats.outside],
+    [1, 1, 2, 1],
+  );
+  assert.deepEqual(changes, [
+    { pos: [-16, 64, 8], before: "minecraft:stone", after: "minecraft:dirt" },
+    {
+      pos: [-18, 64, 8],
+      before: "minecraft:air",
+      after: "minecraft:oak_log[axis=z]",
+    },
+    { pos: [-21, 64, 8], before: "minecraft:stone", after: "minecraft:air" },
+  ]);
+  assert.doesNotMatch(message, /minecraft:oak_log/);
+  assert.equal(image.mimeType, "image/png");
+  const cached = await tools.preview_structure(p);
+  assert.equal(cached.details.reused, true);
+  assert.deepEqual(cached.structuredContent.changes, changes);
+  assert.equal(
+    (await tools.preview_structure({ input: p.input })).structuredContent
+      .changes,
+    undefined,
   );
 });
 

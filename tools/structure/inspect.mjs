@@ -68,6 +68,42 @@ function sliceGrid(blocks, axis, lo, hi) {
   };
 }
 
+// The overlay and the recipe APIs use local coordinates. Convert only at the boundary.
+export function inspectPlacement(scene, options, origin) {
+  const local = (p) => p.map((v, i) => v - origin[i]);
+  const world = (p) => p.map((v, i) => v + origin[i]);
+  const offset = (axis) => origin["xyz".indexOf(axis)];
+  const query = { ...options };
+  for (const key of ["pos", "from", "to", "start"])
+    if (Array.isArray(query[key])) query[key] = local(query[key]);
+  if (query.targets) query.targets = query.targets.map(local);
+  if (query.action === "slice" && Number.isInteger(query.at))
+    query.at -= offset(query.axis);
+
+  const result = inspect(scene, query);
+  const { runs, grid, heightmap, access } = result;
+  for (const run of runs ?? []) {
+    run.from = world(run.from);
+    run.to = world(run.to);
+  }
+  if (grid) {
+    grid.firstColumn += offset(grid.columns);
+    grid.firstRow += offset(grid.vertical);
+  }
+  if (heightmap) {
+    heightmap.from = world(heightmap.from);
+    heightmap.to = world(heightmap.to);
+    for (const row of heightmap.heights)
+      for (let x = 0; x < row.length; x++)
+        if (row[x] !== null) row[x] += origin[1];
+  }
+  for (const t of access?.targets ?? []) {
+    t.position = world(t.position);
+    if (t.nearestReachable) t.nearestReachable = world(t.nearestReachable);
+  }
+  return result;
+}
+
 // Return just the requested records. Do not send the entire structure to the host.
 export function inspect(structure, options) {
   const { action, block, pos, axis, at } = options;

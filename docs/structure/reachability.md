@@ -28,6 +28,19 @@ For an exported file, `inspect_structure` accepts the same positions relative to
 }
 ```
 
+For a [building on terrain](world.md#inspect-the-combined-scene), pass `site` to check routes across the building and the surrounding ground.
+Use world foot positions for `start` and `targets`. The results also use world coordinates, including `nearestReachable`.
+Routes stay inside the snapshot. A path outside it can be missed.
+
+```js
+const route = await tools.inspect_structure({
+  input: 'structures/gate.nbt', action: 'reachability',
+  site: { terrain: '.preview/site.nbt', at: [-10, 64, 8], rotation: 90 },
+  start: [-12, 65, 8], targets: [[-6, 65, 8]]
+})
+text(route.message)
+```
+
 ## Results
 
 - `reachableCount` counts all reachable foot positions, including the start.

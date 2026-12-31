@@ -6,9 +6,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { boundModDirectory } from "./bound-mod.ts";
 import { safe } from "./runtime-files.ts";
-import { replaceArt } from "./art.ts";
+import { artDirectory, replaceArt } from "./art.ts";
 import { isWithinDirectory } from "./grid-artist-write-guard.ts";
 import { chatLink, pageLink } from "./delivery-links.ts";
 import {
@@ -26,11 +25,11 @@ export function coordinates(value: unknown): value is number[] {
   );
 }
 
-export async function structurePaths(ctx: ExtensionContext) {
-  const { workspace, mod } = await boundModDirectory(
-    ctx.cwd,
-    ctx.sessionManager.getEntries(),
+export async function structurePaths(ctx: ExtensionContext, allowParent = false) {
+  const { workspace, mod } = await artDirectory(
+    ctx,
     "Structures require a mod session.",
+    !allowParent,
   );
   const display = (path: string) =>
     relative(workspace, path).split(sep).join("/");
@@ -71,7 +70,10 @@ async function readStructure<T>(
   site?: SiteOptions,
   palette?: number,
 ) {
-  const { workspace, mod, display, file } = await structurePaths(ctx);
+  const { workspace, mod, display, file } = await structurePaths(
+    ctx,
+    options !== undefined || site?.preview === true,
+  );
   const src = file(input, ".nbt");
   if (!safe(src)?.isFile())
     throw Error("STRUCTURE_FILE: Check the NBT file at " + display(src) + ".");
@@ -266,7 +268,7 @@ export async function structureCard(
   ctx: ExtensionContext,
   p: { input: string; name: string; lang?: string } & SiteOptions,
 ) {
-  const a = await openStructure(ctx, p.input, p);
+  const a = await openStructure(ctx, p.input, { ...p, preview: false });
   // Separate same-named files from different directories. Rebuilds keep the original card.
   const key = createHash("sha256").update(a.input).digest("hex").slice(0, 10);
   const path = a.file(".preview/structure-" + key + ".modpage.html", ".html");

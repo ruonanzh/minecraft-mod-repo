@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 import { decodePng } from "../.pi/lib/png.ts";
 import {
@@ -45,7 +46,7 @@ async function fixture(t) {
     },
   };
   const all = {};
-  for (const name of ["preview-structure", "render-structure-card"]) {
+  for (const name of ["preview-structure", "render-structure-card", "inspect-structure"]) {
     (await importTestExtension("../.pi/extensions/" + name + ".ts")).default({
       registerTool(tool) {
         all[tool.name] = (params = {}) =>
@@ -65,8 +66,60 @@ async function fixture(t) {
     ctx,
     preview: all.preview_structure,
     card: all.render_structure_card,
+    inspect: all.inspect_structure,
   };
 }
+test("a High structure-builder can work alone or alongside the artists", async () => {
+  const { discoverAgents } = await import("../.pi/vendor/pi-subagents/src/agents/agents.js");
+  const { normalizePublicSubagentExecution } =
+    await import("../.pi/vendor/pi-subagents/src/extension/public-execution.js");
+  const { agents, agentDiagnostics } = discoverAgents(join(import.meta.dirname, ".."), "project");
+  const role = "structure-builder";
+  const builder = agents.find((a) => a.name === role);
+  assert(builder, JSON.stringify(agentDiagnostics));
+  assert.equal(builder.thinking, "high");
+  assert.equal(builder.inheritSkills, false);
+  assert(builder.subagentOnlyExtensions.some((path) => path.endsWith("grid-artist-write-guard.ts")));
+  for (const skill of ["mod-creator", "minecraft-builder-skill"]) {
+    const path = join(import.meta.dirname, "..", ".pi", "skills", skill, "SKILL.md");
+    assert((await readFile(path, "utf8")).includes(role), skill);
+  }
+  const tools = new Set();
+  for (const file of builder.subagentOnlyExtensions) {
+    const ext = await importTestExtension(pathToFileURL(file).href);
+    ext.default({ on() {}, registerTool(tool) { tools.add(tool.name); } });
+  }
+  for (const name of ["find_game_asset", "inspect_game_data", "inspect_structure", "preview_structure"]) {
+    assert(builder.tools.includes(name) && tools.has(name), name);
+  }
+  for (const name of ["render_structure_card", "import_structure", "inspect_world", "subagent"])
+    assert(!builder.tools.includes(name), name);
+  for (const roles of [[role], [role, "artist-2d", "artist-3d"]]) {
+    const tasks = roles.map((agent) => ({ agent, task: "Create the assigned asset" }));
+    const result = normalizePublicSubagentExecution({ tasks }, { structuredWorkflows: true });
+    assert.ok(result.ok, result.error);
+    assert.deepEqual(result.params.tasks, tasks);
+  }
+});
+test("a builder inspects and previews the parent's NBT but cannot deliver a card", async (t) => {
+  const { cwd, ctx, modPath, inspect, preview, card } = await fixture(t);
+  const parentSession = join(cwd, "parent.jsonl");
+  await writeFile(parentSession, JSON.stringify(ctx.sessionManager.getEntries()[0]));
+  ctx.sessionManager.getEntries = () => [];
+  ctx.sessionManager.getHeader = () => ({ parentSession });
+  const info = await inspect({ action: "summary" });
+  assert.equal(info.structuredContent.count, 2);
+  const png = await preview({ input: "your_mods/isle/red brick.nbt", out: ".preview/scene.png" });
+  assert.equal(png.structuredContent.image.mimeType, "image/png");
+  assert.deepEqual(await readFile(join(modPath, ".preview/scene.png")),
+    Buffer.from(png.structuredContent.image.data, "base64"));
+  await assert.rejects(inspect({ input: "../another/house.nbt" }), /STRUCTURE_PATH/);
+  await assert.rejects(card({ name: "House" }), /NO_BOUND_MOD/);
+  await assert.rejects(card({ name: "House", preview: true }), /NO_BOUND_MOD/);
+  const helper = { type: "custom", customType: "game-helper" };
+  await writeFile(parentSession, JSON.stringify(helper));
+  await assert.rejects(inspect({ action: "summary" }), /NO_BOUND_MOD|HELPER_READ_ONLY/);
+});
 async function inspection(t) {
   const { modPath, ctx } = await fixture(t);
   const s = new Structure([4, 5, 3]);

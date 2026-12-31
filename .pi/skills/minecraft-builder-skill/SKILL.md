@@ -10,6 +10,10 @@ Match the player's setting, scale and intended use.
 Describe the layout, materials and how the structure fits the site.
 For a new structure, share the proposal page first. Wait for the player's confirmation before building.
 
+The parent assigns construction and revisions to `structure-builder` through `subagent`.
+The builder handles the recipe, NBT and previews.
+The parent handles proposals, integration, structure cards and delivery.
+
 ## Building with blocks
 
 Choose the construction method and exact block positions for the design.

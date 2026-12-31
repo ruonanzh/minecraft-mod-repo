@@ -3,7 +3,8 @@
   "subagents": {
     "agentOverrides": {
       "artist-2d": { "thinking": "low" },
-      "artist-3d": { "thinking": "low" }
+      "artist-3d": { "thinking": "low" },
+      "structure-builder": { "thinking": "high" }
     }
   }
 }

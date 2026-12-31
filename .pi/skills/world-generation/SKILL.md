@@ -30,6 +30,7 @@ For a reward container, compare its stored `LootTable` with the intended table.
 Use `inspect_structure` with `query` and `includeNbt` to read the exported template.
 
 For mobs that appear with a building, see [template entities](../../../docs/structure/vanilla.md#template-entities).
+For an individual NPC at a generated site, see the [waystation merchant example](../../../reference/waystation_merchant/build.mjs).
 Use `inspect_structure` with `entities` to check the exported template.
 A block preview cannot show mob behavior.
 

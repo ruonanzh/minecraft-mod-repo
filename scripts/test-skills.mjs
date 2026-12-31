@@ -76,8 +76,17 @@ assert.match(setup, /Require an `actual` instance/);
 assert.match(setup, /retrying\..+wait for the player/);
 assert.match(setup, /ModLens and Zod archives without a graphical launch/);
 assert.ok(setup.includes("](../../../docs/runtime-dependencies.md)"));
+for (const guide of ["npc", "trading"]) {
+  const path = "entities/" + guide + ".md";
+  assert.ok(creator.includes("](../../../docs/" + path + ")"), path);
+  assert.ok(readFileSync("docs/INDEX.md", "utf8").includes("](" + path + ")"), path);
+}
+assert.ok(generation.includes("](../../../reference/waystation_merchant/build.mjs)"));
 for (const body of [creator, installer]) {
-  assert.doesNotMatch(body, /pi[_-]lamp|waystation|title-clock|--scenario|run\.ts |\x60\w+:\w+/im);
+  // Links to worked examples are navigation. Keep scenario instructions out of the workflow.
+  const prose = body.replace(/\[[^\]\n]+ example\]\(\.\.\/\.\.\/\.\.\/docs\/[\w/-]+\.md#[\w-]+\)/gi, "");
+  assert.doesNotMatch(prose, /pi[_-]lamp|waystation|title-clock/im);
+  assert.doesNotMatch(body, /--scenario|run\.ts |\x60\w+:\w+/im);
   assert.match(body, /validate_mod/);
   assert.doesNotMatch(body, /withhold installation until evidence|require a complete pass/i);
   assert.doesNotMatch(body, /confirmed proposal/i);

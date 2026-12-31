@@ -63,6 +63,7 @@ Ask only about ambiguous requirements or conflicting edits.
 For a first version, work out implementation details after the player confirms the proposal.
 Consult the relevant documentation, game resources and worked examples.
 For mob behavior and pets, see the [entity guides](../../../docs/entities/behavior.md) and the [pet example](../../../reference/INDEX.md#mod-sources).
+For NPCs, see [interactions and rewards](../../../docs/entities/npc.md), [trading](../../../docs/entities/trading.md) and the [waystation merchant example](../../../docs/entities/trading.md#waystation-merchant).
 Use `inspect_game_api` for Java signatures, `inspect_game_code` for available source and `inspect_game_data` for game data.
 Use `find_game_asset` for visual references.
 Signatures alone cannot establish behavior.

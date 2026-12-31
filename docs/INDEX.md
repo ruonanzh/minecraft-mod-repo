@@ -20,6 +20,8 @@ To find a local page, search this index by English topic, API name or filename.
 
 - [Mob behavior](entities/behavior.md) — Existing mobs, new entity types, attributes, AI goals, targeting and client renderers.
 - [Pets](entities/pets.md) — Taming, ownership, commands, follow and stay behavior, interactions and saved state. See the [pet example](../reference/INDEX.md#mod-sources).
+- [NPC interactions and rewards](entities/npc.md) — Individual identity, dialogue, player progress, repeat visits and saved rewards.
+- [Trading](entities/trading.md) — Villagers, wandering traders, candidate offers, prices, limited stock and the [waystation merchant](entities/trading.md#waystation-merchant).
 - [Entity textures](entities/textures.md) — Mob skins, model layers, shared face UVs, pixel directions, numbered guides, default poses and [entity artwork](../.pi/skills/entity-texture/SKILL.md).
 
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Import and placement](structure/placement.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.

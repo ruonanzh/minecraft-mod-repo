@@ -149,6 +149,25 @@ test("card delivery pairs the actual PNG and card in chat and links the card fro
   assert.match(again.content[0].text, /Ice &amp; Snow design card<\/a>/);
   assert.ok(again.content[0].text.includes("[Open Ice & Snow design card]("));
 });
+test("entity cards keep the texture and previous version without item or cube views", async (t) => {
+  const { dir, cwd, tools, preview, card } = await setup(t);
+  const input = file + ".png";
+  await preview({ out: input });
+  const first = await readFile(join(cwd, input), "base64");
+  const params = { kind: "entity", lang: "en-US" };
+  const result = await card(params);
+  const saved = () => readFile(join(dir, "art-gem.modpage.html"), "utf8");
+  assert.equal((await saved()).match(/<figure>/g)?.length, 1);
+  assert.ok(tools.render_art_card.parameters.kind.members.some((v) => v.value === "entity"));
+  assert.match(result.content[0].text, /art-gem\.modpage\.html/);
+  await writeFile(join(cwd, file + ".sprite"), grid.replace("#EEAA11", "#33AA77"));
+  await preview({ out: input });
+  await card(params);
+  const updated = await saved();
+  assert.equal(updated.match(/<figure>/g)?.length, 2);
+  assert.ok(updated.includes('data-previous src="data:image/png;base64,' + first + '"'));
+  assert.doesNotMatch(updated, /Inventory preview|Cube preview|Tiling/);
+});
 test("same card updates in place with previous PNG and player comments", async (t) => {
   const { cwd, dir, preview, card } = await setup(t);
   await preview({ out: file + ".png" });

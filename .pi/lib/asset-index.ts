@@ -5,6 +5,7 @@ import { safe } from "./runtime-files.ts";
 import { openZip } from "./zip.ts";
 import { readPngSize } from "./png.ts";
 import { rank } from "./asset-search.ts";
+import { entityScore, entityTextures } from "./entity-textures.ts";
 
 type Archive = ReturnType<typeof openZip>;
 const base = "assets/minecraft/";
@@ -188,6 +189,14 @@ function index(zip: Archive, version: string) {
     links.get(k)!.add(translation);
   };
   for (const k of keys) link(k, k.replace("/", ".minecraft."));
+  const entities = entityTextures(keys, en, paths, json);
+  for (const [key, { entity }] of entities) {
+    link(key, "entity." + entity.replace(":", "."));
+    const profession = /^entity\/(?:zombie_)?villager\/profession\/(\w+)$/.exec(
+      key,
+    );
+    if (profession) link(key, "entity.minecraft.villager." + profession[1]);
+  }
   for (const translation of Object.keys(en)) {
     const match = /^(item|block)\.minecraft\.([a-z0-9_]+)$/.exec(translation);
     if (!match) continue;
@@ -229,7 +238,9 @@ function index(zip: Archive, version: string) {
     function relatedModels(k: string, q = "") {
       return [...(links.get(k) ?? [])]
         .filter(
-          (id) => typeof en[id] === "string" || typeof zh?.[id] === "string",
+          (id) =>
+            !id.startsWith("entity.") &&
+            (typeof en[id] === "string" || typeof zh?.[id] === "string"),
         )
         .sort(
           (a, b) =>
@@ -249,6 +260,7 @@ function index(zip: Archive, version: string) {
         key,
         models: relatedModels(key).slice(0, 8),
         names: names(key).slice(0, 12),
+        ...entities.get(key),
         ...readPngSize(bytes(key)),
         metadata: paths.has(textures + key + ".png.mcmeta"),
       };
@@ -258,7 +270,8 @@ function index(zip: Archive, version: string) {
       const hits = [];
       for (const key of keys) {
         if (type && !key.startsWith(type + "/")) continue;
-        let score = rank(q, key, names(key));
+        const labels = names(key);
+        let score = rank(q, key, labels);
         if (
           score === 99 &&
           !Array.from(links.get(key) ?? []).some((translation) => {
@@ -271,6 +284,12 @@ function index(zip: Archive, version: string) {
           })
         )
           score = 98;
+        if (q && !q.includes("/") && key.startsWith("entity/")) {
+          const entity = entities.get(key);
+          const match = entity && entityScore(key, entity, q, labels);
+          // Shared filenames such as banner/creeper rank below the creature.
+          score = match ?? (entity ? score : Math.min(score, 95));
+        }
         if (score) hits.push({ key, score });
       }
       hits.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));

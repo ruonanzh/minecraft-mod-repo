@@ -106,6 +106,7 @@ export default function register(pi: ExtensionAPI) {
       "Find, preview and extract vanilla textures, models and structure templates.",
     promptGuidelines: [
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
+      "For entity textures, use find_game_asset with search and type entity. Known textures include the entity ID and role.",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
       "Use find_game_asset with search_structure to find vanilla templates by name, key or entity ID. Previews show blocks only. Use extract_structure to copy original NBT files with all palettes.",
     ],
@@ -288,7 +289,10 @@ export default function register(pi: ExtensionAPI) {
                   size,
                   item.key,
                   item.names.slice(0, 2).join(" / ") || "-",
-                ].join("  "),
+                ].join("  ") +
+                  ("entity" in item && item.entity
+                    ? " | " + item.entity + " | " + item.role
+                    : ""),
               );
             }
           }

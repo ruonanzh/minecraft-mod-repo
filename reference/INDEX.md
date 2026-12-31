@@ -59,5 +59,7 @@ The loose candy has its own icon. The candy inside the jar uses a [separate text
 
 ## Mod sources
 
+- [Harbor Cat](pocket_pet/src/main/java/dev/gameragent/Main.java) demonstrates a separate pet type with the vanilla cat model and behavior. See [build and play](../docs/entities/pets.md#harbor-cat).
+
 - [Hello Pi](hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a clock to the title screen.
 - [Waystation Lamp](pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) links an empty-hand interaction to [block states](pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json), [crafting](pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json) and [drops](pi-lamp/src/main/resources/data/pi_lamp/loot_table/blocks/waystation_lamp.json).

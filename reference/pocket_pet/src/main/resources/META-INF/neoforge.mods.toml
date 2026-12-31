@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[4,5)"
+license="All Rights Reserved"
+[[mods]]
+modId="pocket_pet"
+version="1.0.0"
+displayName="Harbor Cat"
+description="Craft a harbor cat spawn egg with an egg, raw salmon and string."
+
+[[dependencies.pocket_pet]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.pocket_pet]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,)"
+ordering="NONE"
+side="BOTH"

@@ -21,12 +21,13 @@ const css = `
 .mc-art figure div{background:repeating-conic-gradient(#273738 0 25%,#304244 0 50%) 0/24px 24px;height:225px;display:grid;place-items:center;border-radius:9px}
 .mc-art img{image-rendering:pixelated;max-width:96%;max-height:216px}
 .mc-art figure img{width:202px;object-fit:contain}
+.mc-art section[data-skin] figure img{width:100%;height:100%;object-fit:contain}
 .mc-art figcaption,.mc-art small{display:block;color:#bcceca;margin-top:6px;overflow-wrap:anywhere}
 .mc-art textarea{box-sizing:border-box;width:100%;font:inherit;margin-top:8px;padding:10px;color:inherit;border:1px solid #617675;background:#0e191a;border-radius:8px}
 `;
 export type Card = {
   input: string;
-  kind: "item" | "block";
+  kind: "item" | "block" | "entity";
   name: string;
   id: string;
   lang?: string;
@@ -106,13 +107,13 @@ export async function render(ctx: ExtensionContext, p: Card) {
             ];
     const frame = (caption: string, src: string, tag = "") =>
       `<figure><div><img ${tag} src="data:image/png;base64,${src}" alt="${caption}"></div><figcaption>${caption}</figcaption></figure>`;
-    const faces = await files.faces(p);
+    const faces = p.kind === "block" ? await files.faces(p) : undefined;
     const view = (v: "tile" | "cube" | "inventory") =>
       encodePng(artView(image, v, undefined, faces)).toString("base64");
     const html = `<!doctype html><html lang="${escape(p.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(p.name)}</title><style>${css}</style></head>
 <body><main class="mc-art"><header>ART CARD · ${image.width} × ${image.height} PX</header>
 <h1>${escape(p.name)}</h1>${escape(p.note ?? "")}
-<section>${last ? frame(before, last, "data-previous") : ""}${frame(now, current, "data-current")}${p.kind === "item" ? frame(slot, view("inventory")) : frame(tile, view("tile")) + frame(cube, view("cube"))}</section>
+<section${p.kind === "entity" ? " data-skin" : ""}>${last ? frame(before, last, "data-previous") : ""}${frame(now, current, "data-current")}${p.kind === "item" ? frame(slot, view("inventory")) : p.kind === "block" ? frame(tile, view("tile")) + frame(cube, view("cube")) : ""}</section>
 <small>${native} <img src="data:image/png;base64,${current}" alt="${native}"> · ${escape(input)}</small>
 <p><label>${comment}<textarea name="feedback" rows="4"></textarea></label></p></main></body></html>`;
     if ((await existing(target)) !== old) throw Error("ART_CARD_CHANGED");

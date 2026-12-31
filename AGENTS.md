@@ -11,7 +11,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `editors/minecraft_recipe/` opens recipe source files in bound projects.
 - `editors/minecraft_model/` opens editable model JSON files from chat and result pages.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
-- `item-icon` and `block-texture` cover artwork.
+- `item-icon`, `block-texture` and `entity-texture` cover artwork.
 - `block-model` covers static models. `preview_model` renders local model views and returns links to the source JSON.
 - `inspect_game_api` lists Java classes and signatures. `inspect_game_code` reads available NeoForge source. `inspect_game_data` reads resources, translations and block properties.
 - `find_game_asset` locates vanilla textures, models and structure templates. `process_2d_asset` recolors and outlines PNG files.

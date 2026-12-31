@@ -30,6 +30,7 @@ Choose the skills that match the request.
 
 - [item-icon](../item-icon/SKILL.md) for item icons.
 - [block-texture](../block-texture/SKILL.md) for block textures.
+- [entity-texture](../entity-texture/SKILL.md) for mob skins and layers.
 - [block-model](../block-model/SKILL.md) for static models.
 - [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
 - [world-generation](../world-generation/SKILL.md) for structures that appear naturally in new chunks.
@@ -61,6 +62,7 @@ Ask only about ambiguous requirements or conflicting edits.
 
 For a first version, work out implementation details after the player confirms the proposal.
 Consult the relevant documentation, game resources and worked examples.
+For mob behavior and pets, see the [entity guides](../../../docs/entities/behavior.md) and the [pet example](../../../reference/INDEX.md#mod-sources).
 Use `inspect_game_api` for Java signatures, `inspect_game_code` for available source and `inspect_game_data` for game data.
 Use `find_game_asset` for visual references.
 Signatures alone cannot establish behavior.

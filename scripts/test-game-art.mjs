@@ -151,6 +151,17 @@ async function setup(t, kind = "find", extra = {}, data = {}) {
       "item.minecraft.ruby": "红宝石",
       "item.minecraft.gem": "铁矿石",
       "block.minecraft.pillar": "橡木柱",
+      "entity.minecraft.wolf": "狼",
+      "entity.minecraft.cat": "猫",
+      "entity.minecraft.ocelot": "豹猫",
+      "entity.minecraft.villager": "村民",
+      "entity.minecraft.villager.librarian": "图书管理员",
+      "entity.minecraft.zombie": "僵尸",
+      "entity.minecraft.husk": "尸壳",
+      "entity.minecraft.fox": "狐狸",
+      "entity.minecraft.creeper": "苦力怕",
+      "entity.minecraft.ender_dragon": "末影龙",
+      "entity.minecraft.wandering_trader": "流浪商人",
     }),
     h = hash(zh);
   put(
@@ -600,6 +611,170 @@ test("search supports both languages, typo, resource keys and missing optional l
     false,
   );
 });
+async function entityTextures(t) {
+  const textures = [
+    "wolf/wolf",
+    "wolf/wolf_tame",
+    "wolf/wolf_angry",
+    "wolf/wolf_collar",
+    "wolf/wolf_armor",
+    "wolf/dappled",
+    "cat/ocelot",
+    "cat/tabby",
+    "cat/cat_collar",
+    "villager/villager",
+    "villager/profession/librarian",
+    "zombie/husk",
+    "zombie/zombie",
+    "fox/fox",
+    "fox/snow_fox",
+    "banner/creeper",
+    "shield/creeper",
+    "creeper/creeper",
+    "creeper/creeper_armor",
+    "enderdragon/dragon",
+    "enderdragon/dragon_eyes",
+    "wandering_trader",
+    "wolf/unrelated",
+    "cat/unrelated",
+    "spider_eyes",
+  ];
+  return setup(
+    t,
+    "find",
+    {
+      "lang/en_us.json": JSON.stringify({
+        "entity.minecraft.wolf": "Wolf",
+        "entity.minecraft.cat": "Cat",
+        "entity.minecraft.ocelot": "Ocelot",
+        "entity.minecraft.villager": "Villager",
+        "entity.minecraft.villager.librarian": "Librarian",
+        "entity.minecraft.zombie": "Zombie",
+        "entity.minecraft.husk": "Husk",
+        "entity.minecraft.fox": "Fox",
+        "entity.minecraft.creeper": "Creeper",
+        "entity.minecraft.ender_dragon": "Ender Dragon",
+        "entity.minecraft.wandering_trader": "Wandering Trader",
+        "entity.minecraft.spider": "Spider",
+      }),
+      ...Object.fromEntries(
+        textures.map((k) => ["textures/entity/" + k + ".png", sample]),
+      ),
+    },
+    {
+      "data/minecraft/wolf_variant/pale.json": JSON.stringify({
+        wild_texture: "minecraft:entity/wolf/wolf",
+        tame_texture: "minecraft:entity/wolf/wolf_tame",
+        angry_texture: "minecraft:entity/wolf/wolf_angry",
+      }),
+      "data/minecraft/wolf_variant/spotted.json":
+        '{"wild_texture":"minecraft:entity/wolf/dappled"}',
+    },
+  );
+}
+
+test("entity search ranks bodies before layers and unrelated assets in both languages", async (t) => {
+  const { run, empty, language } = await entityTextures(t);
+  const search = { action: "search", type: "entity", preview: false };
+  for (const [zh, id, key] of [
+    ["狼", "wolf", "wolf/wolf"],
+    ["猫", "cat", "cat/tabby"],
+    ["村民", "villager", "villager/villager"],
+    ["僵尸", "zombie", "zombie/zombie"],
+    ["狐狸", "fox", "fox/fox"],
+    ["苦力怕", "creeper", "creeper/creeper"],
+    ["末影龙", "ender_dragon", "enderdragon/dragon"],
+    ["流浪商人", "wandering_trader", "wandering_trader"],
+  ]) {
+    for (const query of [zh, id.replaceAll("_", " "), "minecraft:" + id]) {
+      const { items } = (await run({ ...search, query }, empty))
+        .structuredContent;
+      assert.equal(items[0]?.key, "entity/" + key, query);
+      assert.equal(items[0].entity, "minecraft:" + id);
+      assert.deepEqual(items[0].models, []);
+      assert.ok(items[0].names.includes(zh));
+    }
+  }
+  fs.unlinkSync(language);
+  const result = (await run({ ...search, query: "ender dragon" }, empty))
+    .structuredContent;
+  assert.equal(result.chinese, false);
+  assert.equal(result.items[0].key, "entity/enderdragon/dragon");
+  assert.deepEqual(result.items[0].names, ["Ender Dragon"]);
+});
+
+test("entity search reads variant data, respects exact paths and keeps shared directories separate", async (t) => {
+  const { run, empty } = await entityTextures(t);
+  const search = { action: "search", type: "entity", preview: false };
+  const wolves = (await run({ ...search, query: "狼" }, empty))
+    .structuredContent;
+  assert.deepEqual(
+    Object.fromEntries(
+      wolves.items.map((i) => [i.key.split("/").pop(), i.role]),
+    ),
+    {
+      wolf: "wild",
+      wolf_tame: "tame",
+      wolf_angry: "angry",
+      wolf_armor: "armor",
+      wolf_collar: "collar",
+      dappled: "wild",
+    },
+  );
+  assert.match(wolves.message, /minecraft:wolf.*wild/);
+  const exact = (
+    await run(
+      {
+        ...search,
+        query: "assets/minecraft/textures/entity/banner/creeper.png",
+      },
+      empty,
+    )
+  ).structuredContent;
+  assert.equal(exact.items[0].key, "entity/banner/creeper");
+  assert.equal(exact.items[0].entity, undefined);
+  assert.equal(
+    (await run({ action: "info", key: "entity/cat/unrelated" }, empty)).details
+      .items[0].entity,
+    undefined,
+  );
+  for (const [key, entity, role] of [
+    ["zombie/husk", "husk", "base"],
+    ["cat/ocelot", "ocelot", "base"],
+    ["cat/cat_collar", "cat", "collar"],
+    ["enderdragon/dragon_eyes", "ender_dragon", "eyes"],
+    ["fox/snow_fox", "fox", "variant"],
+    ["spider_eyes", "spider", "eyes"],
+  ]) {
+    const item = (await run({ action: "info", key: "entity/" + key }, empty))
+      .structuredContent.items[0];
+    assert.equal(item.entity, "minecraft:" + entity);
+    assert.equal(item.role, role);
+    assert.deepEqual(item.models, []);
+  }
+  const sheet = (
+    await run(
+      {
+        ...search,
+        preview: true,
+        queries: ["苦力怕", "猫", "图书管理员", "尸壳"],
+        limit: 4,
+      },
+      empty,
+    )
+  ).structuredContent;
+  assert.deepEqual(
+    new Set(sheet.items.map((i) => i.key)),
+    new Set([
+      "entity/creeper/creeper",
+      "entity/cat/tabby",
+      "entity/villager/profession/librarian",
+      "entity/zombie/husk",
+    ]),
+  );
+  assert.equal(sheet.image.mimeType, "image/png");
+});
+
 test("texture search covers each term before filling by score, with a single numbered image", async (t) => {
   const { run, empty, mod } = await setup(t);
   const r = await run(

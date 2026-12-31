@@ -10,7 +10,7 @@ export default function (pi: ExtensionAPI) {
     description:
       "Create or update a player feedback card for one PNG in the bound mod. The card embeds the current and previous images.",
     promptSnippet:
-      "Deliver an item or block preview under .preview/art-<id>.modpage.html.",
+      "Deliver an item, block or entity texture preview under .preview/art-<id>.modpage.html.",
     promptGuidelines: [
       "`render_art_card` updates the same path for a stable id. Pending feedback blocks replacement unless consumeFeedback is true.",
     ],
@@ -25,7 +25,10 @@ export default function (pi: ExtensionAPI) {
       name: Type.String({
         description: "Asset title in the player's language.",
       }),
-      kind: Type.Union([Type.Literal("item"), Type.Literal("block")]),
+      kind: Type.Union(
+        [Type.Literal("item"), Type.Literal("block"), Type.Literal("entity")],
+        { description: "Entity cards show the flat texture and its previous version when available." },
+      ),
       lang: Type.Optional(
         Type.Union([
           Type.Literal("en-US"),

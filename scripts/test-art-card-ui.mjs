@@ -163,6 +163,20 @@ try {
   await open(await readFile(path, "utf8"));
   assert.equal(await field.inputValue(), "");
   assert.equal(await page.locator("[data-previous]").count(), 1);
+  const skin = { ...card, kind: "entity", id: "skin" };
+  const skinPath = join(cwd, (await render(ctx, skin)).path);
+  await open(await readFile(skinPath, "utf8"));
+  await field.fill("Keep the stripes");
+  assert.equal(await page.locator(".mc-art figure").count(), 1);
+  await page.click("#save");
+  await page.waitForFunction(() => window.disk.includes("Keep the stripes"));
+  await writeFile(skinPath, await page.evaluate(() => window.disk));
+  await texture("copper");
+  await assert.rejects(render(ctx, skin), /FEEDBACK/);
+  await render(ctx, { ...skin, consumeFeedback: true });
+  await open(await readFile(skinPath, "utf8"));
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await page.locator(".mc-art figure").count(), 2);
   assert.deepEqual(errors, []);
   console.log(
     "PASS: card images, narrow layout, feedback save and reopen, updated card and previous version.",

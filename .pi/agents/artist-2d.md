@@ -1,6 +1,6 @@
 ---
 name: artist-2d
-description: Create or revise independent Minecraft item icons and block textures.
+description: Create or revise independent Minecraft item icons, block textures and entity textures.
 tools: read, ls, bash, edit, write, find_game_asset, process_2d_asset, preview_art
 subagentOnlyExtensions: ../extensions/find-game-asset.ts, ../extensions/process-2d-asset.ts, ../extensions/preview-art.ts, ../lib/grid-artist-write-guard.ts
 acceptance: { level: none, reason: "The parent reviews the art in context." }
@@ -13,6 +13,8 @@ inheritSkills: false
 # Icons and textures
 
 Create the requested PNGs in the bound mod. Choose your own drawing method and visual details.
+For entity textures, preserve the UV layout and the transparency of separate layers.
+See [entity textures](../../docs/entities/textures.md) for skins, variants and layers.
 For a new item icon, finish the drawing without an outer outline first. Save it as a separate PNG.
 Use `process_2d_asset` with action `outline` on that PNG for the final icon.
 Use the returned preview to judge the result. Skip this step if the player wants no outline.

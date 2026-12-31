@@ -18,6 +18,10 @@ To find a local page, search this index by English topic, API name or filename.
 
 ## Workspace
 
+- [Mob behavior](entities/behavior.md) — Existing mobs, new entity types, attributes, AI goals, targeting and client renderers.
+- [Pets](entities/pets.md) — Taming, ownership, commands, follow and stay behavior, interactions and saved state. See the [pet example](../reference/INDEX.md#mod-sources).
+- [Entity textures](entities/textures.md) — Search mob skins, match variants and layers, preserve UVs and review artwork with [entity-texture](../.pi/skills/entity-texture/SKILL.md).
+
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Import and placement](structure/placement.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.
 - [Vanilla templates and natural generation](structure/vanilla.md) covers template searches, NBT extraction, palettes, biome selection, chest rewards and a [generated site test](structure/vanilla.md#check-a-generated-building). See [world-generation](../.pi/skills/world-generation/SKILL.md) for naturally generated structures.
 - [Composition](structure/composition.md) covers local coordinates and repeated parts. [Terrain](structure/terrain.md) covers heightmaps, level sites and foundations.

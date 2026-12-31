@@ -58,8 +58,6 @@ Spacing describes the grid in chunks. A candidate may fail the biome check, so s
 Changing the weight of a lone template does not change how often the game tries to place the building.
 
 The template projects onto the surface. Its entrance and chest rotate with the piece.
-Check the approach and the floor edges on slopes. A surface height at one point cannot describe the whole footprint.
-For a buried room, consider which entrance and interior positions need explicit air. Empty positions have no block record.
 
 Use `inspect_game_data` to read installed generation rules or loot tables. For example, this table belongs to a vanilla village house.
 
@@ -82,6 +80,51 @@ Copy the example's `data` tree into `your_mods/waystation/src/main/resources/`.
 Copy the exported `waystation.nbt` into `src/main/resources/data/waystation/structure/` inside that project.
 Keep the recipe and `summary.json` outside the JAR.
 Build with `node tools/mod-dev/run.ts build waystation`.
+
+### Terrain and entrances
+
+**Height and ground shape.** A rigid piece keeps its shape on a slope.
+The projected height describes one location. The ground at the door can differ after rotation and terrain generation.
+Measure the entrance floor relative to the bottom of the template, including any buried foundation.
+If you add layers below the floor, lower the placement by the same number of blocks to keep the original floor height.
+
+The shallow waystation uses `beard_thin`. This setting changes how Minecraft shapes the surrounding terrain near the piece.
+With a deep base, the ground can drop below the last step and expose the foundation.
+For a structure that supplies its own foundation, consider `none` to leave the surrounding terrain shape alone.
+The template still places its blocks. Check for gaps under the floor and for high ground across the path.
+
+**Outdoor clearance.** An omitted position leaves the existing block in place. A preview of the template alone can make that position look empty.
+In a rigid template with no processors, a stored `minecraft:air` block clears that position.
+Include the approach outside the door, the landing and the headroom above each step.
+Keep a walking surface below the air. Extend the path to meet natural ground without cutting a large trench.
+Leave positions outside the intended cut unspecified to preserve the landscape.
+
+**Worked example.** The [deep foundation variant](../../reference/structure/waystation/terrain.mjs) adds three layers below the original floor and extends the paved entrance.
+Export it separately from the original.
+
+```sh
+node tools/structure/run-build.mjs reference/structure/waystation/terrain.mjs --out-dir your_mods/waystation/.preview/terrain
+```
+
+Use the same resource paths as the original waystation. Copy the new `waystation.nbt` into the project's `data/waystation/structure/` directory.
+In the project's `data/waystation/worldgen/structure/waystation.json`, change only these two fields for this variant.
+
+```json
+{
+  "start_height": { "absolute": -3 },
+  "terrain_adaptation": "none"
+}
+```
+
+Keep `project_start_to_heightmap` set to `WORLD_SURFACE_WG`. The offset compensates for the three new layers in this template.
+The pavement is at local Y 3. The approach starts at `[4, 4, 0]` and the doorway is at `[4, 4, 5]`.
+Compare `[4, 4, 1]` with `[2, 4, 1]` using `inspect_structure` with `query`.
+The first position contains air. The second has no record.
+The chest is at `[4, 4, 9]`. The original client example uses the original coordinates.
+
+For an authorized comparison, rebuild and use fresh normal worlds with the same seed and generation rules.
+Vary one setting at a time. Compare the same site and rotation where possible.
+Check the route from undisturbed terrain through the doorway to the interior. A route inside the template alone misses the boundary.
 
 ### Chest rewards
 

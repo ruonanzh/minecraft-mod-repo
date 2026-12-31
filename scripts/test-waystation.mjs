@@ -13,8 +13,8 @@ const example = resolve(
 );
 const json = (path) => JSON.parse(readFileSync(join(example, path), "utf8"));
 
-test("exported waystation has a reachable chest linked to the supply table", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "waystation-loot-"));
+function exportWaystation(t, recipe) {
+  const dir = mkdtempSync(join(tmpdir(), "waystation-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runner = resolve(
     import.meta.dirname,
@@ -23,11 +23,16 @@ test("exported waystation has a reachable chest linked to the supply table", (t)
   const { nbtPath } = JSON.parse(
     execFileSync(
       process.execPath,
-      [runner, join(example, "build.mjs"), "--out-dir", dir, "--json"],
+      [runner, join(example, recipe), "--out-dir", dir, "--json"],
       { encoding: "utf8" },
     ),
   );
-  const house = Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
+  assert.equal(nbtPath, join(dir, "waystation.nbt"));
+  return Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
+}
+
+test("exported waystation has a reachable chest linked to the supply table", (t) => {
+  const house = exportWaystation(t, "build.mjs");
   const chest = house.getBlock([4, 1, 6]);
   assert.equal(chest.state.getName().toString(), "minecraft:chest");
   assert.equal(chest.nbt.getString("id"), "minecraft:chest");
@@ -38,6 +43,29 @@ test("exported waystation has a reachable chest linked to the supply table", (t)
   assert.equal(house.getBlock([4, 2, 6]).state.getName().path, "air");
   const route = reachability(house, { start: [4, 1, 0], targets: [[4, 1, 5]] });
   assert.equal(route.targets[0].reachable, true);
+});
+
+test("terrain variant supports the floor and clears only the paved approach", (t) => {
+  const house = exportWaystation(t, "terrain.mjs");
+  const block = (x, y, z) => house.getBlock([x, y, z])?.state.getName().path;
+  assert.deepEqual(house.getSize(), [9, 13, 12]);
+  assert.equal(block(4, 3, 7), "lodestone");
+  for (let y = 0; y < 3; y++) {
+    assert.equal(block(1, y, 10), "cobblestone");
+    assert.equal(block(4, y, 0), "cobblestone");
+  }
+  for (let z = 0; z < 3; z++) {
+    for (const x of [3, 4, 5]) {
+      assert.equal(block(x, 3, z), "stone_bricks");
+      for (let y = 4; y <= 6; y++) assert.equal(block(x, y, z), "air");
+    }
+    assert.equal(house.getBlock([2, 4, z]), null);
+    assert.equal(house.getBlock([6, 4, z]), null);
+  }
+  const route = reachability(house, { start: [4, 4, 0], targets: [[4, 4, 8]] });
+  assert.equal(route.targets[0].reachable, true);
+  const chest = house.getBlock([4, 4, 9]);
+  assert.equal(chest.nbt.getString("LootTable"), "waystation:chests/supplies");
 });
 
 test("waystation rewards always include bread and one of two additional items", () => {

@@ -21,7 +21,11 @@ Use `inspect_game_data` to compare relevant vanilla rules, biome tags and loot t
 The [natural generation reference](../../../docs/structure/vanilla.md#natural-generation) connects a single building to its placement rules.
 Choose a design that fits the request. The example uses dense spacing for testing.
 
-Consider how rotation and changes in ground height affect entrances, foundations and interior access.
+Follow the route from natural ground outside the footprint to the interior, including after rotation.
+With a deep foundation, terrain adaptation can lower the ground around the entrance.
+For buried entrances, reserve explicit air along the outdoor approach as well as indoors.
+See [terrain and entrances](../../../docs/structure/vanilla.md#terrain-and-entrances) for examples.
+
 For a reward container, compare its stored `LootTable` with the intended table.
 Use `inspect_structure` with `query` and `includeNbt` to read the exported template.
 

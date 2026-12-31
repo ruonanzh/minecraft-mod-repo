@@ -81,6 +81,7 @@ type ProcessOptions = {
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
   timeoutMs?: number;
+  stdoutLimit?: number;
 };
 export function runProcess(
   file: string,
@@ -102,7 +103,7 @@ export function runProcess(
       stderr = "",
       reason: Error | undefined;
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
-      stdout = (stdout + chunk).slice(-1048576);
+      stdout = (stdout + chunk).slice(-(options.stdoutLimit ?? 1048576));
     });
     child.stderr.setEncoding("utf8").on("data", (chunk) => {
       stderr = (stderr + chunk).slice(-1048576);

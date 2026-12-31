@@ -30,7 +30,8 @@ export async function inspectLocal(
     paths.gradleHome,
   );
   let javap: string | undefined;
-  if (q.action === "members") {
+  const bytecode = q.action === "bytecode";
+  if (q.action === "members" || bytecode) {
     try {
       javap = (await resolveJava(launcherRoot, true, false, signal)).javap;
     } catch (e) {
@@ -51,17 +52,24 @@ export async function inspectLocal(
     cwd,
   );
   const partial = r.missing.length > 0 || r.next !== null || r.ambiguous;
-  const status = r.notFound ? "WARN" : partial ? "PARTIAL" : "PASS";
+  const absent = bytecode && r.className && !r.declaredIn && !r.missing.length;
+  const noBody = r.hasCode === false;
+  const status =
+    r.notFound || absent || noBody ? "WARN" : partial ? "PARTIAL" : "PASS";
   const next = r.ambiguous
-    ? "Repeat members with a fully qualified class name."
+    ? "Repeat " + q.action + " with a fully qualified class name."
     : r.missing.length
       ? q.scope === "code" &&
         r.missing.some((path) => path.endsWith("-sources.jar"))
         ? "Check the matching NeoForge sources JAR in the local Gradle cache."
-        : q.scope === "api"
+        : q.scope === "api" || bytecode
           ? "Check the mapped development JAR and JDK javap with check_runtime."
           : "Check the exact entry path and matching local files."
-      : undefined;
+      : absent || (bytecode && r.notFound)
+        ? "Check the class and exact method name with inspect_game_api."
+        : noBody
+          ? "Check a concrete implementation of this method."
+          : undefined;
   const text = [
     status +
       " Minecraft " +
@@ -77,6 +85,11 @@ export async function inspectLocal(
       : []),
     ...(r.ambiguous ? ["Multiple classes match " + q.query + "."] : []),
     ...(q.action === "members" ? ["Signatures only. No method bodies."] : []),
+    ...(r.declaredIn ? ["Bytecode | Declared in " + r.declaredIn] : []),
+    ...(absent
+      ? ["No matching method " + q.method + " in the mapped class hierarchy."]
+      : []),
+    ...(noBody ? ["This declaration has no Java bytecode."] : []),
     ...r.page,
     ...r.missing.map((m) => "Missing: " + m),
     ...(next ? ["NEXT: " + next] : []),

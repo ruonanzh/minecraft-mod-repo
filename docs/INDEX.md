@@ -2,7 +2,8 @@
 
 The 63 API pages cover Minecraft Java Edition 1.21–1.21.1.
 The [workspace manifest](../mod-repo.json) pins the exact game, NeoForge and Java versions.
-Check Java signatures with [`inspect_game_api`](../.pi/extensions/inspect-game-api.ts) and NeoForge source with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
+Check Java signatures with [`inspect_game_api`](../.pi/extensions/inspect-game-api.ts).
+Read NeoForge source or inspect [method bytecode](method-bytecode.md) with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
 Use [`inspect_game_data`](../.pi/extensions/inspect-game-data.ts) for resources, translations and block properties.
 
 [NeoForge Documentation at 4c781b98](https://github.com/neoforged/Documentation/tree/4c781b98d92255a88afce8d311516d8e7a83a4db) · [License](wiki/neoforged/LICENSE)
@@ -21,7 +22,7 @@ To find a local page, search this index by English topic, API name or filename.
 - [Mob behavior](entities/behavior.md) — Existing mobs, new entity types, attributes, AI goals, targeting and client renderers.
 - [Pets](entities/pets.md) — Taming, ownership, commands, follow and stay behavior, interactions and saved state. See the [pet example](../reference/INDEX.md#mod-sources).
 - [NPC interactions and rewards](entities/npc.md) — Individual identity, dialogue, player progress, repeat visits and saved rewards.
-- [Trading](entities/trading.md) — Villagers, wandering traders, candidate offers, prices, limited stock and the [waystation merchant](entities/trading.md#waystation-merchant).
+- [Trading](entities/trading.md) — Villagers, wandering traders, prices, the [waystation merchant](entities/trading.md#waystation-merchant) and a [resident merchant](entities/trading.md#resident-merchant) with daily restocking.
 - [Entity textures](entities/textures.md) — Mob skins, model layers, shared face UVs, pixel directions, numbered guides, default poses and [entity artwork](../.pi/skills/entity-texture/SKILL.md).
 
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Import and placement](structure/placement.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.

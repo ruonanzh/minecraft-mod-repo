@@ -59,6 +59,60 @@ Try an insufficient payment and close the menu with a payment still inside. Chec
 Reopen the same merchant after saving. A fresh merchant cannot establish whether stock persisted.
 See [NPC interactions and rewards](npc.md) for a limit that applies separately to each player.
 
+## Resident merchant
+
+The [miller](../../reference/resident_merchant/src/main/java/dev/gameragent/Miller.java) extends `WanderingTrader`.
+Each miller sells two loaves of bread for five wheat, up to three times per game day.
+The [registration](../../reference/resident_merchant/src/main/java/dev/gameragent/Main.java) adds a separate entity type.
+The [client renderer](../../reference/resident_merchant/src/main/java/dev/gameragent/MillerRenderer.java) reuses the vanilla appearance.
+
+### Where the server stores offers
+
+Compare these two [method implementations](../method-bytecode.md) in the local build.
+
+`inspect_game_code`
+
+```json
+{"action":"bytecode","query":"WanderingTrader","method":"getOffers"}
+```
+
+`inspect_game_code`
+
+```json
+{"action":"bytecode","query":"WanderingTrader","method":"overrideOffers"}
+```
+
+In 1.21.1, `AbstractVillager.getOffers()` initializes the list before it calls `updateTrades()`.
+The miller adds its offer to that list inside `updateTrades()`.
+The inherited `AbstractVillager.overrideOffers()` returns immediately. Passing a new list to it leaves the server's offers unchanged.
+
+The base class saves the offers and their usage counts. The miller also saves the last stock day.
+On the first interaction of a later day, the server resets uses before it opens the menu.
+An open menu does not refresh at sunrise. A per-player reward needs [separate progress](npc.md#where-progress-belongs).
+
+### Run the example
+
+Initialize a new project from the workspace root.
+
+```sh
+node tools/mod-dev/run.ts init resident_merchant blank
+```
+
+Copy the contents of [src/main](../../reference/resident_merchant/src/main) into `your_mods/resident_merchant/src/main/`, replacing the generated example files.
+Keep the generated build files.
+
+```sh
+node tools/mod-dev/run.ts build resident_merchant --offline
+```
+
+With the mod loaded, the summon command is `/summon resident_merchant:miller ~ ~ ~`.
+For an [authorized check](../behavior-checks.md), create the project's `.preview/` directory if needed.
+Copy [Behavior.java](../../reference/resident_merchant/Behavior.java) there.
+
+```sh
+node tools/mod-dev/run.ts test resident_merchant --offline --check muted --check spawn --check offer --check sale --check reload --check sold-out --check restock --check same-day
+```
+
 ## Waystation merchant
 
 The [merchant recipe](../../reference/waystation_merchant/build.mjs) reuses the [waystation](../structure/vanilla.md#natural-generation) and its generation data.

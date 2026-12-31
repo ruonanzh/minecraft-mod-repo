@@ -13,7 +13,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `item-icon`, `block-texture` and `entity-texture` cover artwork.
 - `block-model` covers static models. `preview_model` renders local model JSON or a PNG on a vanilla entity model.
-- `inspect_game_api` lists Java classes and signatures. `inspect_game_code` reads available NeoForge source. `inspect_game_data` reads resources, translations and block properties.
+- `inspect_game_api` lists Java classes and signatures. `inspect_game_code` reads NeoForge source and mapped method bytecode. `inspect_game_data` reads resources, translations and block properties.
 - `find_game_asset` locates vanilla textures, models and structure templates. It also shows entity parts and UVs. `process_2d_asset` recolors and outlines PNG files.
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.
 - `minecraft-builder-skill` covers buildings. `inspect_structure` reads materials, blocks and slices and estimates route access. `preview_structure` shows the NBT. `render_structure_card` creates an interactive 3D page.

@@ -18,6 +18,7 @@ export type Query = {
   limit?: number;
   locale?: string;
   member?: string;
+  method?: string;
 };
 interface Result {
   page: string[];
@@ -29,6 +30,38 @@ interface Result {
   className?: string;
   ambiguous?: boolean;
   notFound?: boolean;
+  declaredIn?: string;
+  hasCode?: boolean;
+}
+// javap indents declarations by two spaces and code by at least four.
+// A switch or exception table can contain braces and blank lines.
+export function methodCode(output: string, type: string, method: string) {
+  const rows: string[] = [];
+  let parent: string | undefined;
+  let keep = false;
+  let hasCode = false;
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    if (!line.startsWith(" ")) {
+      keep = false;
+      if (line.includes("class ") && line.endsWith("{")) {
+        const header = line.replace(
+          /<[^{}]*?> (?=extends |implements |\{)/,
+          " ",
+        );
+        parent = / extends ([\w.$]+)/.exec(header)?.[1];
+      }
+    } else if (/^  \S/.test(line)) {
+      const name = /^  static \{\};$/.test(line)
+        ? "<clinit>"
+        : /([\w.$]+)\(/.exec(line)?.[1];
+      keep = name === (method === "<init>" ? type : method);
+    }
+    if (!keep) continue;
+    rows.push(line);
+    if (line.trim() === "Code:") hasCode = true;
+  }
+  return { rows, parent, hasCode };
 }
 export function memberRows(output: string, member?: string) {
   const lines = output.trimEnd().split(/\r?\n/);
@@ -63,7 +96,7 @@ export function paginate(rows: Iterable<string>, q: Query) {
 }
 const actions = {
   api: ["search", "members"],
-  code: ["search", "search_source", "read"],
+  code: ["search", "search_source", "read", "bytecode"],
   data: ["search", "read", "translate"],
 };
 
@@ -84,6 +117,18 @@ export async function inspectGame(
   if (!actions[scope]?.includes(action))
     throw Error(
       "INVALID_QUERY: Available actions: " + actions[scope]?.join(", ") + ".",
+    );
+  const method = q.method;
+  if (
+    action === "bytecode"
+      ? typeof method !== "string" ||
+        !/^(?:[\w$]{1,512}|<init>|<clinit>)$/.test(method) ||
+        typeof query !== "string" ||
+        !/^[\w$]+(?:[./][\w$]+)*$/.test(query)
+      : method !== undefined
+  )
+    throw Error(
+      "INVALID_QUERY: Supply a Java class in query and an exact method name in method for bytecode.",
     );
   if (
     typeof query !== "string" ||
@@ -113,6 +158,29 @@ export async function inspectGame(
         ? "INVALID_QUERY: Supply the exact path of a NeoForge .java source file."
         : "INVALID_QUERY: Supply an exact game resource path, such as a recipe or loot table JSON file.",
     );
+  if (action === "bytecode" && method) {
+    return inspectMethod(paths, q, method, cwd, signal);
+  }
+  const result = await readArchive(paths, q, cwd, signal);
+  if (result.classFile && result.className && paths.javap) {
+    const output = await javap(
+      paths.javap,
+      result.classFile,
+      result.className,
+      false,
+      signal,
+    );
+    Object.assign(result, paginate(memberRows(output, q.member), q));
+  }
+  return result;
+}
+
+async function readArchive(
+  paths: Paths,
+  q: Query,
+  cwd: string,
+  signal?: AbortSignal,
+) {
   // AOTA pack reader pattern. Keep archive parsing off the host thread.
   const result = await new Promise<Result>((resolve, reject) => {
     const worker = new Worker(join(cwd, "tools/inspect-game/query.mjs"), {
@@ -131,17 +199,66 @@ export async function inspectGame(
       reject(Error("INSPECT_FAILED: Reader stopped."));
     });
   });
-  if (result.classFile && result.className && paths.javap) {
-    const file = result.classFile;
-    const type = result.className;
-    const proc = await runProcess(
-      paths.javap,
-      ["-p", "-classpath", file, type],
-      { cwd: dirname(file), signal, timeoutMs: 15000 },
-    );
-    if (proc.code !== 0)
-      throw Error("JAVAP_FAILED: " + proc.stderr.slice(-1000));
-    Object.assign(result, paginate(memberRows(proc.stdout, q.member), q));
-  }
   return result;
+}
+
+async function javap(
+  bin: string,
+  file: string,
+  type: string,
+  code: boolean,
+  signal?: AbortSignal,
+) {
+  const proc = await runProcess(
+    bin,
+    ["-p", ...(code ? ["-c"] : []), "-classpath", file, type],
+    {
+      cwd: dirname(file),
+      signal,
+      timeoutMs: 15000,
+      stdoutLimit: 16 * 1024 * 1024,
+    },
+  );
+  if (proc.code !== 0) throw Error("JAVAP_FAILED: " + proc.stderr.slice(-1000));
+  return proc.stdout;
+}
+
+async function inspectMethod(
+  paths: Paths,
+  q: Query,
+  method: string,
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<Result> {
+  const lookup = (query: string) =>
+    readArchive(
+      paths,
+      { ...q, scope: "api", action: "members", query },
+      cwd,
+      signal,
+    );
+  const first = await lookup(q.query);
+  if (!paths.javap) return first;
+  const seen = new Set<string>();
+  let current = first;
+  while (
+    current.classFile &&
+    current.className &&
+    !seen.has(current.className)
+  ) {
+    const { className, classFile } = current;
+    seen.add(className);
+    const output = await javap(paths.javap, classFile, className, true, signal);
+    const { rows, parent, hasCode } = methodCode(output, className, method);
+    if (rows.length)
+      return {
+        ...current,
+        ...paginate(rows, q),
+        declaredIn: className,
+        hasCode,
+      };
+    if (method.startsWith("<") || !parent || parent.startsWith("java.")) break;
+    current = await lookup(parent);
+  }
+  return first;
 }

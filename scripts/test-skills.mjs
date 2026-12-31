@@ -16,6 +16,8 @@ function skill(name) {
 }
 
 const creator = skill("mod-creator");
+assert.ok(creator.includes("](../../../docs/entities/trading.md#resident-merchant)"));
+assert.match(creator, /`inspect_game_code` with `bytecode`/);
 for (const name of ["inspect_game_api", "inspect_game_code", "inspect_game_data"]) {
   assert(creator.split("\n").some(line => line.includes("Game Helper cannot use") && line.includes(name)));
 }

@@ -177,10 +177,58 @@ test("filter javap by member name only and keep overloads before paging", async 
   assert.deepEqual(memberRows(lines.join("\n"), "absent"), []);
   assert.deepEqual(memberRows(lines.join("\n")), lines);
 });
+test("bytecode isolates exact declarations, overloads and special methods", async () => {
+  const { methodCode } = await import("../.pi/lib/inspect.ts");
+  const output = [
+    'Compiled from "Child.java"',
+    "public class demo.Child<T extends demo.Bound> extends demo.Base<T> {",
+    "  private int run;",
+    "  public demo.Child();",
+    "    Code:",
+    "       0: return",
+    "",
+    "  public int run(int) throws java.io.IOException;",
+    "    Code:",
+    "       0: iload_1",
+    "       1: lookupswitch  { // 1",
+    "                   2: 18",
+    "             default: 20",
+    "        }",
+    "",
+    "  protected void runMore();",
+    "    Code:",
+    "       0: invokevirtual #21 // Method run:(I)I",
+    "  public void run();",
+    "    Code:",
+    "       0: return",
+    "  native int value();",
+    "  static {};",
+    "    Code:",
+    "       0: return",
+    "}",
+  ].join("\r\n");
+  const read = (name) => methodCode(output, "demo.Child", name);
+  const hit = read("run");
+  assert.equal(hit.parent, "demo.Base");
+  assert.match(
+    hit.rows.join("\n"),
+    /throws java.io.IOException;[\s\S]*default: 20[\s\S]*void run\(\);/,
+  );
+  assert.doesNotMatch(
+    hit.rows.join("\n"),
+    /runMore|invokevirtual|static|native/,
+  );
+  assert.equal(hit.hasCode, true);
+  assert.deepEqual(read("Run").rows, []);
+  assert.match(read("<init>").rows[0], /demo.Child\(/);
+  assert.match(read("<clinit>").rows[0], /static/);
+  assert.equal(read("value").hasCode, false);
+  assert.equal(read("value").rows.length, 1);
+});
 test("each inspector advertises only its own operations and parameters", async () => {
   const { importTestExtension } = await import("./extension-test-stubs.mjs");
   for (const [scope, actions] of Object.entries({
-    code: ["read", "search", "search_source"],
+    code: ["bytecode", "read", "search", "search_source"],
     api: ["members", "search"],
     data: ["block_states", "read", "search", "translate"],
   })) {
@@ -196,6 +244,7 @@ test("each inspector advertises only its own operations and parameters", async (
     const params = tools[0].parameters;
     assert.deepEqual(params.action.members.map((a) => a.value).sort(), actions);
     assert.equal("member" in params, scope === "api");
+    assert.equal("method" in params, scope === "code");
     assert.equal("locale" in params, scope === "data");
     assert.equal("queries" in params, scope === "data");
   }
@@ -278,6 +327,24 @@ test("mapped and cached game files stay version-specific", async (t) => {
     /INVALID_QUERY/,
   );
   assert.deepEqual((await ask("members", "net.Match")).missing, ["JDK javap"]);
+  const bytecode = (name, method) =>
+    ask("bytecode", name, { scope: "code", method });
+  const missingJdk = await bytecode("Match", "get");
+  assert.deepEqual(missingJdk.missing, ["JDK javap"]);
+  assert.equal(missingJdk.className, "net.Match");
+  assert.deepEqual((await bytecode("Click", "get")).page, [
+    "net.Outer$Click",
+    "org.Outer$Click",
+  ]);
+  assert.equal((await bytecode("Other$Use", "get")).className, "net.Other$Use");
+  assert.equal((await bytecode("Absent", "get")).notFound, true);
+  for (const name of [undefined, "", "get()", "a.b", "get\n", "-v"])
+    await assert.rejects(bytecode("Match", name), /INVALID_QUERY/);
+  await assert.rejects(bytecode("-p", "get"), /INVALID_QUERY/);
+  await assert.rejects(
+    ask("members", "Match", { method: "get" }),
+    /INVALID_QUERY/,
+  );
   assert.match(
     (await ask("members", "net.neoforged.Event")).classFile,
     /binaryWithNeoForge/,
@@ -330,6 +397,10 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "use the current launcher cache",
   );
   paths.minecraftVersion = "1.21.2";
+  assert.match(
+    (await bytecode("Match", "get")).missing.join(),
+    /development JAR/,
+  );
   assert.equal((await ask("members", "net.Match")).classFile, undefined);
   paths.minecraftVersion = "1.21.1";
   assert.equal(

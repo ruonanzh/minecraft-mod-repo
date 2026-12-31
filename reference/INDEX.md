@@ -59,6 +59,8 @@ The loose candy has its own icon. The candy inside the jar uses a [separate text
 
 ## Mod sources
 
+- [Resident merchant](resident_merchant/src/main/java/dev/gameragent/Miller.java) extends the wandering trader with a custom offer, saved stock and daily restocking. See [setup](../docs/entities/trading.md#resident-merchant) and the [client check](resident_merchant/Behavior.java).
+
 - [Waystation merchant](waystation_merchant/build.mjs) gives one villager a fixed offer at a generated site. See [trading and setup](../docs/entities/trading.md#waystation-merchant), [NPC interactions](../docs/entities/npc.md) and the [client check](waystation_merchant/Behavior.java).
 
 - [Harbor Cat](pocket_pet/src/main/java/dev/gameragent/Main.java) demonstrates a separate pet type with the vanilla cat model and behavior. See [build and play](../docs/entities/pets.md#harbor-cat).

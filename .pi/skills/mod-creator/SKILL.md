@@ -32,6 +32,7 @@ Choose the skills that match the request.
 - [block-texture](../block-texture/SKILL.md) for block textures.
 - [block-model](../block-model/SKILL.md) for static models.
 - [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
+- [world-generation](../world-generation/SKILL.md) for structures that appear naturally in new chunks.
 - [world-structure](../world-structure/SKILL.md) for existing worlds and site previews.
 
 Prefer matching code, original resources and current observations over guides.

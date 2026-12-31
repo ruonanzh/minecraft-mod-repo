@@ -23,6 +23,15 @@ assert.match(skill("minecraft-builder-skill"), /`inspect_game_data` with `block_
 assert.match(creator, /authorized shell.+`bash` or `powershell`/);
 assert.match(creator, /neither shell.+stop/i);
 const page = skill("mod-page");
+for (const entry of [creator, skill("minecraft-builder-skill")]) {
+  assert.ok(entry.includes("](../world-generation/SKILL.md)"), "Natural generation needs a skill link from both entry points.");
+}
+const generation = skill("world-generation");
+assert.match(generation, /inspect_game_data/);
+assert.match(generation, /new chunks/i);
+assert.match(generation, /world-structure/);
+assert.match(generation, /(?:player|authoriz).*(?:test|check)|(?:test|check).*(?:player|authoriz)/i);
+assert.match(page, /natural generation.*JAR/i);
 const models = skill("block-model");
 assert.ok(creator.includes("](../block-model/SKILL.md)"));
 assert.match(models, /preview_model/);

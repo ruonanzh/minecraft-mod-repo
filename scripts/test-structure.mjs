@@ -14,7 +14,9 @@ import { tmpdir } from "node:os";
 import { importTestExtension } from "./extension-test-stubs.mjs";
 import { decodePng } from "../.pi/lib/png.ts";
 import {
+  NbtCompound,
   NbtFile,
+  NbtLong,
   NbtString,
   Structure,
 } from "../vendor/structure/lodestone.mjs";
@@ -288,6 +290,62 @@ test("inspect_structure filters a region, groups equal vertical runs and disting
     run({ action: "query", pos: [8, 1, 0] }),
     /STRUCTURE_RANGE/,
   );
+});
+test("inspect_structure query returns opt-in block entity data by position without changing groups", async (t) => {
+  const { run, file } = await inspection(t);
+  const template = new Structure([3, 3, 1]);
+  const rows = [[0, 0, 0], [0, 1, 0], [1, 0, 0]].map((pos, i) => {
+    const table = "demo:chests/supplies_" + i;
+    const tag = new NbtCompound()
+      .set("id", new NbtString("minecraft:chest"))
+      .set("LootTable", new NbtString(table))
+      .set("LootTableSeed", new NbtLong(9223372036854775807n));
+    template.addBlock(pos, "minecraft:chest", { facing: "north" }, tag);
+    return { pos, nbt: { id: "minecraft:chest", LootTable: table, LootTableSeed: "9223372036854775807" } };
+  });
+  template.addBlock([2, 0, 0], "minecraft:stone");
+  const bytes = Buffer.from(template.writeNbt({ dataVersion: 3955 }));
+  await writeFile(file, bytes);
+  const params = { action: "query", block: "chest", limit: 1 };
+  const plain = await run(params);
+  assert.equal(plain.blockEntityData, undefined);
+  assert.doesNotMatch(plain.message, /LootTable/);
+  const result = await run({ ...params, includeNbt: true });
+  assert.deepEqual(result.runs, plain.runs);
+  assert.equal(result.count, 3);
+  assert.equal(result.shown, 2);
+  assert.deepEqual(result.blockEntityData, rows.slice(0, 2));
+  assert.match(result.message, /Block entities.*\[0,1,0\].*supplies_1/s);
+  assert.doesNotMatch(result.message, /supplies_2/);
+  const single = (pos) => run({ action: "query", pos, includeNbt: true });
+  assert.deepEqual((await single([1, 0, 0])).blockEntityData, [rows[2]]);
+  assert.deepEqual((await single([2, 0, 0])).blockEntityData, []);
+  assert.deepEqual((await single([2, 2, 0])).blockEntityData, []);
+  assert.equal((await run({ action: "summary", includeNbt: true })).blockEntityData, undefined);
+  assert.deepEqual(await readFile(file), bytes);
+});
+test("inspect_structure bounds NBT output and omits it for world snapshots and site queries", async (t) => {
+  const { run, file } = await inspection(t);
+  const site = new Structure([2, 1, 1]);
+  const tag = new NbtCompound().set("note", new NbtString("界".repeat(18000)));
+  site.addBlock([0, 0, 0], "minecraft:barrel", undefined, tag);
+  site.addBlock([1, 0, 0], "minecraft:barrel", undefined,
+    new NbtCompound().set("note", new NbtString("private")));
+  const query = { action: "query", includeNbt: true };
+  await writeFile(file, site.writeNbt({ dataVersion: 3955 }));
+  const result = await run(query);
+  assert.match(result.message, /Truncated/);
+  assert.ok(Buffer.byteLength(result.message) <= 50000);
+  assert.ok(Buffer.byteLength(JSON.stringify(result.blockEntityData)) <= 50000);
+  const root = site.toNbt({ dataVersion: 3955 });
+  root.set("pi_site", new NbtString(JSON.stringify({ origin: [3, 0, 3] })));
+  await writeFile(file, new NbtFile("", root, "gzip").write());
+  const snapshot = await run(query);
+  const combined = await run({ ...query, input: "red brick.nbt", site: { terrain: "loft.nbt", at: [3, 0, 3] } });
+  for (const r of [snapshot, combined]) {
+    assert.equal(r.blockEntityData, undefined);
+    assert.doesNotMatch(r.message, /private|界/);
+  }
 });
 test("inspect_structure reads horizontal and vertical slices, including edges", async (t) => {
   const { run } = await inspection(t);

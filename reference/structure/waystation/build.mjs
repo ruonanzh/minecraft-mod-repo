@@ -31,6 +31,11 @@ export default function build(api) {
   }
   fill([4, 1, 2], [4, 2, 2], 'air')
   set(2, 1, 6, 'crafting_table')
+  const supplies = api.createBlockNbt({
+    id: 'minecraft:chest',
+    LootTable: 'waystation:chests/supplies',
+  })
+  api.setBlock(house, [4, 1, 6], 'minecraft:chest', { facing: 'north' }, supplies)
   set(6, 1, 6, 'bookshelf')
   set(6, 2, 6, 'lantern')
 

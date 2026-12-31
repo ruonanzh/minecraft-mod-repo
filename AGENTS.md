@@ -18,6 +18,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.
 - `minecraft-builder-skill` covers buildings. `inspect_structure` reads materials, blocks and slices and estimates route access. `preview_structure` shows the NBT. `render_structure_card` creates an interactive 3D page.
 - `world-structure` covers site previews and imports. `inspect_world` reads local worlds and extracts terrain snapshots. `import_structure` places buildings in new world copies.
+- `world-generation` covers natural structures and optional rewards.
 - `tools/mod-dev/run.ts` initializes, builds and tests projects.
 - `editors/minecraft_mod_page/` handles feedback on pages in the bound mod directory under `.preview/`.
 - `scripts/` contains maintainer checks.

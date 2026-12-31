@@ -81,6 +81,7 @@ try {
     options?.palette,
   );
   const structure = Structure.fromNbt(root);
+  if (options?.includeNbt && root.hasString("pi_site")) options.includeNbt = false;
   let rendered = bytes;
   if (options?.hide?.length && !options.terrain && !options.action) {
     cutaway(structure, options.hide);

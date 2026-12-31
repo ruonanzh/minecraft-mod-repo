@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { JsonObject } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { boundModDirectory } from "./bound-mod.ts";
 import { safe } from "./runtime-files.ts";
@@ -146,6 +147,8 @@ type Data = {
   count: number;
   materials?: Record<string, number>;
   blockEntities?: number;
+  blockEntityData?: { pos: number[]; nbt: JsonObject }[];
+  nbtTruncated?: boolean;
   runs?: { from: number[]; to: number[]; state: string }[];
   heightmap?: {
     from: number[];
@@ -179,7 +182,7 @@ type Data = {
 
 export async function inspectData(
   ctx: ExtensionContext,
-  { site, palette, ...options }: { input: string; action?: string; site?: SiteOptions; palette?: number },
+  { site, palette, ...options }: { input: string; action?: string; site?: SiteOptions; palette?: number; includeNbt?: boolean },
 ) {
   const {
     input,
@@ -189,6 +192,8 @@ export async function inspectData(
     count,
     materials,
     blockEntities,
+    blockEntityData,
+    nbtTruncated,
     runs,
     shown,
     grid,
@@ -229,6 +234,8 @@ export async function inspectData(
     count,
     materials,
     blockEntities,
+    blockEntityData,
+    nbtTruncated,
     missing,
     runs,
     shown,

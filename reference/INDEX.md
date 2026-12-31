@@ -4,6 +4,9 @@ Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#sta
 
 ## Buildings
 
+The [waystation](structure/waystation/build.mjs) shows how one template can appear naturally in new chunks.
+See its [generation rules and build commands](../docs/structure/vanilla.md#natural-generation), [chest rewards](structure/waystation/data/waystation/loot_table/chests/supplies.json) and [optional client test](structure/waystation/Behavior.java).
+
 | Example | What to look for | Source |
 | --- | --- | --- |
 | [Hillside villa](previews/hillside-villa.png) · 42 × 20 × 30 | Section 2 cuts a path into the slope. Section 3 builds the pool. Sections 4–7 connect two offset floors. | [Recipe](structure/hillside-villa.mjs) |

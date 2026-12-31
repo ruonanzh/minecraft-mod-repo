@@ -63,6 +63,7 @@ Study the relevant sections and adapt the ideas to the player's request.
 Use `preview_structure` to see the building. Choose views that help you judge the design.
 Use `hide` to [reveal interiors in a preview](../../../docs/structure/structure.md#preview-interiors).
 For a site in an existing world, use [world-structure](../world-structure/SKILL.md).
+For natural generation, use [world-generation](../world-generation/SKILL.md).
 Use `inspect_structure` for material counts, block positions or slices through hidden areas.
 For [routes between levels](../../../docs/structure/reachability.md), use `api.reachability` in a recipe or `inspect_structure` with `reachability` on the exported NBT.
 This estimates access from foot positions. It cannot confirm gameplay.

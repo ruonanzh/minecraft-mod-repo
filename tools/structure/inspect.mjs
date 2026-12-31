@@ -73,7 +73,7 @@ export function inspectPlacement(scene, options, origin) {
   const local = (p) => p.map((v, i) => v - origin[i]);
   const world = (p) => p.map((v, i) => v + origin[i]);
   const offset = (axis) => origin["xyz".indexOf(axis)];
-  const query = { ...options };
+  const query = { ...options, includeNbt: false };
   for (const key of ["pos", "from", "to", "start"])
     if (Array.isArray(query[key])) query[key] = local(query[key]);
   if (query.targets) query.targets = query.targets.map(local);
@@ -102,6 +102,15 @@ export function inspectPlacement(scene, options, origin) {
     if (t.nearestReachable) t.nearestReachable = world(t.nearestReachable);
   }
   return result;
+}
+
+// Lodestone's plain JSON rounds large long tags, including random loot seeds.
+function blockData(tag) {
+  if (tag.isCompound()) return tag.map((key, value) => [key, blockData(value)]);
+  if (tag.isList() || tag.isLongArray()) return tag.map(blockData);
+  if (tag.isLong() && !Number.isSafeInteger(tag.getAsNumber()))
+    return tag.toBigInt().toString();
+  return tag.toSimplifiedJson();
 }
 
 // Return just the requested records. Do not send the entire structure to the host.
@@ -176,7 +185,9 @@ export function inspect(structure, options) {
   );
   const runs = [];
   const limit = Math.min(options.limit ?? 80, 200);
-  for (const { pos, state } of blocks) {
+  const blockEntityData = action === "query" && options.includeNbt ? [] : undefined;
+  let remainingBytes = 32 * 1024;
+  for (const { pos, state, nbt } of blocks) {
     const key = state.toString();
     const last = runs.at(-1);
     if (
@@ -191,11 +202,17 @@ export function inspect(structure, options) {
       if (runs.length >= limit) break;
       runs.push({ from: pos, to: pos, state: key });
     }
+    // Identical states in one run can have different NBT at each position.
+    if (blockEntityData && nbt && remainingBytes >= 0) {
+      const entry = { pos, nbt: blockData(nbt) };
+      remainingBytes -= Buffer.byteLength(JSON.stringify(entry)) + 1;
+      if (remainingBytes >= 0) blockEntityData.push(entry);
+    }
   }
   const shown = runs.reduce(
     (n, { from, to }) => n + to[along] - from[along] + 1,
     0,
   );
   const grid = action === "slice" ? sliceGrid(blocks, axis, lo, hi) : undefined;
-  return { count, runs, shown, grid };
+  return { count, runs, shown, grid, blockEntityData, nbtTruncated: remainingBytes < 0 };
 }

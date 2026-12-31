@@ -13,12 +13,13 @@ export default function register(pi: ExtensionAPI) {
     name: "inspect_structure",
     label: "Inspect structure",
     description:
-      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
+      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read stored block entity data from a template. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptSnippet:
       "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptGuidelines: [
       "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are local by default. With site, inspect_structure reads the building on its terrain snapshot. All five actions use world coordinates, including heights and route endpoints.",
       "For adjacent blocks, call inspect_structure once with query and inclusive from and to corners. Use pos for one block.",
+      "For inspect_structure, use query with includeNbt to read result.blockEntityData by position, including LootTable when present.",
       "For inspect_structure, heightmap returns heights and block IDs by row. Read result.grid.rows and result.grid.legend for a top-down material map when available. Use ignore to skip blocks such as water.",
       "For inspect_structure, reachability checks routes from start to targets at foot height, including stairs and ladders. This is a static estimate.",
       "inspect_structure counts stored blocks, including explicit air. Empty positions have no record. In Code Mode, use text(result.message) for a summary. For analysis, use the structured results from inspect_structure.",
@@ -89,6 +90,12 @@ export default function register(pi: ExtensionAPI) {
         }),
       ),
       pos: xyz("Query one position [x, y, z] instead of a region."),
+      includeNbt: Type.Optional(
+        Type.Boolean({
+          description:
+            "Optional. For query, include stored block entity data for matching blocks. Defaults to false.",
+        }),
+      ),
       from: xyz("Inclusive lower corner [x, y, z]. Defaults to the origin."),
       to: xyz(
         "Inclusive upper corner [x, y, z]. Defaults to the last position.",
@@ -143,6 +150,15 @@ export default function register(pi: ExtensionAPI) {
         ),
         limitations: Type.Optional(Type.Array(Type.String())),
         materials: Type.Optional(Type.Record(Type.String(), Type.Integer())),
+        blockEntityData: Type.Optional(
+          Type.Array(
+            Type.Object({
+              pos: Type.Array(Type.Integer()),
+              nbt: Type.Object({}, { additionalProperties: true }),
+            }),
+          ),
+        ),
+        nbtTruncated: Type.Optional(Type.Boolean()),
         missing: Type.Optional(Type.Array(Type.String())),
         runs: Type.Optional(
           Type.Array(
@@ -351,11 +367,19 @@ export default function register(pi: ExtensionAPI) {
           lines.push(
             "No stored block at this position. Explicit air has its own record.",
           );
+        if (data.blockEntityData) {
+          lines.push("Block entities: " + data.blockEntityData.length);
+          for (const { pos, nbt } of data.blockEntityData)
+            lines.push("[" + pos + "] " + JSON.stringify(nbt));
+          if (data.nbtTruncated)
+            lines.push("Truncated. Request a smaller region.");
+        }
       }
       const text = lines.join("\n");
       const message =
-        text.length > 49000
-          ? text.slice(0, 48800) + "\nTruncated. Request a smaller region."
+        Buffer.byteLength(text) > 49000
+          ? Buffer.from(text).subarray(0, 48800).toString() +
+            "\nTruncated. Request a smaller region."
           : text;
       const structuredContent = {
         input: data.input,
@@ -369,6 +393,10 @@ export default function register(pi: ExtensionAPI) {
           missing: missing ?? [],
         }),
         ...(runs && { runs, shown: shown ?? 0 }),
+        ...(data.blockEntityData && {
+          blockEntityData: data.blockEntityData,
+          nbtTruncated: data.nbtTruncated,
+        }),
         ...(grid && { grid }),
         ...(heightmap && { heightmap }),
       };

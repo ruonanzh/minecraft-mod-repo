@@ -45,7 +45,7 @@ The original file keeps all palettes. Keep game references local and use your ow
 
 A standalone [building recipe](recipe-api.md) exports a template. A [site preview](world.md) places a building on a snapshot.
 Natural generation also needs world generation rules in the mod's resources.
-The [waystation recipe](../../reference/structure/waystation/build.mjs) builds a 9 × 10 × 9 shelter.
+The [waystation recipe](../../reference/structure/waystation/build.mjs) builds a 9 × 10 × 9 shelter with a supply chest.
 This example uses three files under `data/waystation/worldgen/`.
 
 - The [structure set](../../reference/structure/waystation/data/waystation/worldgen/structure_set/waystation.json) selects candidate chunks. The dense spacing of six chunks makes the example easier to find.
@@ -53,6 +53,24 @@ This example uses three files under `data/waystation/worldgen/`.
 - The [template pool](../../reference/structure/waystation/data/waystation/worldgen/template_pool/waystation.json) selects one rigid template. Its ID `waystation:waystation` resolves to `data/waystation/structure/waystation.nbt`.
 
 The example uses a jigsaw size of 1 and a single piece without connectors.
+The structure set chooses candidate chunks. The structure restricts the starting biome.
+Spacing describes the grid in chunks. A candidate may fail the biome check, so spacing cannot guarantee a distance between buildings.
+Changing the weight of a lone template does not change how often the game tries to place the building.
+
+The template projects onto the surface. Its entrance and chest rotate with the piece.
+Check the approach and the floor edges on slopes. A surface height at one point cannot describe the whole footprint.
+For a buried room, consider which entrance and interior positions need explicit air. Empty positions have no block record.
+
+Use `inspect_game_data` to read installed generation rules or loot tables. For example, this table belongs to a vanilla village house.
+
+`inspect_game_data`
+
+```json
+{"action":"read","query":"data/minecraft/loot_table/chests/village/village_desert_house.json"}
+```
+
+### Build the example
+
 The following commands reproduce it in a new project named `waystation`. Run them from the workspace root.
 
 ```sh
@@ -65,7 +83,49 @@ Copy the exported `waystation.nbt` into `src/main/resources/data/waystation/stru
 Keep the recipe and `summary.json` outside the JAR.
 Build with `node tools/mod-dev/run.ts build waystation`.
 
-Use the [client checks](../behavior-checks.md) for authorized in-game tests. A template preview cannot verify natural generation.
-In a fresh normal world, locate the registered structure and load its chunks.
-Check for a valid structure start, a piece, the lodestone in the floor and a clear entrance.
-Compare the same coordinates with structure generation off. A successful sample does not establish the overall spawn frequency.
+### Chest rewards
+
+The [supply table](../../reference/structure/waystation/data/waystation/loot_table/chests/supplies.json) uses two pools. The first gives two loaves of bread.
+The second gives one apple or one torch. Separate pools keep the guaranteed item independent of the random choice.
+See [Loot Tables](../wiki/neoforged/versioned_docs/version-1.21.1/resources/server/loottables/index.md) for conditions, rolls and weights.
+
+The recipe uses [`api.createBlockNbt`](recipe-api.md#createblocknbtobject) to store the table ID on the chest.
+The ID `waystation:chests/supplies` resolves to `data/waystation/loot_table/chests/supplies.json`.
+This query reads the template after the copy into the project resources.
+
+`inspect_structure`
+
+```json
+{
+  "input": "src/main/resources/data/waystation/structure/waystation.nbt",
+  "action": "query",
+  "block": "minecraft:chest",
+  "includeNbt": true
+}
+```
+
+In Code Mode, each entry in `result.blockEntityData` has a local `pos` and an `nbt` object.
+This example stores `nbt.LootTable` at `[4, 1, 6]`. Blocks with the same state can have different data.
+Use a smaller region or one position if `result.nbtTruncated` is true or `result.shown` is less than `result.count`.
+Long integers outside the safe JavaScript range appear as decimal strings.
+The option applies to template queries. Terrain snapshots and combined site queries omit block entity data.
+A stored reference does not prove that a table loads or what a player will receive.
+
+### Check a generated building
+
+For an authorized [client test](../behavior-checks.md), copy [Behavior.java](../../reference/structure/waystation/Behavior.java) to the project's `.preview/Behavior.java`.
+The coordinates, expected items and search radius belong to this example. Adapt them to the current design.
+
+```sh
+node tools/mod-dev/run.ts test waystation --world normal --seed 123 --check generation --check terrain --check loot --check persistence
+```
+
+The example locates the structure in a fresh normal world and loads the chunks under the building and the approach.
+It checks the structure start, building, supports and entrance. The server opens the chest for a survival player.
+Reading inventory slots before opening can trigger loot generation. Check the table ID first.
+After taking the supplies, the test rejoins the same world and opens the chest again.
+Server interaction does not test mouse input or prove that the player walked to the chest.
+
+A location alone does not prove placement. A single find cannot establish frequency or verify every possible reward.
+For a comparison without structures, use the same seed and a separate check for absence at the recorded coordinates.
+The example above expects the building to exist.

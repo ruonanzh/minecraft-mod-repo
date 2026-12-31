@@ -59,15 +59,15 @@ test("UV coordinates follow the displayed corners, including mirrored sides, qua
   const [left, right, back] = entityParts(cubes, 64, 32);
   assert.deepEqual(left, {
     path: "/left", cube: 2,
-    faces: [{ face: "front", uv: [64, 0, 0, 0, 0, 32, 64, 32] }],
+    faces: [{ face: "front", uv: [64, 0, 0, 0, 0, 32, 64, 32], region: 1 }],
     sharedWith: ["/right#5"],
   });
   assert.deepEqual(right.sharedWith, ["/left#2"]);
-  assert.deepEqual(right.faces, [{ face: "front", uv: [0, 32, 0, 0, 64, 0, 64, 32] }]);
+  assert.deepEqual(right.faces, [{ face: "front", uv: [0, 32, 0, 0, 64, 0, 64, 32], region: 1 }]);
   assert.deepEqual(back.sharedWith, []);
-  assert.deepEqual(back.faces, [{ face: "back", uv: [0, 0, 32, 0, 32, 32, 0, 32] }]);
+  assert.deepEqual(back.faces, [{ face: "back", uv: [0, 0, 32, 0, 32, 32, 0, 32], region: 2 }]);
   assert.deepEqual(entityParts(mesh, 2, 2)[0].faces,
-    Object.keys(views).map(face => ({ face, uv: [0, 0, 2, 0, 2, 2, 0, 2] })));
+    Object.keys(views).map(face => ({ face, uv: [0, 0, 2, 0, 2, 2, 0, 2], region: 1 })));
   assert.equal(bands(decodePng(renderEntityModel([cubes[0]], png, "front")), 200, 200), "010");
 });
 

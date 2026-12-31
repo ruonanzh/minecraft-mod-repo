@@ -61,6 +61,29 @@ const digits = [
   "75717",
 ];
 
+export function drawNumber(
+  image: PngImage,
+  n: number,
+  left: number,
+  top: number,
+  scale: number,
+  color: number,
+) {
+  for (const [i, digit] of [...String(n)].entries()) {
+    for (let y = 0; y < 5 * scale; y++) {
+      const row = Number(digits[Number(digit)][Math.floor(y / scale)]);
+      for (let x = 0; x < 3 * scale; x++) {
+        if (row & (4 >> Math.floor(x / scale))) {
+          image.rgba.writeUInt32BE(
+            color,
+            4 * ((top + y) * image.width + left + i * 4 * scale + x),
+          );
+        }
+      }
+    }
+  }
+}
+
 // Keep only thumbnails while sizing the sheet. Enlarge by whole source pixels.
 function thumbnail(src: PngImage, target: number): PngImage {
   const scale = target / Math.max(src.width, src.height);
@@ -115,16 +138,7 @@ export function comparison(
             : bg;
         rgba[dst + 3] = 255;
       }
-    for (const [j, digit] of [...String(i + 1)].entries()) {
-      for (let y = 0; y < 10; y++)
-        for (let x = 0; x < 6; x++) {
-          if (Number(digits[Number(digit)][y >> 1]) & (4 >> (x >> 1)))
-            rgba.writeUInt32BE(
-              0xffffffff,
-              4 * ((oy + 3 + y) * width + ox + 5 + j * 8 + x),
-            );
-        }
-    }
+    drawNumber({ width, height, rgba }, i + 1, ox + 5, oy + 3, 2, 0xffffffff);
   }
   return {
     type: "image" as const,

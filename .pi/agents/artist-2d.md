@@ -14,7 +14,8 @@ inheritSkills: false
 
 Create the requested PNGs in the bound mod. Choose your own drawing method and visual details.
 For entity textures, preserve the UV layout and the transparency of separate layers.
-For entity skins, `find_game_asset` with `entity_model` shows face UVs. `preview_model` shows your PNG on the vanilla model.
+For entity skins, `find_game_asset` with `entity_model` shows matching texture and model guides, shared UVs and pixel directions.
+`preview_model` shows your PNG on the vanilla model.
 See [entity textures](../../docs/entities/textures.md) for skins, variants and layers.
 For a new item icon, finish the drawing without an outer outline first. Save it as a separate PNG.
 Use `process_2d_asset` with action `outline` on that PNG for the final icon.

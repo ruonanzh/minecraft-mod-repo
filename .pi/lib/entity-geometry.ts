@@ -48,21 +48,27 @@ function surface(vertices: number[][], width: number, height: number) {
   return { face, uv };
 }
 
+// Opposite corners identify the same atlas region even after a mirror or turn.
+export function uvBounds(uv: number[]) {
+  const [x, y, , , u, v] = uv;
+  return [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)].map(
+    (n) => +n.toFixed(3),
+  );
+}
+
 export function entityParts(cubes: Layer, width: number, height: number) {
   const regions = new Map<string, string[]>();
+  const ids = new Map<string, number>();
   const parts = cubes.map(([path, cube, vertices]) => {
     const faces = [];
     const areas = [];
     for (let j = 0; j < vertices.length; j += 4) {
       const face = surface(vertices.slice(j, j + 4), width, height);
-      faces.push(face);
-      // Opposite corners describe the same atlas area after a mirror or turn.
-      const [x, y, , , u, v] = face.uv;
-      areas.push(
-        [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)].join(
-          ",",
-        ),
-      );
+      const key = uvBounds(face.uv).join(",");
+      const region = ids.get(key) ?? ids.size + 1;
+      ids.set(key, region);
+      faces.push({ ...face, region });
+      areas.push(key);
     }
     const key = areas.sort().join(";");
     const group = regions.get(key) ?? [];
@@ -84,6 +90,20 @@ export function renderEntityModel(
   view: renderer.ModelView = "four",
   focus?: string,
 ): Buffer {
+  return encodePng(entityPixels(cubes, staticTexture(bytes), view, focus), {
+    opaque: true,
+    background: "#eff2e9",
+  });
+}
+
+// A guide can assign an unlit color to each face, including overlapping UVs.
+type Texture = ReturnType<typeof staticTexture>;
+export function entityPixels(
+  cubes: Layer,
+  source: Texture | ((part: number, face: number) => Texture),
+  view: renderer.ModelView = "four",
+  focus?: string,
+) {
   const part = focus?.trim().toLowerCase();
   if (part === "")
     throw Error(
@@ -103,7 +123,6 @@ export function renderEntityModel(
         ". Use a part name fragment or omit focus.",
     );
 
-  const tex = staticTexture(bytes);
   const geometry = renderer.scene(
     { elements: [], textures: {}, chain: [] },
     {},
@@ -119,7 +138,14 @@ export function renderEntityModel(
         Math.max(0, ny) * 0.39 -
         Math.abs(nx) * 0.18 -
         Math.max(0, nz) * 0.07;
-      geometry.quads.push({ tex, elementIndex, face: path, shade });
+      const flat = typeof source === "function";
+      const tex = flat ? source(elementIndex, j / 4) : source;
+      geometry.quads.push({
+        tex,
+        elementIndex,
+        face: path,
+        shade: flat ? 1 : shade,
+      });
       // Match the block renderer's winding, upward Y axis and UV origin.
       for (const k of [0, 3, 2, 1]) {
         const [x, y, z, u, v] = vertices[j + k];
@@ -136,8 +162,5 @@ export function renderEntityModel(
     view === "four"
       ? renderer.contact(geometry, size / 2, frame)
       : renderer.renderView(geometry, view, frame);
-  return encodePng(
-    { width: size, height: size, rgba: Buffer.from(pixels) },
-    { opaque: true, background: "#eff2e9" },
-  );
+  return { width: size, height: size, rgba: Buffer.from(pixels) };
 }

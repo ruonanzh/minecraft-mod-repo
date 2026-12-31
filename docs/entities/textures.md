@@ -47,6 +47,36 @@ Each face uses the nearest view in the default pose. Sloping faces can share a v
 Each `uv` array gives four pixel coordinate pairs clockwise from the upper left in that view.
 This preserves flips and rotations. Scale the coordinates with the PNG dimensions for higher resolutions.
 
+### Match a region to a face
+
+In Code Mode, display the vanilla preview, the numbered texture and the matching model.
+
+```js
+const result = await tools.find_game_asset({
+  action: "entity_model",
+  key: "minecraft:cat#main",
+  texture: "entity/cat/tabby",
+});
+text(result.message);
+for (const guide of [result.image, result.uvMap, result.uvModel]) {
+  if (guide) image(guide);
+}
+```
+
+Match the color and number on the model to the same region on the texture.
+Faces with the same `region` number use the same rectangle, even when their directions differ.
+Small or hidden faces can lack a visible number. The summary lists the number for each face.
+Set `preview: false` to skip all three images.
+
+On the texture, U increases to the right and V increases downwards.
+On the model, read `right` and `down` from the named view of the face.
+A quarter turn swaps the axes. A mirror can reverse the order of the pixels.
+
+For example, consider a face with `top/bottom U=36/30` and `left/right V=20/29`.
+Its paintable pixels run from V20 to V28 across the face and from U35 to U30 down the face.
+For a gradient from top to bottom, start at U35 and finish at U30.
+Both ends of each pixel range are inclusive.
+
 ## Preview a local skin
 
 Here `<draft>` is the name of a PNG in the current mod's `.preview` directory.

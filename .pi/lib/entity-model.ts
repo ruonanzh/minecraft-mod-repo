@@ -1,5 +1,6 @@
 import { entityLayers } from "./entity-layers.ts";
-import { entityParts, renderEntityModel } from "./entity-geometry.ts";
+import { uvGuides } from "./entity-uv.ts";
+import { entityParts, renderEntityModel, uvBounds } from "./entity-geometry.ts";
 import { assetKey, type vanillaAssets } from "./asset-index.ts";
 import { PathIssue, pathResult } from "./game-paths.ts";
 
@@ -57,6 +58,48 @@ export async function entityModel(
   }
 }
 
+type Face = ReturnType<typeof entityParts>[number]["faces"][number];
+
+// The four UV corners follow the screen clockwise, starting at the upper left.
+function faceText({ region, face, uv }: Face, width: number, height: number) {
+  const bounds = uvBounds(uv);
+  const label = "#" + region + " " + face + " [" + bounds.join(",") + "]";
+  if (bounds[0] === bounds[2] || bounds[1] === bounds[3])
+    return label + " | no area";
+  if (
+    bounds[0] >= width ||
+    bounds[1] >= height ||
+    bounds[2] <= 0 ||
+    bounds[3] <= 0
+  )
+    return label + " | outside texture";
+  function direction(to: number) {
+    const i = uv[0] === uv[to] ? 1 : 0;
+    const axis = i ? "V" : "U";
+    const a = +uv[i].toFixed(3),
+      b = +uv[to + i].toFixed(3);
+    const first = Math.max(0, Math.floor(bounds[i]));
+    const last = Math.min(i ? height : width, Math.ceil(bounds[2 + i])) - 1;
+    return {
+      edges: axis + "=" + a + "/" + b,
+      pixels: axis + (a < b ? first : last) + ".." + (a < b ? last : first),
+    };
+  }
+  const right = direction(2),
+    down = direction(6);
+  return (
+    label +
+    " top/bottom " +
+    down.edges +
+    " left/right " +
+    right.edges +
+    " | pixels right " +
+    right.pixels +
+    " down " +
+    down.pixels
+  );
+}
+
 export async function inspectEntityModel(
   workspace: string,
   catalog: ReturnType<typeof vanillaAssets>,
@@ -81,41 +124,25 @@ export async function inspectEntityModel(
   const parts = entityParts(cubes, width, height);
   const lines = [
     `PASS | ${layer} | ${selected} ${width}x${height} | default pose | ${parts.length} cubes`,
-    "UV pixel bounds [left,top,right,bottom] from the top left. See parts[].faces[].uv for all four corners.",
+    "UV bounds [left,top,right,bottom] exclude the right and bottom edges. U increases right, V down on the texture.",
+    "Edges and inclusive pixel ranges follow the named view. A decreasing range runs backwards. Matching numbers share a UV region.",
+    ...(preview
+      ? ["Images: vanilla preview, numbered texture, matching model."]
+      : []),
   ];
   for (const { path, cube, sharedWith, faces } of parts) {
-    const boxes = faces.map(({ face, uv }) => {
-      const [x, y, , , u, v] = uv;
-      const bounds = [
-        Math.min(x, u),
-        Math.min(y, v),
-        Math.max(x, u),
-        Math.max(y, v),
-      ];
-      return face + "[" + bounds.map((x) => +x.toFixed(3)).join(",") + "]";
-    });
     lines.push(
       path +
         "#" +
         cube +
-        " " +
-        boxes.join(" ") +
         (sharedWith.length ? " shared with " + sharedWith.join(", ") : ""),
+      ...faces.map((f) => faceText(f, width, height)),
     );
-    if (lines.length >= 180 || lines.join("\n").length >= 45000) {
+    if (lines.join("\n").length >= 44000) {
       lines.push("Summary truncated. Read result.parts for all face UVs.");
       break;
     }
   }
-  const image = preview
-    ? {
-        type: "image" as const,
-        mimeType: "image/png" as const,
-        data: renderEntityModel(cubes, catalog.bytes(selected)).toString(
-          "base64",
-        ),
-      }
-    : undefined;
   const details = {
     status: model.status,
     layer,
@@ -125,5 +152,18 @@ export async function inspectEntityModel(
     parts,
     message: lines.join("\n"),
   };
-  return { details, image };
+  if (!preview) return { details };
+  const bytes = catalog.bytes(selected);
+  const { uvMap, uvModel } = uvGuides(cubes, parts, bytes);
+  const png = (data: Buffer) => ({
+    type: "image" as const,
+    mimeType: "image/png" as const,
+    data: data.toString("base64"),
+  });
+  return {
+    details,
+    image: png(renderEntityModel(cubes, bytes)),
+    uvMap: png(uvMap),
+    uvModel: png(uvModel),
+  };
 }

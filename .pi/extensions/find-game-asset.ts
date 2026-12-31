@@ -98,6 +98,13 @@ async function extract(
 }
 
 export default function register(pi: ExtensionAPI) {
+  const optionalPng = Type.Optional(
+    Type.Object({
+      type: Type.Literal("image"),
+      data: Type.String(),
+      mimeType: Type.Literal("image/png"),
+    }),
+  );
   pi.registerTool({
     name: "find_game_asset",
     label: "Find Minecraft textures, models and structure templates",
@@ -108,7 +115,7 @@ export default function register(pi: ExtensionAPI) {
     promptGuidelines: [
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "For entity textures, use find_game_asset with search and type entity. Known textures include the entity ID and role. For known models, find_game_asset also returns the layer.",
-      "Use find_game_asset with entity_model and a model key to see parts, face UVs, shared regions and a vanilla preview.",
+      "Use find_game_asset with entity_model to see face directions, shared UVs and matching guides on the texture and model. In Code Mode, display image, uvMap and uvModel when present.",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
       "Use find_game_asset with search_structure to find vanilla templates by name, key or entity ID. Previews show blocks only. Use extract_structure to copy original NBT files with all palettes.",
     ],
@@ -143,7 +150,7 @@ export default function register(pi: ExtensionAPI) {
       preview: Type.Optional(
         Type.Boolean({
           description:
-            "Searches include a numbered image by default. Set false for text only.",
+            "Searches include a numbered image by default. Set false for text only. For entity_model, false also hides all three previews.",
         }),
       ),
       limit: Type.Optional(
@@ -188,13 +195,9 @@ export default function register(pi: ExtensionAPI) {
         items: Type.Optional(
           Type.Array(Type.Object({}, { additionalProperties: true })),
         ),
-        image: Type.Optional(
-          Type.Object({
-            type: Type.Literal("image"),
-            data: Type.String(),
-            mimeType: Type.Literal("image/png"),
-          }),
-        ),
+        image: optionalPng,
+        uvMap: optionalPng,
+        uvModel: optionalPng,
       },
       { additionalProperties: true },
     ),
@@ -226,14 +229,17 @@ export default function register(pi: ExtensionAPI) {
           p.preview !== false,
           signal,
         );
-        const { image, details } = result;
+        const { image, uvMap, uvModel, details } = result;
         return {
           content: [
             { type: "text" as const, text: details.message },
-            ...(image ? [image] : []),
+            ...(image && uvMap && uvModel ? [image, uvMap, uvModel] : []),
           ],
           details,
-          structuredContent: { ...details, ...(image ? { image } : {}) },
+          structuredContent: {
+            ...details,
+            ...(image ? { image, uvMap, uvModel } : {}),
+          },
         };
       }
       const message = chinese

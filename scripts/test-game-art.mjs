@@ -24,7 +24,12 @@ const hook = registerHooks({
         export async function entityLayers() {
           const quad = [[0,0,0,0,0,0,0,-1],[0,1,0,0,1,0,0,-1],
             [1,1,0,1,1,0,0,-1],[1,0,0,1,0,0,0,-1]];
-          return {"minecraft:wolf#main":[["/head",0,quad],["/head",1,quad]]};
+          const turned = quad.map(([x,y,z,u,v,...n]) => [x,y,z,(36-v*6)/64,(20+u*9)/32,...n]);
+          const mirrored = quad.map(([x,y,z,u,v,...n]) => [x+1,y,z,(36+v*6)/64,(20+u*9)/32,...n]);
+          return {"minecraft:wolf#main":[["/head",0,quad],["/head",1,quad]],
+            "minecraft:panels#main":[["/a",0,turned],["/b",0,mirrored]],
+            "minecraft:thin#main":[["/a",0,quad.map(p=>p.map((x,i)=>i===3?0:x))],
+              ["/b",0,quad.map(p=>p.map((x,i)=>i===3?x-1/3:x))]]};
         }`;
       return {
         url: "data:text/javascript," + encodeURIComponent(mock),
@@ -703,6 +708,95 @@ test("entity search identifies vanilla layers and separates armor from skin", as
   }
 });
 
+test("entity_model gives the reader oriented edges and inclusive paint pixels for turned and mirrored faces", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/entity/panels.png": encodePng({
+      width: 64,
+      height: 32,
+      rgba: Buffer.alloc(64 * 32 * 4, 255),
+    }),
+  });
+  const result = await run(
+    {
+      action: "entity_model",
+      key: "panels",
+      texture: "entity/panels",
+      preview: false,
+    },
+    empty,
+  );
+  const text = result.content[0].text;
+  assert.match(
+    text,
+    /#1 front \[30,20,36,29\] top\/bottom U=36\/30 left\/right V=20\/29 \| pixels right V20\.\.28 down U35\.\.30/,
+  );
+  assert.match(
+    text,
+    /#2 front \[36,20,42,29\] top\/bottom U=36\/42 left\/right V=20\/29 \| pixels right V20\.\.28 down U36\.\.41/,
+  );
+  assert.deepEqual(
+    result.structuredContent.parts[0].faces[0].uv,
+    [36, 20, 36, 29, 30, 29, 30, 20],
+  );
+  assert.equal(result.content.length, 1);
+  assert.equal(result.structuredContent.uvMap, undefined);
+  assert.equal(result.structuredContent.uvModel, undefined);
+});
+
+test("entity_model keeps collapsed and partially off-texture faces without inventing paintable pixels", async (t) => {
+  const { run, empty } = await entityTextures(t);
+  const request = {
+    action: "entity_model",
+    key: "thin",
+    texture: "entity/wolf/wolf",
+  };
+  const result = await run(request, empty);
+  assert.equal(result.details.status, "PASS");
+  assert.match(result.content[0].text, /\[0,0,0,1\].*no area/i);
+  assert.match(result.content[0].text, /\[-1,0,2,1\].*right U0\.\.1/);
+  assert.ok(result.structuredContent.uvMap);
+});
+
+test("entity_model returns matching numbered texture and model guides, keeping the vanilla preview first", async (t) => {
+  const { run, empty } = await setup(t, "find", {
+    "textures/entity/panels.png": encodePng({
+      width: 64,
+      height: 32,
+      rgba: Buffer.alloc(64 * 32 * 4, 255),
+    }),
+  });
+  const result = await run(
+    { action: "entity_model", key: "panels", texture: "entity/panels" },
+    empty,
+  );
+  const { image, uvMap, uvModel, parts } = result.structuredContent;
+  assert.equal(result.content.length, 4);
+  assert.deepEqual(result.content.slice(1), [image, uvMap, uvModel]);
+  assert.deepEqual(
+    parts.map((p) => p.faces[0].region),
+    [1, 2],
+  );
+  const [base, atlas, guide] = [image, uvMap, uvModel].map((p) =>
+    decodePng(Buffer.from(p.data, "base64")),
+  );
+  assert.deepEqual(
+    [base.width, base.height, guide.width, guide.height],
+    [1024, 1024, 1024, 1024],
+  );
+  const scale = atlas.width / 64;
+  assert.ok(
+    Number.isInteger(scale) && atlas.height === 32 * scale && scale >= 8,
+  );
+  const pixel = (im, x, y) => im.rgba.readUInt32BE(4 * (y * im.width + x));
+  const first = pixel(atlas, 31 * scale + 4, 22 * scale + 4);
+  const second = pixel(atlas, 39 * scale + 4, 22 * scale + 4);
+  assert.notEqual(first, second);
+  assert.notEqual(first, pixel(atlas, 1, 1));
+  assert.equal(pixel(guide, 660, 216), first);
+  assert.equal(pixel(guide, 876, 216), second);
+  assert.notEqual(pixel(base, 660, 216), first);
+});
+
 test("entity_model shows pixel UVs, shared parts and a four-view preview without a bound project", async (t) => {
   const { run, empty } = await entityTextures(t);
   const request = { action: "entity_model", key: "minecraft:wolf" };
@@ -712,6 +806,9 @@ test("entity_model shows pixel UVs, shared parts and a four-view preview without
   assert.equal(texture, "entity/wolf/wolf");
   assert.equal(parts.length, 2);
   assert.deepEqual(parts[0].sharedWith, ["/head#1"]);
+  assert.equal(parts[0].faces[0].region, 1);
+  assert.equal(parts[1].faces[0].region, 1);
+  assert.match(out.content[0].text, /pixels right U0\.\.2 down V0\.\.0/);
   assert.equal(Math.max(...parts[0].faces[0].uv), 3);
   assert.match(out.content[0].text, /head.*shared/i);
   assert.match(out.content[0].text, /UV/);

@@ -8,7 +8,8 @@ description: "Use for mob skins, variants and separate texture layers on an exis
 Match the appearance to the intended mob, variant and state.
 Distinguish a new mob's skin from a change to all mobs that use a shared texture.
 Use `find_game_asset` to compare [vanilla textures and layers](../../../docs/entities/textures.md).
-Use `find_game_asset` with `entity_model` to locate parts and shared UVs.
+Use `find_game_asset` with `entity_model` to match numbered texture regions to model faces.
+The pixel directions show how a gradient crosses each face.
 Use `preview_model` with `entity` to see a PNG on the model.
 
 ## Artwork

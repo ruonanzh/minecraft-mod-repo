@@ -15,7 +15,11 @@ import { importTestExtension } from "./extension-test-stubs.mjs";
 import { decodePng } from "../.pi/lib/png.ts";
 import {
   NbtCompound,
+  NbtDouble,
   NbtFile,
+  NbtFloat,
+  NbtInt,
+  NbtList,
   NbtLong,
   NbtString,
   Structure,
@@ -97,6 +101,51 @@ async function inspection(t) {
   };
   return { file, bytes, run };
 }
+test("inspect_structure lists template entities separately from blocks and reads optional tags", async (t) => {
+  const { run, file, bytes } = await inspection(t);
+  const action = "entities";
+  const empty = await run({ action });
+  assert.equal(empty.count, 0);
+  assert.deepEqual(empty.entities, []);
+  const template = NbtFile.read(bytes);
+  const record = (x) => new NbtCompound()
+    .set("pos", new NbtList([x + 0.25, 1, 2.5].map(n => new NbtDouble(n))))
+    .set("blockPos", new NbtList([x, 1, 2].map(n => new NbtInt(n))))
+    .set("nbt", new NbtCompound()
+      .set("id", new NbtString("minecraft:allay"))
+      .set("Rotation", new NbtList([new NbtFloat(-90), new NbtFloat(12)]))
+      .set("example", new NbtLong(9223372036854775807n)));
+  template.root.set("entities", new NbtList([record(0), record(1)]));
+  const saved = Buffer.from(template.write());
+  await writeFile(file, saved);
+  const result = await run({ action, limit: 1 });
+  assert.equal(result.count, 2);
+  assert.equal(result.shown, 1);
+  assert.deepEqual(result.entities, [{
+    id: "minecraft:allay", pos: [0.25, 1, 2.5], blockPos: [0, 1, 2], rotation: [-90, 12],
+  }]);
+  assert.match(result.message, /PASS.*Template entities/);
+  assert.match(result.message, /minecraft:allay/);
+  assert.doesNotMatch(result.message, /example/);
+  const full = await run({ action, includeNbt: true });
+  assert.equal(full.entities[1].nbt.example, "9223372036854775807");
+  assert.match(full.message, /9223372036854775807/);
+  assert.equal((await run({ action: "query", includeNbt: true })).blockEntityData.length, 0);
+  assert.deepEqual(await readFile(file), saved);
+  await assert.rejects(run({ action, site: { terrain: "loft.nbt", at: [0,0,0] } }), /STRUCTURE_ENTITIES/);
+  const large = record(2);
+  large.getCompound("nbt").set("Note", new NbtString("界".repeat(18000)));
+  template.root.set("entities", new NbtList([large]));
+  await writeFile(file, template.write());
+  const limited = await run({ action, includeNbt: true });
+  assert.equal(limited.nbtTruncated, true);
+  assert.equal(limited.entities[0].id, "minecraft:allay");
+  assert.equal(limited.entities[0].nbt, undefined);
+  assert.ok(Buffer.byteLength(limited.message) < 50000);
+  template.root.set("pi_site", new NbtString('{"origin":[0,0,0]}'));
+  await writeFile(file, template.write());
+  await assert.rejects(run({ action, includeNbt: true }), /STRUCTURE_ENTITIES/);
+});
 test("inspect_structure heightmap reads a site, including water, empty columns and the lowest layer", async (t) => {
   const { run, file } = await inspection(t);
   const site = new Structure([4, 5, 3]);

@@ -105,12 +105,32 @@ export function inspectPlacement(scene, options, origin) {
 }
 
 // Lodestone's plain JSON rounds large long tags, including random loot seeds.
-function blockData(tag) {
-  if (tag.isCompound()) return tag.map((key, value) => [key, blockData(value)]);
-  if (tag.isList() || tag.isLongArray()) return tag.map(blockData);
+function tagData(tag) {
+  if (tag.isCompound()) return tag.map((key, value) => [key, tagData(value)]);
+  if (tag.isList() || tag.isLongArray()) return tag.map(tagData);
   if (tag.isLong() && !Number.isSafeInteger(tag.getAsNumber()))
     return tag.toBigInt().toString();
   return tag.toSimplifiedJson();
+}
+
+export function inspectEntities(records, { includeNbt, limit = 80 }) {
+  let remainingBytes = 32 * 1024;
+  const entities = records.slice(0, Math.min(limit, 200)).map(record => {
+    const tag = record.getCompound("nbt");
+    const entity = {
+      id: tag.getString("id"),
+      pos: record.getList("pos").toSimplifiedJson(),
+      blockPos: record.getList("blockPos").toSimplifiedJson(),
+      rotation: tag.has("Rotation") ? tag.getList("Rotation").toSimplifiedJson() : undefined,
+    };
+    if (includeNbt && remainingBytes >= 0) {
+      const nbt = tagData(tag);
+      remainingBytes -= Buffer.byteLength(JSON.stringify(nbt)) + 1;
+      if (remainingBytes >= 0) entity.nbt = nbt;
+    }
+    return entity;
+  });
+  return { count: records.length, shown: entities.length, entities, nbtTruncated: remainingBytes < 0 };
 }
 
 // Return just the requested records. Do not send the entire structure to the host.
@@ -204,7 +224,7 @@ export function inspect(structure, options) {
     }
     // Identical states in one run can have different NBT at each position.
     if (blockEntityData && nbt && remainingBytes >= 0) {
-      const entry = { pos, nbt: blockData(nbt) };
+      const entry = { pos, nbt: tagData(nbt) };
       remainingBytes -= Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (remainingBytes >= 0) blockEntityData.push(entry);
     }

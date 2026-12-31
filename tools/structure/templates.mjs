@@ -54,13 +54,16 @@ function listTemplates() {
         if (pool && pool !== "minecraft:empty") links.add(pool);
       });
     }
+    const entities = root.getList("entities");
+    const ids = entities.map((e) => e.getCompound("nbt").getString("id"));
     parts.push({
       key,
       pools: [...(pools.get(key) ?? [])],
       links: [...links],
       size: root.getList("size").toSimplifiedJson(),
       blocks,
-      entities: root.getList("entities").length,
+      entities: entities.length,
+      entityIds: [...new Set(ids.filter(Boolean))],
       palettes: palettes.length || 1,
       visible,
       jigsaw: names.includes("jigsaw"),

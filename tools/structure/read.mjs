@@ -1,7 +1,8 @@
 // Keep Lodestone and its module cache outside the long-lived Agent Host.
 import { readFile } from "node:fs/promises";
 import { NbtFile, Structure } from "../../vendor/structure/lodestone.mjs";
-import { inspect, inspectPlacement } from "./inspect.mjs";
+import { inspect, inspectEntities, inspectPlacement } from "./inspect.mjs";
+import { readEntities } from "./entities.mjs";
 import { createOverlay } from "./overlay.mjs";
 import { siteFraming } from "./framing.mjs";
 import { selectPalette } from "./palette.mjs";
@@ -87,11 +88,15 @@ try {
     cutaway(structure, options.hide);
     rendered = Buffer.from(structure.writeNbt({ dataVersion: 3955 }));
   }
-  const result = options?.action
-    ? inspect(structure, options)
-    : options?.terrain
-      ? await placement(structure, bytes, options)
-      : { base64: rendered.toString("base64") };
+  const result = options?.action === "entities"
+    ? root.hasString("pi_site")
+      ? { error: "STRUCTURE_ENTITIES" }
+      : inspectEntities(readEntities(root), options)
+    : options?.action
+      ? inspect(structure, options)
+      : options?.terrain
+        ? await placement(structure, bytes, options)
+        : { base64: rendered.toString("base64") };
   if (result.heightmap && !result.origin)
     result.heightmap.origin = siteInfo(root)?.origin;
   console.log(JSON.stringify({ size: structure.getSize(), ...result }));

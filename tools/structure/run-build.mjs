@@ -9,6 +9,7 @@ import { pick, forRing, forDisk, curve, randomAt, outline, connectivity } from '
 import { bounds, place } from './composition.mjs'
 import { terrainApi } from './terrain.mjs'
 import { reachability } from './reachability.mjs'
+import { readEntities, templateEntities } from './entities.mjs'
 
 const {
   BlockState,
@@ -316,6 +317,7 @@ function createApi() {
     ...terrainApi({ setBlock, place, bounds }),
     reachability,
     createBlockNbt,
+    readEntities,
   }
 }
 
@@ -348,7 +350,7 @@ async function main() {
   const result = await buildFn(createApi())
   const structure = result instanceof Structure ? result : result?.structure
   if (!(structure instanceof Structure)) {
-    throw new Error('Recipe must return a Lodestone Structure or { structure, metadata }')
+    throw new Error('Recipe must return a Lodestone Structure or { structure, metadata?, entities? }')
   }
 
   const metadata = {
@@ -362,11 +364,9 @@ async function main() {
   await fs.mkdir(outDir, { recursive: true })
 
   const nbtPath = path.join(outDir, `${name}.nbt`)
-  const bytes = outputStructure.writeNbt({
-    name: '',
-    dataVersion: options.dataVersion,
-    compression: options.compression,
-  })
+  const root = outputStructure.toNbt({ dataVersion: options.dataVersion })
+  if (result.entities !== undefined) root.set('entities', templateEntities(result.entities, createBlockNbt))
+  const bytes = new NbtFile('', root, options.compression, false).write()
   await fs.writeFile(nbtPath, bytes)
 
   const file = NbtFile.read(bytes)
@@ -386,6 +386,7 @@ async function main() {
     nbtPath,
     summaryPath: path.join(outDir, 'summary.json'),
     ...stats,
+    entityCount: file.root.getList('entities').length,
     recipePath,
   }
   await fs.writeFile(summary.summaryPath, `${JSON.stringify(summary, null, 2)}\n`)

@@ -17,6 +17,7 @@ type Part = {
   size: number[];
   palettes: number;
   entities: number;
+  entityIds: string[];
   blocks: number;
   visible: boolean;
   jigsaw: boolean;
@@ -148,7 +149,10 @@ export async function searchStructures(
     const start = parts.find((p) => p.key === term && !p.visible);
     for (const { part, names } of candidates) {
       const linked = start?.links.some((pool) => part.pools.includes(pool));
-      const score = linked && preview ? 99 : rank(term, part.key, names);
+      const score =
+        (linked && preview) || part.entityIds.includes("minecraft:" + term)
+          ? 99
+          : rank(term, part.key, names);
       if (score)
         hits.push({
           ...part,
@@ -162,10 +166,10 @@ export async function searchStructures(
         b.score - a.score || b.blocks - a.blocks || a.key.localeCompare(b.key),
     );
   });
-  const visible = preview
-    ? groups.map((group) => group.filter((p) => p.visible))
+  const candidatesForDisplay = preview
+    ? groups.map((group) => group.filter((p) => p.visible || p.entities))
     : groups;
-  const all = mergeHits(visible, limit);
+  const all = mergeHits(candidatesForDisplay, limit);
   if (
     all.length &&
     (!Number.isInteger(palette) ||
@@ -173,22 +177,25 @@ export async function searchStructures(
       all.some((p) => palette >= p.palettes))
   )
     throw paletteError(Math.min(...all.map((p) => p.palettes)));
-  const items = all.map((p) => ({ ...p, palette }));
+  // Keep the sheet numbers aligned with the list, followed by text-only hits.
+  if (preview) all.sort((a, b) => Number(b.visible) - Number(a.visible));
+  const items = all.map((p, i) => ({ ...p, position: i + 1, palette }));
+  const visible = items.filter((item) => item.visible);
   let image: ReturnType<typeof comparison> | undefined;
   let warning = "";
-  if (preview && items.length) {
+  if (preview && visible.length) {
     const browser = findBrowser();
     if (!browser) warning = "No supported browser found. Check Chrome or Edge.";
     else
       try {
-        const keys = items
+        const keys = visible
           .filter((item) => item.palettes > 1)
           .map((item) => item.key);
         const variants = keys.length
           ? await read<string[]>(catalog, { keys, palette }, signal)
           : [];
         const pngs: Buffer[] = [];
-        for (const item of items) {
+        for (const item of visible) {
           const bytes =
             item.palettes > 1
               ? variants[keys.indexOf(item.key)]
@@ -198,7 +205,7 @@ export async function searchStructures(
           const { png } = await capture(ctx, browser, bytes, {}, signal);
           pngs.push(png);
         }
-        image = comparison(items.length, (i) => decodePng(pngs[i]), "models");
+        image = comparison(visible.length, (i) => decodePng(pngs[i]), "models");
       } catch (e) {
         signal?.throwIfAborted();
         warning =
@@ -236,7 +243,12 @@ export async function searchStructures(
         i.palettes +
         (i.jigsaw ? " | jigsaw" : "") +
         (i.entities ? " | entities=" + i.entities : "") +
-        (!i.visible ? " | markers only" : "") +
+        (i.entityIds.length ? " (" + i.entityIds.join(", ") + ")" : "") +
+        (i.visible
+          ? ""
+          : i.entities
+            ? " | no visible blocks"
+            : " | markers only") +
         (i.via ? " | via " + i.via : ""),
     );
   }

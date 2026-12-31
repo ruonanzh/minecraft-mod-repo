@@ -16,10 +16,12 @@ if (result.image) image(result.image)
 ```
 
 One search term goes in `query`. Multiple terms share the numbered image.
-Search by a template key, an English name or a Chinese keyword. Search names include aliases where the game has no translation.
+Search by a template key, an English name, a Chinese keyword or an entity ID.
+Search names include aliases where the game has no translation.
 The default preview shows up to four parts. Set `limit` to show up to 12, or use `preview: false` for up to 20 text results.
 Text search includes templates that contain only markers or air. A preview can follow a marker's pool to a visible part.
-Each item in `result.items` includes the template key, size, palette count, entity count, jigsaw flag and direct pool references.
+Each item in `result.items` includes the template key, size, palette count, entity count, entity IDs, jigsaw flag and direct pool references.
+Templates with entities but no visible blocks appear as text even when previews are on.
 The source groups related templates by path. A group does not prove which generation rule placed a specific block in a world.
 
 ## Read an original template
@@ -40,6 +42,43 @@ Use `keys` for a batch. Existing edits stay intact.
 `search_structure`, `inspect_structure` and `preview_structure` use palette index 0 by default.
 A shipwreck with eight palettes supports indices 0 through 7. The index selects block states for the same positions.
 The original file keeps all palettes. Keep game references local and use your own building for distribution.
+
+## Template entities
+
+For mobs that appear when the game places a structure, see the [recipe example](recipe-api.md#template-entities).
+For later events such as opening a chest, the mod controls when and how often to spawn the mob.
+
+**Find templates that contain a cat**
+
+`find_game_asset`
+
+```json
+{ "action": "search_structure", "query": "minecraft:cat" }
+```
+
+**Inspect a template after extraction or export**
+
+`inspect_structure`
+
+```json
+{
+  "action": "entities",
+  "input": ".preview/vanilla/1.21.1/data/minecraft/structure/village/common/animals/cat_black.nbt",
+  "includeNbt": true
+}
+```
+
+Each record in `result.entities` has an ID, local `pos`, integer `blockPos` and the stored rotation if present.
+With `includeNbt`, the record also includes its stored `nbt` when it fits.
+Compare `shown` with `count` and check `nbtTruncated` before drawing conclusions.
+For a block entity such as a chest, use `query` with `includeNbt` instead.
+The entity list belongs to the template. Terrain snapshots and combined site queries do not provide this list.
+The world copy importer does not support templates with entities.
+
+Block previews show the surrounding space. A stored entity does not prove it will appear or act as intended.
+In an authorized client test, check the difficulty before loading the target chunks.
+`--world normal` selects terrain. The test starts on peaceful difficulty with natural mob and wandering trader spawning off.
+Observe movement and interactions over game ticks. Reopen the same save to check survival or removal.
 
 ## Natural generation
 

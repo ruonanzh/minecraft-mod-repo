@@ -29,6 +29,10 @@ See [terrain and entrances](../../../docs/structure/vanilla.md#terrain-and-entra
 For a reward container, compare its stored `LootTable` with the intended table.
 Use `inspect_structure` with `query` and `includeNbt` to read the exported template.
 
+For mobs that appear with a building, see [template entities](../../../docs/structure/vanilla.md#template-entities).
+Use `inspect_structure` with `entities` to check the exported template.
+A block preview cannot show mob behavior.
+
 ## Evidence and delivery
 
 A preview shows the template. A successful build does not establish natural generation.

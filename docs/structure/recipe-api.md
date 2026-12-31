@@ -24,7 +24,7 @@ The output includes `structures/example.nbt` and `structures/summary.json` in th
 Supported return values:
 
 - `Structure`
-- `{ structure, metadata? }`
+- `{ structure, metadata?, entities? }`
 
 Supported `metadata` fields:
 
@@ -86,6 +86,7 @@ Fields exposed to recipes:
 - `api.NbtShort`
 - `api.NbtString`
 - `api.createStructure`
+- [`api.readEntities(root)`](#template-entities) — Keep the original entity records when editing a template.
 - `api.normalizeBlock`
 - `api.setBlock`
 - `api.fill`
@@ -382,6 +383,49 @@ const path = api.curve([[1, 2], [5, 7.5], [12, 9]])
 const distance = path.distance(x, z)
 if (distance <= 1.5) api.setBlock(structure, [x, y, z], "gravel")
 ```
+
+## Template entities
+
+Return an optional `entities` list alongside the structure. Each new entry needs an entity ID and a local position.
+This recipe puts a cow on a stone platform.
+
+```js
+export function build(api) {
+  const structure = api.createStructure([5, 4, 5])
+  api.fill(structure, [0, 0, 0], [4, 0, 4], "minecraft:stone")
+  const entities = [{
+    id: "minecraft:cow",
+    pos: [2.5, 1, 2.5],
+    rotation: [90, 0],
+    nbt: { PersistenceRequired: true }
+  }]
+  return { structure, entities }
+}
+```
+
+- `pos` uses local coordinates in blocks. For a mob, place its feet in open space above the floor.
+- The writer stores fractional coordinates in `pos` and rounds each coordinate down for `blockPos`.
+- Optional `rotation` gives yaw and pitch in degrees. Optional `nbt` accepts a plain object or an `NbtCompound`.
+- `PersistenceRequired` can prevent ordinary despawning. It does not control later spawn attempts.
+- The build summary reports `entityCount`. See [template inspection](vanilla.md#template-entities) for individual records.
+
+Lodestone's `Structure` holds the blocks. To retain existing entities, read them from the same NBT root.
+This example expects an original template with a single palette beside the recipe.
+
+```js
+import { readFileSync } from "node:fs"
+
+export function build(api) {
+  const bytes = readFileSync(new URL("./original.nbt", import.meta.url))
+  const { root } = api.lodestone.NbtFile.read(bytes)
+  const structure = api.Structure.fromNbt(root)
+  const entities = api.readEntities(root)
+  return { structure, entities }
+}
+```
+
+The returned list contains the original typed records. You can append new entries to it.
+If you move a part inside the template, adjust its entity positions and orientations separately.
 
 ## `createBlockNbt(object)`
 

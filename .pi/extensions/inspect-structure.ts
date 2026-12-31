@@ -13,11 +13,12 @@ export default function register(pi: ExtensionAPI) {
     name: "inspect_structure",
     label: "Inspect structure",
     description:
-      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read stored block entity data from a template. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
+      "Inspect a structure NBT without changing it. Count materials, query blocks or read a horizontal or vertical slice. Read stored block entity data from a template. List template entities and their local positions. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptSnippet:
-      "Read material counts, block positions, states and slices from a structure NBT. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
+      "Read material counts, block positions, states and slices from a structure NBT. List template entities and their local positions. Read surface heights and block IDs. Estimate walking routes between foot positions. Inspect the combined scene with site.",
     promptGuidelines: [
-      "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are local by default. With site, inspect_structure reads the building on its terrain snapshot. All five actions use world coordinates, including heights and route endpoints.",
+      "For inspect_structure, use summary for materials, query for coordinates or block IDs, and slice for a plane. Coordinates are local by default. With site, inspect_structure reads the building on its terrain snapshot. Site queries use world coordinates, including heights and route endpoints.",
+      "For inspect_structure, use entities without site to read template entities. Set includeNbt to read their stored data.",
       "For adjacent blocks, call inspect_structure once with query and inclusive from and to corners. Use pos for one block.",
       "For inspect_structure, use query with includeNbt to read result.blockEntityData by position, including LootTable when present.",
       "For inspect_structure, heightmap returns heights and block IDs by row. Read result.grid.rows and result.grid.legend for a top-down material map when available. Use ignore to skip blocks such as water.",
@@ -51,13 +52,14 @@ export default function register(pi: ExtensionAPI) {
           [
             Type.Literal("summary"),
             Type.Literal("query"),
+            Type.Literal("entities"),
             Type.Literal("slice"),
             Type.Literal("heightmap"),
             Type.Literal("reachability"),
           ],
           {
             description:
-              "Optional. Defaults to summary. Query groups identical adjacent blocks. Slice takes axis and at. Heightmap reads the highest remaining block in each column. Reachability takes start and targets.",
+              "Optional. Defaults to summary. Query groups identical adjacent blocks. Entities lists template entities without site. Slice takes axis and at. Heightmap reads the highest remaining block in each column. Reachability takes start and targets.",
           },
         ),
       ),
@@ -93,7 +95,7 @@ export default function register(pi: ExtensionAPI) {
       includeNbt: Type.Optional(
         Type.Boolean({
           description:
-            "Optional. For query, include stored block entity data for matching blocks. Defaults to false.",
+            "Optional. Include stored block entity data for query or stored entity data for entities. Defaults to false.",
         }),
       ),
       from: xyz("Inclusive lower corner [x, y, z]. Defaults to the origin."),
@@ -113,7 +115,7 @@ export default function register(pi: ExtensionAPI) {
           minimum: 1,
           maximum: 200,
           description:
-            "Maximum coordinate groups. Default 80. Counts include all matches.",
+            "Optional. Maximum coordinate groups or template entities. Defaults to 80. Counts include all matches.",
         }),
       ),
     }),
@@ -150,6 +152,15 @@ export default function register(pi: ExtensionAPI) {
         ),
         limitations: Type.Optional(Type.Array(Type.String())),
         materials: Type.Optional(Type.Record(Type.String(), Type.Integer())),
+        entities: Type.Optional(
+          Type.Array(Type.Object({
+            id: Type.String(),
+            pos: Type.Array(Type.Number()),
+            blockPos: Type.Array(Type.Integer()),
+            rotation: Type.Optional(Type.Array(Type.Number())),
+            nbt: Type.Optional(Type.Object({}, { additionalProperties: true })),
+          })),
+        ),
         blockEntityData: Type.Optional(
           Type.Array(
             Type.Object({
@@ -272,7 +283,14 @@ export default function register(pi: ExtensionAPI) {
           plane +
           siteNote,
       ];
-      if (heightmap) {
+      if (data.entities) {
+        lines[0] = "PASS | Template entities | " + data.input + " | " + shown + "/" + count;
+        for (const { id, pos, rotation, nbt } of data.entities)
+          lines.push(id + " | Local [" + pos + "]" +
+            (rotation ? " | Rotation [" + rotation + "]" : "") +
+            (nbt ? " | " + JSON.stringify(nbt) : ""));
+        if (data.nbtTruncated) lines.push("Truncated entity NBT.");
+      } else if (heightmap) {
         const { from, to, origin, heights, blocks } = heightmap;
         const codes = new Map<string, string>();
         const rows = heights.map((row, z) => {
@@ -393,6 +411,11 @@ export default function register(pi: ExtensionAPI) {
           missing: missing ?? [],
         }),
         ...(runs && { runs, shown: shown ?? 0 }),
+        ...(data.entities && {
+          entities: data.entities,
+          shown,
+          nbtTruncated: data.nbtTruncated,
+        }),
         ...(data.blockEntityData && {
           blockEntityData: data.blockEntityData,
           nbtTruncated: data.nbtTruncated,

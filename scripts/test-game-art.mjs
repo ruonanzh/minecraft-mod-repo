@@ -191,10 +191,18 @@ async function setup(t, kind = "find", extra = {}, data = {}) {
 async function templates(t) {
   const { Structure, NbtList, NbtFile, NbtCompound, NbtString } =
     await import("../vendor/structure/lodestone.mjs");
-  function part(name) {
+  function part(name, ...ids) {
     const s = new Structure([1, 2, 1]);
     s.addBlock([0, 0, 0], "minecraft:" + name);
-    return s.toNbt({ dataVersion: 3955 });
+    const root = s.toNbt({ dataVersion: 3955 });
+    for (const id of ids) {
+      const entity = new NbtCompound();
+      const nbt = new NbtCompound();
+      nbt.set("id", new NbtString("minecraft:" + id));
+      entity.set("nbt", nbt);
+      root.getList("entities").add(entity);
+    }
+    return root;
   }
   const hull = part("red_wool");
   hull.set(
@@ -217,6 +225,12 @@ async function templates(t) {
     {},
     {
       "data/minecraft/structure/shipwreck/with_mast.nbt": original,
+      "data/minecraft/structure/stable/start.nbt": compress(
+        part("jigsaw", "horse", "horse"),
+      ),
+      "data/minecraft/structure/igloo/cellar.nbt": compress(
+        part("stone", "villager", "zombie_villager"),
+      ),
       "data/minecraft/structure/pillager_outpost/base_plate.nbt":
         compress(start),
       "data/minecraft/structure/village/desert/houses/desert_small_house_1.nbt":
@@ -284,6 +298,57 @@ test("search_structure ranks visible parts across terms, lists pools and preserv
     run({ action, query: "shipwreck", palette: 2 }),
     /STRUCTURE_PALETTE.*0.*1/,
   );
+});
+
+test("search_structure finds entities by ID and returns text for templates without visible blocks", async (t) => {
+  const { run, empty } = await templates(t);
+  const action = "search_structure";
+  for (const query of ["stable/start", "horse", "minecraft:horse"]) {
+    const result = await run({ action, query, limit: 1 }, empty);
+    const { status, message, items, image } = result.structuredContent;
+    assert.equal(status, "PASS");
+    assert.equal(items.length, 1);
+    assert.equal(items[0].key, "stable/start");
+    assert.equal(items[0].entities, 2);
+    assert.deepEqual(items[0].entityIds, ["minecraft:horse"]);
+    assert.match(message, /entities=2.*minecraft:horse.*no visible blocks/);
+    assert.equal(image, undefined);
+  }
+  const fuzzy = await run({ action, query: "horse", preview: false }, empty);
+  assert.equal(fuzzy.details.items[0].key, "stable/start");
+  assert.ok(fuzzy.details.items.some((i) => i.key.includes("house")));
+  const text = await run(
+    { action, query: "zombie_villager", preview: false },
+    empty,
+  );
+  assert.deepEqual(text.details.items[0].entityIds, [
+    "minecraft:villager",
+    "minecraft:zombie_villager",
+  ]);
+});
+
+test("search_structure numbers the rendered items first in mixed previews", async (t) => {
+  const { run, empty } = await templates(t);
+  const { items, image, message } = (
+    await run(
+      {
+        action: "search_structure",
+        queries: ["stable/start", "zombie_villager"],
+        limit: 2,
+      },
+      empty,
+    )
+  ).structuredContent;
+  assert.deepEqual(
+    items.map((i) => [i.position, i.key]),
+    [
+      [1, "igloo/cellar"],
+      [2, "stable/start"],
+    ],
+  );
+  assert.match(message, /#1  igloo\/cellar.*minecraft:zombie_villager/);
+  const png = decodePng(Buffer.from(image.data, "base64"));
+  assert.equal(png.width, png.height);
 });
 
 test("inspect_structure reads the requested palette before returning materials", async (t) => {

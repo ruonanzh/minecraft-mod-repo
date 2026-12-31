@@ -121,6 +121,8 @@ async function readStructure<T>(
     paletteCount?: number;
   };
   if (parsed.error === "STRUCTURE_PALETTE") throw paletteError(parsed.paletteCount!);
+  if (parsed.error === "STRUCTURE_ENTITIES")
+    throw Error("STRUCTURE_ENTITIES: Use a structure template without site.");
   if (parsed.error === "STRUCTURE_TERRAIN")
     throw Error(
       "STRUCTURE_TERRAIN: Use a terrain NBT from inspect_world extract.",
@@ -147,6 +149,13 @@ type Data = {
   count: number;
   materials?: Record<string, number>;
   blockEntities?: number;
+  entities?: {
+    id: string;
+    pos: number[];
+    blockPos: number[];
+    rotation?: number[];
+    nbt?: JsonObject;
+  }[];
   blockEntityData?: { pos: number[]; nbt: JsonObject }[];
   nbtTruncated?: boolean;
   runs?: { from: number[]; to: number[]; state: string }[];
@@ -184,6 +193,8 @@ export async function inspectData(
   ctx: ExtensionContext,
   { site, palette, ...options }: { input: string; action?: string; site?: SiteOptions; palette?: number; includeNbt?: boolean },
 ) {
+  if (options.action === "entities" && site)
+    throw Error("STRUCTURE_ENTITIES: Use a structure template without site.");
   const {
     input,
     origin,
@@ -191,6 +202,7 @@ export async function inspectData(
     size,
     count,
     materials,
+    entities,
     blockEntities,
     blockEntityData,
     nbtTruncated,
@@ -233,6 +245,7 @@ export async function inspectData(
     size,
     count,
     materials,
+    entities,
     blockEntities,
     blockEntityData,
     nbtTruncated,

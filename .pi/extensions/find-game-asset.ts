@@ -107,7 +107,7 @@ export default function register(pi: ExtensionAPI) {
     promptGuidelines: [
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
-      "Use find_game_asset with search_structure to compare vanilla building parts by name or key. Use extract_structure to copy original NBT files with all palettes.",
+      "Use find_game_asset with search_structure to find vanilla templates by name, key or entity ID. Previews show blocks only. Use extract_structure to copy original NBT files with all palettes.",
     ],
     parameters: Type.Object({
       action: Type.Union([

@@ -16,7 +16,10 @@ function skill(name) {
 }
 
 const creator = skill("mod-creator");
-assert.match(creator, /Game Helper.+cannot use `inspect_game_code`/);
+for (const name of ["inspect_game_api", "inspect_game_code", "inspect_game_data"]) {
+  assert(creator.split("\n").some(line => line.includes("Game Helper cannot use") && line.includes(name)));
+}
+assert.match(skill("minecraft-builder-skill"), /`inspect_game_data` with `block_states`/);
 assert.match(creator, /authorized shell.+`bash` or `powershell`/);
 assert.match(creator, /neither shell.+stop/i);
 const page = skill("mod-page");

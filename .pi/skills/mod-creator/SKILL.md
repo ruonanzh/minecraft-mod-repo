@@ -37,7 +37,7 @@ Choose the skills that match the request.
 Prefer matching code, original resources and current observations over guides.
 Record the build and source path.
 
-Game Helper cannot use `inspect_game_code`.
+Game Helper cannot use `inspect_game_api`, `inspect_game_code` or `inspect_game_data`.
 In that session, use read-only references and state any gaps.
 
 ## Proposal and confirmation
@@ -60,8 +60,8 @@ Ask only about ambiguous requirements or conflicting edits.
 
 For a first version, work out implementation details after the player confirms the proposal.
 Consult the relevant documentation, game resources and worked examples.
-Use `find_game_asset` for vanilla assets and block properties.
-Use `inspect_game_code` for game and loader questions.
+Use `inspect_game_api` for Java signatures, `inspect_game_code` for available source and `inspect_game_data` for game data.
+Use `find_game_asset` for visual references.
 Signatures alone cannot establish behavior.
 
 Choose the implementation method from the request and available evidence.

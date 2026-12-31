@@ -9,38 +9,15 @@ import { artFiles, replaceArt } from "../lib/art.ts";
 import { safe } from "../lib/runtime-files.ts";
 import { serialize } from "../lib/proc.ts";
 import { assetKey, vanillaAssets } from "../lib/asset-index.ts";
-import {
-  stateModels,
-  stateRows,
-  type Properties,
-} from "../lib/block-states.ts";
 import { mergeHits } from "../lib/asset-search.ts";
-import { comparison } from "../lib/asset-sheet.ts";
+import { comparison, renderable, searchSheet } from "../lib/asset-sheet.ts";
 import { paletteParameter } from "../lib/structure-options.ts";
 import { searchStructures, selectTemplates } from "../lib/structure-search.ts";
 import { decodePng } from "../lib/png.ts";
-import {
-  renderStaticModel,
-  staticModelPixels,
-  staticTexture,
-} from "../lib/model-preview.ts";
-import {
-  checkGamePathsWithVersion,
-  pathResult,
-  PathIssue,
-} from "../lib/game-paths.ts";
-import { launcherGameInputs } from "../lib/launcher-game.ts";
+import { renderStaticModel } from "../lib/model-preview.ts";
+import { pathResult, PathIssue } from "../lib/game-paths.ts";
 
 type Catalog = ReturnType<typeof vanillaAssets>;
-function renderable(model: ReturnType<Catalog["model"]>) {
-  // Keep vanilla's reversed inner faces. The editable cuboid format disallows them.
-  return {
-    elements: model.geometry,
-    chain: model.chain,
-    layers: [],
-    textures: model.textures,
-  };
-}
 function candidates(
   catalog: Catalog,
   terms: string[],
@@ -65,37 +42,6 @@ function candidates(
           return JSON.stringify([m.geometry, m.textures]);
         }
       : undefined,
-  );
-}
-
-function searchSheet(
-  catalog: Catalog,
-  items: { key: string }[],
-  models: boolean,
-) {
-  return comparison(
-    items.length,
-    (i) => {
-      const { key } = items[i];
-      if (!models) {
-        const {
-          w: width,
-          h: height,
-          p: rgba,
-        } = staticTexture(catalog.bytes(key), catalog.metadata(key));
-        return { width, height, rgba };
-      }
-      const model = catalog.model(key);
-      const focus = new Set(model.geometry.map((_, i) => i));
-      return staticModelPixels(
-        renderable(model),
-        catalog.resource,
-        new Set(),
-        "perspective",
-        focus,
-      );
-    },
-    models ? "models" : "textures",
   );
 }
 
@@ -149,105 +95,16 @@ async function extract(
     return results;
   });
 }
-function properties(values: Properties | Record<string, string>) {
-  return (
-    Object.entries(values)
-      .map(
-        ([key, choices]) =>
-          key + "=" + (Array.isArray(choices) ? choices.join("|") : choices),
-      )
-      .join(" ") || "none"
-  );
-}
-
-async function lookupStates(
-  cwd: string,
-  queries: string[],
-  preview: boolean,
-  signal?: AbortSignal,
-) {
-  const { binding, launcherVersion } = checkGamePathsWithVersion(cwd);
-  const game = launcherGameInputs(binding.launcherRoot, launcherVersion);
-  let items: Awaited<ReturnType<typeof stateRows>>;
-  try {
-    items = await stateRows(game, queries, signal);
-  } catch (error) {
-    signal?.throwIfAborted();
-    if (error instanceof PathIssue) throw error;
-    const reason = error instanceof Error ? error.message : String(error);
-    const next = reason.includes("JAVA_21_MISSING")
-      ? "Check the local Java 21 runtime with check_runtime."
-      : /INVALID_PLAY_LIBRARY|INVALID_VERSION_LIBRARIES|LIBRARY_PATH/.test(
-            reason,
-          )
-        ? "Check the listed library and repair the version in Minecraft Launcher."
-        : "Check the generator error and local cache permissions, then retry block_states.";
-    const message = "FAIL: " + reason + "\nNEXT: " + next;
-    const fail = { status: "FAIL", message };
-    return {
-      content: [{ type: "text" as const, text: message }],
-      details: fail,
-      structuredContent: fail,
-    };
-  }
-  if (!items.length)
-    throw Error("BLOCK_ID_REQUIRED: Supply a block ID in query or queries.");
-  const catalog = preview ? vanillaAssets(cwd) : undefined;
-  const models = catalog ? stateModels(catalog, items) : [];
-  const image =
-    models.length && catalog ? searchSheet(catalog, models, true) : undefined;
-  const status = items.some((i) => !i.client) ? "WARN" : "PASS";
-  const lines = [
-    status +
-      " | Minecraft " +
-      binding.minecraftVersion +
-      " | vanilla block states",
-  ];
-  for (const row of items) {
-    const prefix = row.preview ? "#" + row.preview + " " : "";
-    lines.push(
-      prefix +
-        row.id +
-        (row.client && row.defaults
-          ? " | Properties: " +
-            properties(row.client) +
-            " | Defaults: " +
-            properties(row.defaults)
-          : " | unknown block ID"),
-    );
-  }
-  if (preview)
-    lines.push(
-      "Static model samples: " +
-        models.length +
-        ". Numbers refer to the image.",
-    );
-  const text = lines.join("\n");
-  const message =
-    text.length > 49000
-      ? text.slice(0, 48800) + "\nTruncated. Request fewer IDs."
-      : text;
-  return {
-    content: [
-      { type: "text" as const, text: message },
-      ...(image ? [image] : []),
-    ],
-    details: { items },
-    structuredContent: { status, message, items, ...(image ? { image } : {}) },
-  };
-}
 
 export default function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: "find_game_asset",
-    label:
-      "Find Minecraft textures, models, structure templates and block states",
+    label: "Find Minecraft textures, models and structure templates",
     description:
-      "Search vanilla textures, models and structure templates by name or resource key. Preview and extract original assets. Look up vanilla block properties and defaults by ID.",
+      "Search vanilla textures, models and structure templates by name or resource key. Preview and extract original assets.",
     promptSnippet:
-      "Find, preview and extract vanilla textures, models and structure templates. Look up vanilla block properties and defaults by ID.",
+      "Find, preview and extract vanilla textures, models and structure templates.",
     promptGuidelines: [
-      "For find_game_asset, block_states lists allowed values and defaults from the local game. The first lookup builds a local index automatically. Pass a block ID in query or several IDs in queries.",
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
       "Use find_game_asset with search_structure to compare vanilla building parts by name or key. Use extract_structure to copy original NBT files with all palettes.",
@@ -255,7 +112,6 @@ export default function register(pi: ExtensionAPI) {
     parameters: Type.Object({
       action: Type.Union([
         Type.Literal("search"),
-        Type.Literal("block_states"),
         Type.Literal("search_model"),
         Type.Literal("search_structure"),
         Type.Literal("extract_structure"),
@@ -270,20 +126,20 @@ export default function register(pi: ExtensionAPI) {
       query: Type.Optional(
         Type.String({
           description:
-            "One search term or block ID. Use queries for several names or resource keys.",
+            "One search term. Use queries for several names or resource keys.",
         }),
       ),
       queries: Type.Optional(
         Type.Array(Type.String(), {
           description:
-            "Block IDs for block_states, or terms for search, search_model or search_structure. Each search term contributes its best match before ranking.",
+            "Terms for search, search_model or search_structure. Each search term contributes its best match before ranking.",
         }),
       ),
       palette: paletteParameter,
       preview: Type.Optional(
         Type.Boolean({
           description:
-            "Searches include a numbered image by default. Set false for text only. For block_states, set true to preview up to 12 static models.",
+            "Searches include a numbered image by default. Set false for text only.",
         }),
       ),
       limit: Type.Optional(
@@ -337,8 +193,6 @@ export default function register(pi: ExtensionAPI) {
       const ids = [p.query ?? "", ...(p.queries ?? [])];
       let catalog: Catalog;
       try {
-        if (p.action === "block_states")
-          return await lookupStates(ctx.cwd, ids, !!p.preview, signal);
         catalog = vanillaAssets(ctx.cwd);
       } catch (e) {
         if (!(e instanceof PathIssue)) throw e;

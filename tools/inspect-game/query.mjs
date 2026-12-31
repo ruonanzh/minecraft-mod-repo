@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { openZip } from "../../.pi/lib/zip.ts";
-import { paginate } from "../../.pi/lib/inspect.ts";
+import { entryScope, paginate } from "../../.pi/lib/inspect.ts";
 
 const { paths, q } = workerData;
 const {
@@ -12,7 +12,7 @@ const {
   launcherRoot: root,
   gradleHome,
 } = paths;
-const { action, query, locale = "en_us" } = q;
+const { scope, action, query, locale = "en_us" } = q;
 const folders = (dir) =>
   existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true })
@@ -32,11 +32,7 @@ const lang = "assets/minecraft/lang/" + locale + ".json";
 const member = query.replace(/\.class$/, "").replaceAll(".", "/") + ".class";
 const name = "neoforge-" + neo;
 const cache = gradleHome && join(gradleHome, "caches");
-const resources =
-  action === "translate" ||
-  action === "search" ||
-  (action === "read" && /^(assets|data)\//.test(query));
-if (resources) {
+if (scope === "data") {
   add(base + ".jar");
   if (!archives.length && cache)
     add(
@@ -49,8 +45,7 @@ if (resources) {
   if (!archives.length) missing.push("Minecraft client JAR");
 }
 if (action !== "translate") {
-  const before = archives.length;
-  if (cache && action !== "members") {
+  if (cache && scope !== "api") {
     const versions = join(
       cache,
       "modules-2/files-2.1/net.neoforged/neoforge",
@@ -59,13 +54,13 @@ if (action !== "translate") {
     for (const folder of folders(versions))
       add(join(folder, name + "-sources.jar"));
   }
-  if (action === "search_source") {
+  if (scope === "code") {
     if (!archives.length) missing.push(name + "-sources.jar");
-    else source.push(...archives);
+    else if (action === "search_source") source.push(...archives);
   }
   // The project is disposable. NeoForm retains the combined mapped binary
   // and its input coordinates in the version-scoped Gradle user home.
-  if (cache && action !== "search_source") {
+  if (cache && scope !== "code") {
     const home =
       paths.neoFormHome && existsSync(paths.neoFormHome)
         ? paths.neoFormHome
@@ -100,15 +95,10 @@ if (action !== "translate") {
         candidates.push(output);
     }
     if (candidates.length === 1) add(candidates[0]);
-    else if (candidates.length > 1)
+    else if (scope === "api" && candidates.length > 1)
       missing.push("Unique mapped development JAR");
   }
-  if (
-    action !== "search_source" &&
-    archives.length === before &&
-    (!resources || action === "search") &&
-    !missing.length
-  )
+  if (scope === "api" && !archives.length && !missing.length)
     missing.push("Matching development JAR");
 }
 function translate(buffer, path) {
@@ -164,9 +154,15 @@ for (const file of action === "search_source" ? [] : archives) {
   const zip = openZip(file);
   if (action === "search") {
     source.push(file);
-    for (const item of zip.names)
-      if (item.toLowerCase().includes(key))
+    for (const item of zip.names) {
+      if (item.endsWith("/") || entryScope(item) !== scope) continue;
+      const path = item.toLowerCase();
+      if (
+        path.includes(key) ||
+        (scope === "api" && path.replaceAll("/", ".").includes(key))
+      )
         rows.push("[" + source.length + "] " + item);
+    }
   } else if (action === "translate" && zip.names.includes(lang)) {
     translate(zip.read(lang), file + "!" + lang);
     break;

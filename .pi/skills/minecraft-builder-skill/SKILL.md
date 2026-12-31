@@ -34,9 +34,9 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
   Use `map.get` and `map.set` for individual columns, `map.flatten` for building sites and `api.placeOnTerrain` for foundations.
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 
-Use `find_game_asset` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.
+Use `inspect_game_data` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.
 
-`find_game_asset`
+`inspect_game_data`
 
 ```json
 {"action":"block_states","queries":["oak_stairs","chest"]}

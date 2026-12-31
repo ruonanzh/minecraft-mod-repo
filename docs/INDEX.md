@@ -2,7 +2,8 @@
 
 The 63 API pages cover Minecraft Java Edition 1.21–1.21.1.
 The [workspace manifest](../mod-repo.json) pins the exact game, NeoForge and Java versions.
-Check build-specific behavior with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
+Check Java signatures with [`inspect_game_api`](../.pi/extensions/inspect-game-api.ts) and NeoForge source with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
+Use [`inspect_game_data`](../.pi/extensions/inspect-game-data.ts) for resources, translations and block properties.
 
 [NeoForge Documentation at 4c781b98](https://github.com/neoforged/Documentation/tree/4c781b98d92255a88afce8d311516d8e7a83a4db) · [License](wiki/neoforged/LICENSE)
 
@@ -21,7 +22,7 @@ To find a local page, search this index by English topic, API name or filename.
 - [Vanilla templates and natural generation](structure/vanilla.md) covers structure searches, NBT extraction, palettes and a single-building example.
 - [Composition](structure/composition.md) covers local coordinates and repeated parts. [Terrain](structure/terrain.md) covers heightmaps, level sites and foundations.
 - [Local worlds and site previews](structure/world.md) covers `inspect_world`, terrain snapshots, interactive placement cards and `import_structure` for new world copies.
-- `find_game_asset` with `block_states` lists vanilla block properties, allowed values and defaults by ID. `inspect_structure` reads material counts, block positions and slices from NBT. It also estimates [walking routes](structure/reachability.md).
+- `inspect_game_data` with `block_states` lists vanilla block properties, allowed values and defaults by ID. `inspect_structure` reads material counts, block positions and slices from NBT. It also estimates [walking routes](structure/reachability.md).
 
 - [Runtime dependencies](runtime-dependencies.md) — Prepare one NeoForge installation, compilation tools and ModLens. Find download sources, local cache paths and recovery actions.
 - [Project commands](project-commands.md) — Initialize, build and test a project. Run isolated client checks and migrate older tests.

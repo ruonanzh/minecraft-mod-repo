@@ -54,7 +54,7 @@ test("local evidence, paging and cancellation", async (t) => {
     fs.writeFileSync(dest, data);
   };
   const ask = (action, query, extra = {}, signal) =>
-    inspectGame(paths, { action, query, ...extra }, signal);
+    inspectGame(paths, { scope: "data", action, query, ...extra }, signal);
   put(
     "versions/1.21/1.21.jar",
     zip({ "data/minecraft/recipe/paper.json": "wrong" }),
@@ -72,6 +72,15 @@ test("local evidence, paging and cancellation", async (t) => {
     }),
   );
   assert.equal((await ask("search", "paper")).total, 1);
+  assert.deepEqual((await ask("search", "paper")).missing, []);
+  assert.match(
+    (await ask("search", "paper", { scope: "api" })).missing.join(),
+    /development JAR/,
+  );
+  assert.match(
+    (await ask("search", "paper", { scope: "code" })).missing.join(),
+    /sources/,
+  );
   assert.match((await ask("read", recipe)).page.join(""), /\{\}/);
   assert.equal((await ask("translate", "paper", { limit: 1 })).next, 1);
   assert.match(
@@ -82,7 +91,14 @@ test("local evidence, paging and cancellation", async (t) => {
     "caches/modules-2/files-2.1/net.neoforged/neoforge/21.1.268/abc/neoforge-21.1.268-sources.jar",
     zip({ "x/Test.java": "class Test {\n void run(){}\n}" }),
   );
-  assert.match((await ask("read", "x/Test.java")).page.join(""), /run/);
+  assert.match(
+    (await ask("read", "x/Test.java", { scope: "code" })).page.join(""),
+    /run/,
+  );
+  await assert.rejects(ask("read", "x/Test.java"), /INVALID_QUERY/);
+  await assert.rejects(ask("read", recipe, { scope: "code" }), /INVALID_QUERY/);
+  await assert.rejects(ask("members", "Test"), /INVALID_QUERY/);
+  await assert.rejects(ask("read", recipe, { scope: "api" }), /INVALID_QUERY/);
   await assert.rejects(ask("read", "../../private"));
   await assert.rejects(ask("search", "paper", { limit: 0 }));
   const controller = new AbortController();
@@ -100,7 +116,12 @@ test("literal search uses only matching NeoForge Java sources with line numbers"
     loaderVersion: "21.1.268",
   };
   const ask = (query, extra = {}) =>
-    inspectGame(paths, { action: "search_source", query, ...extra });
+    inspectGame(paths, {
+      scope: "code",
+      action: "search_source",
+      query,
+      ...extra,
+    });
   function sources(v) {
     const folder = join(
       root,
@@ -156,24 +177,28 @@ test("filter javap by member name only and keep overloads before paging", async 
   assert.deepEqual(memberRows(lines.join("\n"), "absent"), []);
   assert.deepEqual(memberRows(lines.join("\n")), lines);
 });
-test("registers one read-only query tool", async () => {
+test("each inspector advertises only its own operations and parameters", async () => {
   const { importTestExtension } = await import("./extension-test-stubs.mjs");
-  const ext = await importTestExtension(
-    "../.pi/extensions/inspect-game-code.ts",
-  );
-  const tools = [];
-  ext.default({
-    registerTool(tool) {
-      tools.push(tool);
-    },
-  });
-  assert.deepEqual(
-    tools.map((tool) => tool.name),
-    ["inspect_game_code"],
-  );
-  const params = tools[0].parameters;
-  assert.ok(params.action.members.some((a) => a.value === "search_source"));
-  assert.equal(params.member.inner.kind, "String");
+  for (const [scope, actions] of Object.entries({
+    code: ["read", "search", "search_source"],
+    api: ["members", "search"],
+    data: ["block_states", "read", "search", "translate"],
+  })) {
+    const ext = await importTestExtension(
+      "../.pi/extensions/inspect-game-" + scope + ".ts",
+    );
+    const tools = [];
+    ext.default({ registerTool: (tool) => tools.push(tool) });
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      ["inspect_game_" + scope],
+    );
+    const params = tools[0].parameters;
+    assert.deepEqual(params.action.members.map((a) => a.value).sort(), actions);
+    assert.equal("member" in params, scope === "api");
+    assert.equal("locale" in params, scope === "data");
+    assert.equal("queries" in params, scope === "data");
+  }
 });
 test("mapped and cached game files stay version-specific", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "mapped-"));
@@ -191,7 +216,7 @@ test("mapped and cached game files stay version-specific", async (t) => {
     fs.writeFileSync(dest, zip(parts));
   };
   const ask = (action, query, extra = {}) =>
-    inspectGame(paths, { action, query, ...extra });
+    inspectGame(paths, { scope: "api", action, query, ...extra });
   const dir = "mod/build/moddev/artifacts/neoforge-21.1.";
   put(dir + "267.jar", { "net/Wrong.class": "bad" });
   put(dir + "268.jar", { "net/Wrong.class": "stale" });
@@ -203,7 +228,8 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "net/Outer$Click.class": "nested",
     "org/Outer$Click.class": "second",
     "net/Other$Use.class": "another",
-    "net/Decoy.java": "Hit::handle()",
+    "net/Match.java": "Hit::handle()",
+    "data/neoforge/tags/Match.json": "{}",
     "net/neoforged/Event.class": "neo",
   });
   fs.writeFileSync(
@@ -227,8 +253,30 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "data/minecraft/recipe/oak_planks.json": "{}",
   });
   assert.equal((await ask("search", "Wrong")).total, 0);
-  assert.equal((await ask("search_source", "Hit::handle")).total, 0);
-  assert.match((await ask("read", "net/Match.java")).page.join(""), /Match/);
+  assert.equal(
+    (await ask("search_source", "Hit::handle", { scope: "code" })).total,
+    0,
+  );
+  assert.match(
+    (await ask("read", "net/Match.java", { scope: "code" })).page.join(""),
+    /Match/,
+  );
+  assert.deepEqual((await ask("search", "Match")).page, [
+    "[1] net/Match.class",
+  ]);
+  assert.deepEqual((await ask("search", "net.Match")).page, [
+    "[1] net/Match.class",
+  ]);
+  assert.deepEqual((await ask("search", "Match", { scope: "code" })).page, [
+    "[1] net/Match.java",
+  ]);
+  const data = await ask("search", "Match", { scope: "data" });
+  assert.equal(data.total, 1);
+  assert.match(data.page[0], /data\/neoforge\/tags\/Match.json/);
+  await assert.rejects(
+    ask("read", "net/Match.class", { scope: "data" }),
+    /INVALID_QUERY/,
+  );
   assert.deepEqual((await ask("members", "net.Match")).missing, ["JDK javap"]);
   assert.match(
     (await ask("members", "net.neoforged.Event")).classFile,
@@ -285,7 +333,11 @@ test("mapped and cached game files stay version-specific", async (t) => {
   assert.equal((await ask("members", "net.Match")).classFile, undefined);
   paths.minecraftVersion = "1.21.1";
   assert.equal(
-    (await ask("read", "data/minecraft/recipe/oak_planks.json")).total,
+    (
+      await ask("read", "data/minecraft/recipe/oak_planks.json", {
+        scope: "data",
+      })
+    ).total,
     1,
   );
 });

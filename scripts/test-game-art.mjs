@@ -357,9 +357,26 @@ test("extract_structure preserves bytes, checks the complete selection and prote
   assert.equal(fs.readFileSync(file, "utf8"), "edits");
 });
 
+test("block_states no longer belongs to the visual asset search", async () => {
+  const ext = await importTestExtension("../.pi/extensions/find-game-asset.ts");
+  let tool;
+  ext.default({ registerTool: (x) => (tool = x) });
+  assert(
+    !tool.parameters.action.members.some((m) => m.value === "block_states"),
+  );
+});
+
 // Replace only the Java invocation. Keep launcher discovery, indexing and previews real.
 async function blockFixture(t) {
   const fixture = await setup(t);
+  const ext = await importTestExtension(
+    "../.pi/extensions/inspect-game-data.ts",
+  );
+  let tool;
+  ext.default({ registerTool: (x) => (tool = x) });
+  assert.equal(tool.name, "inspect_game_data");
+  const runData = (args, c = fixture.ctx) =>
+    tool.execute("test", args, undefined, undefined, c);
   const home = process.platform === "win32" ? "USERPROFILE" : "HOME";
   const previous = process.env[home];
   process.env[home] = fixture.cwd;
@@ -384,17 +401,17 @@ async function blockFixture(t) {
     "minecraft:pillar": { states: [{ default: true }] },
   };
   put(report, JSON.stringify(source));
-  return { ...fixture, root, report, source, calls };
+  return { ...fixture, root, report, source, calls, runData };
 }
 
 test("block_states uses vanilla defaults, distinguishes empty from unknown and preserves previews", async (t) => {
-  const { run, empty } = await blockFixture(t);
+  const { runData, empty } = await blockFixture(t);
   const p = {
     action: "block_states",
     query: "minecraft:chest",
     queries: ["block/chest", "pillar", "item_frame"],
   };
-  const result = await run(p, empty);
+  const result = await runData(p, empty);
   const { items, message, status } = result.structuredContent;
   assert.equal(result.content[0].text, message);
   assert.equal(result.content.length, 1);
@@ -409,7 +426,15 @@ test("block_states uses vanilla defaults, distinguishes empty from unknown and p
   assert.match(message, /pillar .*Properties: none/);
   assert.match(message, /item_frame .*unknown block ID/);
   assert.doesNotMatch(message, /Lodestone/);
-  const preview = await run({ ...p, preview: true });
+  const preview = await runData({
+    action: p.action,
+    queries: p.queries,
+    preview: true,
+  });
+  assert.deepEqual(
+    preview.structuredContent.items.map((row) => row.id),
+    items.map((row) => row.id),
+  );
   assert.equal(preview.content[1].mimeType, "image/png");
   assert.deepEqual(preview.content[1], preview.structuredContent.image);
   assert(
@@ -417,10 +442,10 @@ test("block_states uses vanilla defaults, distinguishes empty from unknown and p
   );
 });
 test("block_states builds once on demand, repairs a broken cache and tracks the client JAR", async (t) => {
-  const { run, root, cwd, report, calls } = await blockFixture(t);
-  const ask = () => run({ action: "block_states", query: "chest" });
+  const { run, runData, root, cwd, report, calls } = await blockFixture(t);
+  const ask = () => runData({ action: "block_states", query: "chest" });
   await run({ action: "search", query: "pillar" });
-  await assert.rejects(run({ action: "block_states" }), /REQUIRED/);
+  await assert.rejects(runData({ action: "block_states" }), /REQUIRED/);
   assert(!fs.existsSync(calls));
   for (const r of await Promise.all([ask(), ask()]))
     assert.equal(r.structuredContent.status, "PASS");
@@ -451,16 +476,20 @@ test("block_states builds once on demand, repairs a broken cache and tracks the 
   assert.equal(fs.readFileSync(calls, "utf8"), "111");
 });
 test("block_states reports unbound clients and failed generation without using renderer values", async (t) => {
-  const { run, mod, report, source } = await blockFixture(t);
+  const { runData, mod, report, source } = await blockFixture(t);
   const p = { action: "block_states", query: "chest" };
-  const result = await run(p, { cwd: mod });
+  const result = await runData(p, { cwd: mod });
   assert.match(result.content[0].text, /^FAIL[\s\S]*NEXT:/);
+  assert.equal(result.structuredContent.status, "FAIL");
+  assert.equal(result.structuredContent.message, result.content[0].text);
   fs.unlinkSync(report);
-  const failed = await run(p);
+  const failed = await runData(p);
   assert.match(failed.content[0].text, /^FAIL[\s\S]*NEXT:/);
+  assert.equal(failed.structuredContent.status, "FAIL");
+  assert.equal(failed.structuredContent.message, failed.content[0].text);
   assert.doesNotMatch(failed.content[0].text, /Lodestone/);
   put(report, JSON.stringify(source));
-  assert.equal((await run(p)).structuredContent.status, "PASS");
+  assert.equal((await runData(p)).structuredContent.status, "PASS");
 });
 test("search supports both languages, typo, resource keys and missing optional locale", async (t) => {
   const { run, language, empty } = await setup(t);

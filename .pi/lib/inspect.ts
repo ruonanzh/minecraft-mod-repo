@@ -10,7 +10,8 @@ type Paths = {
   buildRoot?: string;
   javap?: string;
 };
-type Query = {
+export type Query = {
+  scope: "api" | "code" | "data";
   action: string;
   query: string;
   offset?: number;
@@ -60,6 +61,18 @@ export function paginate(rows: Iterable<string>, q: Query) {
     next: start + page.length < total ? start + page.length : null,
   };
 }
+const actions = {
+  api: ["search", "members"],
+  code: ["search", "search_source", "read"],
+  data: ["search", "read", "translate"],
+};
+
+export function entryScope(path: string) {
+  if (path.endsWith(".class")) return "api";
+  if (path.endsWith(".java")) return "code";
+  return "data";
+}
+
 export async function inspectGame(
   paths: Paths,
   q: Query,
@@ -67,11 +80,12 @@ export async function inspectGame(
   cwd = process.cwd(),
 ) {
   signal?.throwIfAborted();
-  const { query, action, offset = 0, limit = 40, locale = "en_us" } = q;
+  const { scope, query, action, offset = 0, limit = 40, locale = "en_us" } = q;
+  if (!actions[scope]?.includes(action))
+    throw Error(
+      "INVALID_QUERY: Available actions: " + actions[scope]?.join(", ") + ".",
+    );
   if (
-    !["search", "search_source", "read", "translate", "members"].includes(
-      action,
-    ) ||
     typeof query !== "string" ||
     !query.trim() ||
     query.length > 512 ||
@@ -92,6 +106,12 @@ export async function inspectGame(
   )
     throw Error(
       "INVALID_QUERY: Check the action, query, member, locale and page range.",
+    );
+  if (action === "read" && entryScope(query) !== scope)
+    throw Error(
+      scope === "code"
+        ? "INVALID_QUERY: Supply the exact path of a NeoForge .java source file."
+        : "INVALID_QUERY: Supply an exact game resource path, such as a recipe or loot table JSON file.",
     );
   // AOTA pack reader pattern. Keep archive parsing off the host thread.
   const result = await new Promise<Result>((resolve, reject) => {

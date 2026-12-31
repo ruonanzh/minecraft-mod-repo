@@ -1,6 +1,51 @@
 import { encodePng, type PngImage } from "./png.ts";
 import { previewUnit } from "./art-views.ts";
 import { scaleImage } from "./png-sprite-grid.ts";
+import type { vanillaAssets } from "./asset-index.ts";
+import { staticModelPixels, staticTexture } from "./model-preview.ts";
+
+type Catalog = ReturnType<typeof vanillaAssets>;
+
+export function renderable(model: ReturnType<Catalog["model"]>) {
+  // Keep vanilla's reversed inner faces. The editable cuboid format disallows them.
+  return {
+    elements: model.geometry,
+    chain: model.chain,
+    layers: [],
+    textures: model.textures,
+  };
+}
+
+export function searchSheet(
+  catalog: Catalog,
+  items: { key: string }[],
+  models: boolean,
+) {
+  return comparison(
+    items.length,
+    (i) => {
+      const { key } = items[i];
+      if (!models) {
+        const {
+          w: width,
+          h: height,
+          p: rgba,
+        } = staticTexture(catalog.bytes(key), catalog.metadata(key));
+        return { width, height, rgba };
+      }
+      const model = catalog.model(key);
+      const focus = new Set(model.geometry.map((_, i) => i));
+      return staticModelPixels(
+        renderable(model),
+        catalog.resource,
+        new Set(),
+        "perspective",
+        focus,
+      );
+    },
+    models ? "models" : "textures",
+  );
+}
 
 // Compact 3 x 5 numerals keep comparisons independent of fonts and native libraries.
 const digits = [

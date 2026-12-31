@@ -8,7 +8,7 @@ const topics = {
   "preview-structure": [/NBT/, /lighting/, /image/],
   "inspect-structure": [/NBT/, /materials/, /query/, /slice/],
   "render-structure-card": [/3D/, /links/, /NBT/],
-  "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i, /block_states/],
+  "find-game-asset": [/search/i, /extract/i, /model/i, /preview/i],
   "process-2d-asset": [/map/, /hue/, /gradient/, /mask/, /outline/],
   "preview-art": [/PNG/, /grid/, /cube/, /out/],
   "preview-model": [/JSON/i, /four/i, /bottom/i, /links/i],
@@ -20,7 +20,9 @@ const topics = {
   "runtime-install": [/play/, /development/, /launcher profile/, /Gradle/, /client/, /ModLens/],
   "mod-lint": [/main JAR/, /Gradle/, /read.only|without changing/i],
   "mod-install": [/mods\//, /uninstall/, /record/],
-  "inspect-game-code": [/search/, /read.*exact/, /members/, /translate/],
+  "inspect-game-code": [/search_source/, /read.*exact/, /NeoForge/],
+  "inspect-game-api": [/search/, /members/, /signatures/],
+  "inspect-game-data": [/search/, /read.*exact/, /translate/, /block_states/],
 };
 
 const tools = new Map();

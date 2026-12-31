@@ -105,7 +105,7 @@ Fields exposed to recipes:
 - [`api.reachability`](reachability.md) — Estimate walking routes between foot positions, including changes of level.
 - `api.createBlockNbt`
 
-See [structure and block states](structure.md) for the Lodestone API. `find_game_asset` with `block_states` lists vanilla block properties, allowed values and defaults by ID.
+See [structure and block states](structure.md) for the Lodestone API. `inspect_game_data` with `block_states` lists vanilla block properties, allowed values and defaults by ID.
 
 ## Tuples and Bounds
 

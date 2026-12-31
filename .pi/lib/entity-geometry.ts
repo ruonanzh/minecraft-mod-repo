@@ -1,0 +1,143 @@
+import * as renderer from "../../vendor/minecraft-model/render.js";
+import { previewUnit } from "./art-views.ts";
+import type { EntityLayers } from "./entity-layers.ts";
+import { staticTexture } from "./model-preview.ts";
+import { encodePng } from "./png.ts";
+
+type Layer = EntityLayers[string];
+
+// VertexConsumer emits counterclockwise corners as seen from outside.
+// Choose the nearest preview camera by the transformed normal. In that
+// camera, minimize screen X + Y to find the upper-left corner.
+function surface(vertices: number[][], width: number, height: number) {
+  const [, , , , , nx, ny, nz] = vertices[0];
+  const axis = Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz));
+  const face =
+    axis === Math.abs(nz)
+      ? nz < 0
+        ? "front"
+        : "back"
+      : axis === Math.abs(nx)
+        ? nx < 0
+          ? "left"
+          : "right"
+        : ny < 0
+          ? "top"
+          : "bottom";
+  const projected = vertices.map(([x, y, z]) => {
+    switch (face) {
+      case "front":
+        return x + y;
+      case "back":
+        return -x + y;
+      case "left":
+        return -z + y;
+      case "right":
+        return z + y;
+      case "top":
+        return x - z;
+      case "bottom":
+        return x + z;
+    }
+  });
+  const start = projected.indexOf(Math.min(...projected));
+  const uv = [0, 3, 2, 1].flatMap((i) => {
+    const [, , , u, v] = vertices[(start + i) % 4];
+    return [u * width, v * height];
+  });
+  return { face, uv };
+}
+
+export function entityParts(cubes: Layer, width: number, height: number) {
+  const regions = new Map<string, string[]>();
+  const parts = cubes.map(([path, cube, vertices]) => {
+    const faces = [];
+    const areas = [];
+    for (let j = 0; j < vertices.length; j += 4) {
+      const face = surface(vertices.slice(j, j + 4), width, height);
+      faces.push(face);
+      // Opposite corners describe the same atlas area after a mirror or turn.
+      const [x, y, , , u, v] = face.uv;
+      areas.push(
+        [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)].join(
+          ",",
+        ),
+      );
+    }
+    const key = areas.sort().join(";");
+    const group = regions.get(key) ?? [];
+    group.push(path + "#" + cube);
+    regions.set(key, group);
+    return { path, cube, faces, group };
+  });
+  return parts.map(({ path, cube, faces, group }) => ({
+    path,
+    cube,
+    faces,
+    sharedWith: group.filter((name) => name !== path + "#" + cube),
+  }));
+}
+
+export function renderEntityModel(
+  cubes: Layer,
+  bytes: Buffer,
+  view: renderer.ModelView = "four",
+  focus?: string,
+): Buffer {
+  const part = focus?.trim().toLowerCase();
+  if (part === "")
+    throw Error(
+      "MODEL_FOCUS: Supply a nonempty part name fragment or omit focus.",
+    );
+  const names = cubes.map(([path, cube]) => path + "#" + cube);
+  const frame = new Set<number>();
+  names.forEach((name, i) => {
+    if (!part || name.toLowerCase().includes(part)) frame.add(i);
+  });
+  if (!frame.size)
+    throw Error(
+      "MODEL_FOCUS: No matching parts for " +
+        JSON.stringify(focus) +
+        ". Parts: " +
+        names.slice(0, 8).join(", ") +
+        ". Use a part name fragment or omit focus.",
+    );
+
+  const tex = staticTexture(bytes);
+  const geometry = renderer.scene(
+    { elements: [], textures: {}, chain: [] },
+    {},
+  );
+  const positions = [],
+    uvs = [];
+  for (const [elementIndex, [path, , vertices]] of cubes.entries()) {
+    for (let j = 0; j < vertices.length; j += 4) {
+      const [, , , , , nx, ny, nz] = vertices[j];
+      const shade =
+        1 +
+        Math.max(0, -ny) * 0.13 -
+        Math.max(0, ny) * 0.39 -
+        Math.abs(nx) * 0.18 -
+        Math.max(0, nz) * 0.07;
+      geometry.quads.push({ tex, elementIndex, face: path, shade });
+      // Match the block renderer's winding, upward Y axis and UV origin.
+      for (const k of [0, 3, 2, 1]) {
+        const [x, y, z, u, v] = vertices[j + k];
+        positions.push(8 - x, 24 - y, 8 + z);
+        uvs.push(u, 1 - v);
+      }
+    }
+  }
+  const attributes = geometry.obj.geometry.attributes;
+  attributes.position = new attributes.position.constructor(positions, 3);
+  attributes.uv = new attributes.uv.constructor(uvs, 2);
+  const size = view === "four" ? 4 * previewUnit : 768;
+  const pixels =
+    view === "four"
+      ? renderer.contact(geometry, size / 2, frame)
+      : renderer.renderView(geometry, view, frame);
+  return encodePng(
+    { width: size, height: size, rgba: Buffer.from(pixels) },
+    { opaque: true, background: "#eff2e9" },
+  );
+}

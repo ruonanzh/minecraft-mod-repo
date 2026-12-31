@@ -1,5 +1,10 @@
 type Model = { elements: { name?: string }[]; textures: Record<string, string>; chain: string[] };
-type Geometry = { missing: Set<string> };
+type Attribute = { constructor: new (values: number[], size: number) => Attribute };
+type Geometry = {
+  missing: Set<string>;
+  obj: { geometry: { attributes: { position: Attribute; uv: Attribute } } };
+  quads: { tex: PixelImage; elementIndex: number; face: string; shade: number }[];
+};
 type PixelImage = { w: number; h: number; p: Uint8Array | Uint8ClampedArray };
 export type ModelView = "four" | "perspective" | "front" | "back" | "left" | "right" | "top" | "bottom";
 export declare function resolve(json: unknown, lookup?: (path: string) => unknown): Model;

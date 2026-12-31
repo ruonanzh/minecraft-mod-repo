@@ -253,7 +253,7 @@ test("artist discovery keeps model textures together and delivery with the paren
     join(pi, ".."),
     "project",
   );
-  for (const name of ["item-icon", "block-texture", "block-model"]) {
+  for (const name of ["item-icon", "block-texture", "entity-texture", "block-model"]) {
     const skill = await readFile(join(pi, "skills", name, "SKILL.md"), "utf8");
     const model = name === "block-model";
     const role = model ? "artist-3d" : "artist-2d";
@@ -264,7 +264,8 @@ test("artist discovery keeps model textures together and delivery with the paren
     assert(skill.includes(role));
     for (const tool of ["preview_art", "find_game_asset", "process_2d_asset"])
       assert(artist.tools.includes(tool));
-    assert.equal(artist.tools.includes("preview_model"), model);
+    assert(artist.tools.includes("preview_model"));
+    assert(artist.subagentOnlyExtensions.some((path) => path.endsWith("preview-model.ts")));
     assert(!artist.tools.includes("render_art_card"));
     if (!model) assert.match(skill, /render_art_card/);
     for (const path of artist.subagentOnlyExtensions) await readFile(path);

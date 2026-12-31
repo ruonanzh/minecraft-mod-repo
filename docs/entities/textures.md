@@ -3,7 +3,7 @@
 ## Find the visible layers
 
 A resource key identifies one PNG. An entity can use different images for variants, states, markings and equipment.
-The numbered preview shows flat images. The entity ID and role identify known matches.
+The numbered preview shows flat images. Known matches include the entity ID, role and model layer when available.
 
 `find_game_asset`
 
@@ -28,6 +28,48 @@ In 1.21.1, wolf variant files name the wild, tame and angry textures.
 For this variant, `entity/wolf/wolf_tame` is the tame body. `entity/wolf/wolf_collar` is a separate layer.
 The renderer and model determine where the pixels appear. A flat image cannot establish their orientation.
 The [vanilla texture tools](../art/vanilla-textures.md) support extraction, masks and recoloring.
+
+## Model layers and face UVs
+
+The model key names a vanilla layer. The default layer is `main`.
+The optional `texture` selects a vanilla PNG for the preview and pixel coordinates.
+
+`find_game_asset`
+
+```json
+{"action":"entity_model","key":"minecraft:cat#main","texture":"entity/cat/tabby"}
+```
+
+The summary lists pixel boundaries from the top left. The right and bottom edges are exclusive.
+Parts with identical sets of face regions share pixels. Editing one can change the others.
+In Code Mode, `result.parts` includes the part path, cube index, faces and `sharedWith`.
+Each face uses the nearest view in the default pose. Sloping faces can share a view.
+Each `uv` array gives four pixel coordinate pairs clockwise from the upper left in that view.
+This preserves flips and rotations. Scale the coordinates with the PNG dimensions for higher resolutions.
+
+## Preview a local skin
+
+Here `<draft>` is the name of a PNG in the current mod's `.preview` directory.
+The default preview has four views. A part name or path with a cube index can focus the view.
+
+`preview_model`
+
+```json
+{"entity":"minecraft:cat","input":".preview/<draft>.png","view":"perspective","focus":"head"}
+```
+
+An entity card with `entity` shows the current model preview and the flat texture.
+
+`render_art_card`
+
+```json
+{"id":"tabby","kind":"entity","entity":"minecraft:cat","input":".preview/<draft>.png","name":"Tabby"}
+```
+
+The static preview shows one model layer. The game controls animation, visibility, dye colors and additional layers.
+The first lookup uses the installed client, its libraries, Java 21 and local client mappings.
+The tool caches model geometry outside the mod. It does not launch the game or download files.
+If the local model is unavailable, flat previews and cards still work.
 
 Preserve the pixel regions that the model uses for each face. The same region can cover more than one part.
 Keep transparent areas clear. An icon outline can put seams on the model.

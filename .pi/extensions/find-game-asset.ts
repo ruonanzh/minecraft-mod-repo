@@ -15,6 +15,7 @@ import { paletteParameter } from "../lib/structure-options.ts";
 import { searchStructures, selectTemplates } from "../lib/structure-search.ts";
 import { decodePng } from "../lib/png.ts";
 import { renderStaticModel } from "../lib/model-preview.ts";
+import { inspectEntityModel } from "../lib/entity-model.ts";
 import { pathResult, PathIssue } from "../lib/game-paths.ts";
 
 type Catalog = ReturnType<typeof vanillaAssets>;
@@ -106,7 +107,8 @@ export default function register(pi: ExtensionAPI) {
       "Find, preview and extract vanilla textures, models and structure templates.",
     promptGuidelines: [
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
-      "For entity textures, use find_game_asset with search and type entity. Known textures include the entity ID and role.",
+      "For entity textures, use find_game_asset with search and type entity. Known textures include the entity ID and role. For known models, find_game_asset also returns the layer.",
+      "Use find_game_asset with entity_model and a model key to see parts, face UVs, shared regions and a vanilla preview.",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
       "Use find_game_asset with search_structure to find vanilla templates by name, key or entity ID. Previews show blocks only. Use extract_structure to copy original NBT files with all palettes.",
     ],
@@ -114,6 +116,7 @@ export default function register(pi: ExtensionAPI) {
       action: Type.Union([
         Type.Literal("search"),
         Type.Literal("search_model"),
+        Type.Literal("entity_model"),
         Type.Literal("search_structure"),
         Type.Literal("extract_structure"),
         Type.Literal("preview_model"),
@@ -160,7 +163,13 @@ export default function register(pi: ExtensionAPI) {
       key: Type.Optional(
         Type.String({
           description:
-            "Texture key for info or extract. Model or block state key for model, preview_model or extract_model. Template key for extract_structure.",
+            "Texture key for info or extract. Model or block state key for model, preview_model or extract_model. Template key for extract_structure. For entity_model, supply a vanilla ID or model layer. The layer defaults to main.",
+        }),
+      ),
+      texture: Type.Optional(
+        Type.String({
+          description:
+            "Optional vanilla texture key for entity_model. Defaults to a known texture for the layer.",
         }),
       ),
       keys: Type.Optional(
@@ -208,6 +217,25 @@ export default function register(pi: ExtensionAPI) {
         };
       }
       const { version, chinese } = catalog;
+      if (p.action === "entity_model") {
+        const result = await inspectEntityModel(
+          ctx.cwd,
+          catalog,
+          p.key ?? "",
+          p.texture,
+          p.preview !== false,
+          signal,
+        );
+        const { image, details } = result;
+        return {
+          content: [
+            { type: "text" as const, text: details.message },
+            ...(image ? [image] : []),
+          ],
+          details,
+          structuredContent: { ...details, ...(image ? { image } : {}) },
+        };
+      }
       const message = chinese
         ? "Local vanilla textures and models."
         : "No local Simplified Chinese names. Search by English name or resource key.";
@@ -291,7 +319,11 @@ export default function register(pi: ExtensionAPI) {
                   item.names.slice(0, 2).join(" / ") || "-",
                 ].join("  ") +
                   ("entity" in item && item.entity
-                    ? " | " + item.entity + " | " + item.role
+                    ? " | " +
+                      item.entity +
+                      " | " +
+                      item.role +
+                      (item.layer ? " | " + item.layer : "")
                     : ""),
               );
             }

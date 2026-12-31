@@ -19,6 +19,18 @@ const mockReport = `
   }`;
 const hook = registerHooks({
   resolve(name, ctx, next) {
+    if (name === "./entity-layers.ts") {
+      const mock = `
+        export async function entityLayers() {
+          const quad = [[0,0,0,0,0,0,0,-1],[0,1,0,0,1,0,0,-1],
+            [1,1,0,1,1,0,0,-1],[1,0,0,1,0,0,0,-1]];
+          return {"minecraft:wolf#main":[["/head",0,quad],["/head",1,quad]]};
+        }`;
+      return {
+        url: "data:text/javascript," + encodeURIComponent(mock),
+        shortCircuit: true,
+      };
+    }
     if (
       ctx.parentURL?.endsWith("/block-states.ts") &&
       name === "./block-report.ts"
@@ -672,6 +684,96 @@ async function entityTextures(t) {
     },
   );
 }
+
+test("entity search identifies vanilla layers and separates armor from skin", async (t) => {
+  const { run, empty } = await entityTextures(t);
+  const result = await run(
+    { action: "search", query: "狼", preview: false },
+    empty,
+  );
+  assert.equal(result.details.items[0].layer, "minecraft:wolf#main");
+  assert.match(result.content[0].text, /minecraft:wolf#main/);
+  for (const [key, layer] of [
+    ["wolf/wolf_armor", "wolf_armor#main"],
+    ["wolf/wolf_tame", "wolf#main"],
+    ["cat/cat_collar", "cat#collar"],
+  ]) {
+    const info = await run({ action: "info", key: "entity/" + key }, empty);
+    assert.equal(info.details.items[0].layer, "minecraft:" + layer);
+  }
+});
+
+test("entity_model shows pixel UVs, shared parts and a four-view preview without a bound project", async (t) => {
+  const { run, empty } = await entityTextures(t);
+  const request = { action: "entity_model", key: "minecraft:wolf" };
+  const out = await run(request, empty);
+  const { layer, parts, texture, image } = out.structuredContent;
+  assert.equal(layer, "minecraft:wolf#main");
+  assert.equal(texture, "entity/wolf/wolf");
+  assert.equal(parts.length, 2);
+  assert.deepEqual(parts[0].sharedWith, ["/head#1"]);
+  assert.equal(Math.max(...parts[0].faces[0].uv), 3);
+  assert.match(out.content[0].text, /head.*shared/i);
+  assert.match(out.content[0].text, /UV/);
+  assert.deepEqual(out.content[1], image);
+  assert.equal(decodePng(Buffer.from(image.data, "base64")).width, 1024);
+  const tame = await run(
+    {
+      ...request,
+      key: layer,
+      texture: "entity/wolf/wolf_tame",
+      preview: false,
+    },
+    empty,
+  );
+  assert.equal(tame.details.texture, "entity/wolf/wolf_tame");
+  assert.equal(tame.content.length, 1);
+  const bad = await run({ ...request, key: "minecraft:unknown" }, empty);
+  assert.match(bad.content[0].text, /NEXT:/);
+  assert.equal(bad.structuredContent.image, undefined);
+});
+
+test("preview_model and entity cards reuse a PNG without allowing writes outside the project", async (t) => {
+  const { ctx, cwd, mod } = await entityTextures(t);
+  const use = async (name) => {
+    const ext = await importTestExtension("../.pi/extensions/" + name + ".ts");
+    let tool;
+    ext.default({ registerTool: (x) => (tool = x) });
+    return (args) => tool.execute("test", args, undefined, undefined, ctx);
+  };
+  const preview = await use("preview-model"),
+    card = await use("render-art-card");
+  const params = { input: "a.png", entity: "wolf" };
+  const zoom = await preview({ ...params, view: "front", focus: "HEAD" });
+  assert.equal(zoom.content[1].data, zoom.structuredContent.image.data);
+  assert.equal(
+    decodePng(Buffer.from(zoom.structuredContent.image.data, "base64")).width,
+    768,
+  );
+  assert.doesNotMatch(zoom.content[0].text, /Final Mod Page/);
+  const all = await preview({ ...params, input: "your_mods/demo/a.png" });
+  assert.equal(
+    decodePng(Buffer.from(all.content[1].data, "base64")).width,
+    1024,
+  );
+  await assert.rejects(preview({ ...params, focus: "fin" }), /MODEL_FOCUS/);
+  await assert.rejects(
+    preview({ ...params, input: "../private.png" }),
+    /ART_PATH/,
+  );
+  const cp = { ...params, id: "mob", kind: "entity", name: "Test" };
+  const result = await card(cp);
+  const html = () => fs.readFileSync(join(cwd, result.details.path), "utf8");
+  assert.match(html(), /<img data-model/);
+  assert.ok(html().includes(all.content[1].data));
+  put(join(mod, "a.png"), pixels(1, [55, 66, 77, 255]));
+  await card(cp);
+  assert.match(html(), /data-previous/);
+  const fallback = await card({ ...cp, entity: "unknown" });
+  assert.match(fallback.content[0].text, /PARTIAL[\s\S]*NEXT:/);
+  assert.doesNotMatch(html(), /<img data-model/);
+  assert.match(html(), /data-current/);
+});
 
 test("entity search ranks bodies before layers and unrelated assets in both languages", async (t) => {
   const { run, empty, language } = await entityTextures(t);

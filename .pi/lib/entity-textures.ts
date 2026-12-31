@@ -1,5 +1,6 @@
 type Texture = {
   entity: string;
+  layer?: string;
   role:
     | "base"
     | "variant"
@@ -99,6 +100,27 @@ function texture(
     return bind(group, "variant");
 }
 
+// Model layer names in 1.21.1. This lookup does not start Java during texture searches.
+function modelLayer(key: string, { entity, role }: Texture) {
+  const id = entity.slice(10);
+  if (id === "tropical_fish") {
+    const size = key.includes("tropical_a") ? "small" : "large";
+    return entity + "_" + size + (role === "overlay" ? "#pattern" : "#main");
+  }
+  if (["dragon_fireball", "experience_orb", "pufferfish"].includes(id)) return;
+  if (key.startsWith("entity/wolf/wolf_armor"))
+    return "minecraft:wolf_armor#main";
+  if (id === "cat" && role === "collar") return entity + "#collar";
+  if (role === "armor") return id === "creeper" ? entity + "#armor" : undefined;
+  if (role === "overlay") {
+    if (id === "sheep") return entity + "#fur";
+    if (["pig", "strider"].includes(id)) return entity + "#saddle";
+    if (["bogged", "drowned", "stray"].includes(id)) return entity + "#outer";
+    if (id === "llama") return entity + "#decor";
+  }
+  return entity + "#main";
+}
+
 export function entityTextures(
   keys: string[],
   en: Record<string, string>,
@@ -128,6 +150,10 @@ export function entityTextures(
     } catch {
       // Other textures remain searchable even if a variant cannot be read.
     }
+  }
+  for (const [key, info] of index) {
+    const layer = modelLayer(key, info);
+    if (layer) info.layer = layer;
   }
   return index;
 }

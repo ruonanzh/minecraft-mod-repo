@@ -27,7 +27,16 @@ export default function (pi: ExtensionAPI) {
       }),
       kind: Type.Union(
         [Type.Literal("item"), Type.Literal("block"), Type.Literal("entity")],
-        { description: "Entity cards show the flat texture and its previous version when available." },
+        {
+          description:
+            "Entity cards show the flat texture and its previous version when available. Set entity to include a static model preview.",
+        },
+      ),
+      entity: Type.Optional(
+        Type.String({
+          description:
+            "Optional vanilla model ID or layer for an entity card. The layer defaults to main.",
+        }),
       ),
       lang: Type.Optional(
         Type.Union([
@@ -61,20 +70,29 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, p, _s, _u, ctx) {
-      const details = await render(ctx, p);
-      const [open, label] = p.lang === "zh-TW"
-        ? ["開啟", p.name + "設計卡"]
-        : p.lang === "zh-CN"
-          ? ["打开", p.name + "设计卡"]
-          : ["Open ", p.name + " design card"];
+      const details = await render(ctx, p, _s);
+      const [open, label] =
+        p.lang === "zh-TW"
+          ? ["開啟", p.name + "設計卡"]
+          : p.lang === "zh-CN"
+            ? ["打开", p.name + "设计卡"]
+            : ["Open ", p.name + " design card"];
       const text = [
-        "PASS: " + details.path + " " + details.width + "x" + details.height,
+        (details.warning ? "PARTIAL: Flat card only. " : "PASS: ") +
+          details.path +
+          " " +
+          details.width +
+          "x" +
+          details.height,
         "Show the finished image and its Art Card together in chat.",
         "!" + chatLink(details.input, p.name),
         "",
         chatLink(details.path, open + label),
         "",
         "Final Mod Page: " + pageLink(basename(details.path), label),
+        ...(details.warning
+          ? [details.warning.replace(/^(?:PARTIAL|FAIL): /, "")]
+          : []),
       ].join("\n");
       return {
         content: [{ type: "text" as const, text }],

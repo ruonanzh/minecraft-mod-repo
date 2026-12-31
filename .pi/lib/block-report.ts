@@ -22,13 +22,13 @@ type BlockReport = Record<
   }
 >;
 
-// Run only the local vanilla data generator. Its logs and other reports are temporary.
-export async function generateBlockReport(
+export async function vanillaJava(
   game: ReturnType<typeof launcherGameInputs>,
+  development: boolean,
   signal?: AbortSignal,
-): Promise<BlockReport> {
+) {
   assertVanillaClientPin(game);
-  const { java } = await resolveJava(game.launcherRoot, false, false, signal);
+  const { java } = await resolveJava(game.launcherRoot, development, false, signal);
   const libraries = game.manifest.libraries as LauncherLibrary[];
   if (!Array.isArray(libraries)) throw Error("INVALID_VERSION_LIBRARIES");
   const files = [game.clientJar];
@@ -45,6 +45,15 @@ export async function generateBlockReport(
   }
   if (files.some((file) => file.includes(delimiter)))
     throw Error("INVALID_CLASSPATH: " + game.launcherRoot);
+  return { java, classpath: files.join(delimiter) };
+}
+
+// Run only the local vanilla data generator. Its logs and other reports are temporary.
+export async function generateBlockReport(
+  game: ReturnType<typeof launcherGameInputs>,
+  signal?: AbortSignal,
+): Promise<BlockReport> {
+  const { java, classpath } = await vanillaJava(game, false, signal);
   const dir = await mkdtemp(join(tmpdir(), "minecraft-blocks-"));
   try {
     const result = await runProcess(
@@ -57,7 +66,7 @@ export async function generateBlockReport(
         "-Duser.home=" + dir,
         "-Djava.io.tmpdir=" + dir,
         "-cp",
-        files.join(delimiter),
+        classpath,
         "net.minecraft.data.Main",
         "--reports",
         "--output",

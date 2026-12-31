@@ -8,6 +8,8 @@ description: "Use for mob skins, variants and separate texture layers on an exis
 Match the appearance to the intended mob, variant and state.
 Distinguish a new mob's skin from a change to all mobs that use a shared texture.
 Use `find_game_asset` to compare [vanilla textures and layers](../../../docs/entities/textures.md).
+Use `find_game_asset` with `entity_model` to locate parts and shared UVs.
+Use `preview_model` with `entity` to see a PNG on the model.
 
 ## Artwork
 
@@ -21,5 +23,5 @@ For changes, include the player's comments and preserve unrelated edits.
 Match the finished PNG to the renderer and state that use it.
 Use `render_art_card` with kind `entity` and a stable ID for each finished texture.
 Show the PNG and its card together. Group related variants on the [result page](../mod-page/SKILL.md).
-The card shows the flat texture. Identify any in-game views separately.
+Include the model preview on the card when the layer matches. Identify any in-game views separately.
 Follow [mod-creator](../mod-creator/SKILL.md) for gameplay checks and delivery.

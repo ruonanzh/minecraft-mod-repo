@@ -190,6 +190,17 @@ function index(zip: Archive, version: string) {
   };
   for (const k of keys) link(k, k.replace("/", ".minecraft."));
   const entities = entityTextures(keys, en, paths, json);
+  function layerTexture(layer: string) {
+    let first: string | undefined;
+    let variant: string | undefined;
+    for (const [key, info] of entities) {
+      if (info.layer !== layer) continue;
+      if (info.role === "base" || key === "entity/wolf/wolf") return key;
+      if (info.role === "variant" || info.role === "wild") variant ??= key;
+      first ??= key;
+    }
+    return variant ?? first;
+  }
   for (const [key, { entity }] of entities) {
     link(key, "entity." + entity.replace(":", "."));
     const profession = /^entity\/(?:zombie_)?villager\/profession\/(\w+)$/.exec(
@@ -350,6 +361,7 @@ function index(zip: Archive, version: string) {
         ["filled_map." + key, "biome.minecraft." + key]
           .flatMap((id) => [en[id], zh?.[id]])
           .filter((name): name is string => typeof name === "string"),
+      layerTexture,
       info,
       search,
       searchModels,

@@ -1,6 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { artDirectory } from "../lib/art.ts";
+import { readFile } from "node:fs/promises";
+import { artDirectory, artFiles } from "../lib/art.ts";
+import { entityModel } from "../lib/entity-model.ts";
+import { renderEntityModel } from "../lib/entity-geometry.ts";
+import { decodePng } from "../lib/png.ts";
 import { previewModel, views } from "../lib/model-preview.ts";
 
 export default function (pi: ExtensionAPI) {
@@ -8,17 +12,23 @@ export default function (pi: ExtensionAPI) {
     name: "preview_model",
     label: "Preview model",
     description:
-      "Preview a static Java model from the bound mod. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
+      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
     promptSnippet:
-      "Render a model JSON and local textures without changing files. Return the image and editable model links.",
+      "Render a model JSON with local textures or a PNG on a vanilla entity model. Return editable links for JSON models.",
     promptGuidelines: [
-      "`preview_model` defaults to four views. In Code Mode, use image(result.image) for the preview and text(result.message) for status and links.",
+      "`preview_model` defaults to four views. In Code Mode, use text(result.message) and, when present, image(result.image).",
     ],
     parameters: Type.Object({
       input: Type.String({
         description:
-          "Model JSON path relative to the bound mod or workspace root.",
+          "Model JSON path or, with entity, PNG path relative to the bound mod or workspace root.",
       }),
+      entity: Type.Optional(
+        Type.String({
+          description:
+            "Optional vanilla model ID or layer for a PNG. The layer defaults to main.",
+        }),
+      ),
       view: Type.Optional(Type.Union(views.map((v) => Type.Literal(v)))),
       focus: Type.Optional(
         Type.String({
@@ -35,26 +45,61 @@ export default function (pi: ExtensionAPI) {
     }),
     outputSchema: Type.Object({
       message: Type.String(),
-      image: Type.Object({
-        type: Type.Literal("image"),
-        data: Type.String(),
-        mimeType: Type.Literal("image/png"),
-      }),
+      image: Type.Optional(
+        Type.Object({
+          type: Type.Literal("image"),
+          data: Type.String(),
+          mimeType: Type.Literal("image/png"),
+        }),
+      ),
     }),
-    async execute(_id, p, _s, _u, ctx) {
-      const { workspace, mod } = await artDirectory(
-        ctx,
-        "Model previews require a mod session.",
-      );
-      const { png, details, message } = previewModel(workspace, mod, p);
-      const image = {
+    async execute(_id, p, signal, _u, ctx) {
+      const preview = async () => {
+        if (p.entity === undefined) {
+          const { workspace, mod } = await artDirectory(
+            ctx,
+            "Model previews require a mod session.",
+          );
+          return previewModel(workspace, mod, p);
+        }
+        const files = await artFiles(ctx);
+        const { bytes, input } = await files.access(
+          "input",
+          p.input,
+          async (file) => {
+            const bytes = await readFile(file);
+            decodePng(bytes);
+            return { bytes, input: files.display(file) };
+          },
+        );
+        const model = await entityModel(files.workspace, p.entity, signal);
+        if (model.status !== "PASS")
+          return { details: model, message: model.message };
+        const view = p.view ?? "four";
+        const png = renderEntityModel(model.cubes, bytes, view, p.focus);
+        const details = { input, layer: model.layer, view, focus: p.focus };
+        const message =
+          "PASS | " +
+          input +
+          " | " +
+          model.layer +
+          " | default pose | view=" +
+          view +
+          (p.focus ? " focus=" + p.focus : "");
+        return { png, details, message };
+      };
+      const { png, details, message } = await preview();
+      const image = png && {
         type: "image" as const,
         data: png.toString("base64"),
         mimeType: "image/png" as const,
       };
       return {
-        content: [{ type: "text", text: message }, image],
-        structuredContent: { message, image },
+        content: [
+          { type: "text" as const, text: message },
+          ...(image ? [image] : []),
+        ],
+        structuredContent: { message, ...(image ? { image } : {}) },
         details,
       };
     },

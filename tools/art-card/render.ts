@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { encodePng, decodePng } from "../../.pi/lib/png.ts";
 import { artView } from "../../.pi/lib/art-views.ts";
+import { entityModel } from "../../.pi/lib/entity-model.ts";
+import { renderEntityModel } from "../../.pi/lib/entity-geometry.ts";
 import { artFiles, replaceArt } from "../../.pi/lib/art.ts";
 import { serialize } from "../../.pi/lib/proc.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -22,12 +24,14 @@ const css = `
 .mc-art img{image-rendering:pixelated;max-width:96%;max-height:216px}
 .mc-art figure img{width:202px;object-fit:contain}
 .mc-art section[data-skin] figure img{width:100%;height:100%;object-fit:contain}
+.mc-art figure img[data-model]{display:block;width:min(100%,640px);max-width:100%;max-height:none;margin:12px auto 0;border-radius:9px}
 .mc-art figcaption,.mc-art small{display:block;color:#bcceca;margin-top:6px;overflow-wrap:anywhere}
 .mc-art textarea{box-sizing:border-box;width:100%;font:inherit;margin-top:8px;padding:10px;color:inherit;border:1px solid #617675;background:#0e191a;border-radius:8px}
 `;
 export type Card = {
   input: string;
   kind: "item" | "block" | "entity";
+  entity?: string;
   name: string;
   id: string;
   lang?: string;
@@ -44,7 +48,11 @@ async function existing(target: string) {
     throw e;
   }
 }
-export async function render(ctx: ExtensionContext, p: Card) {
+export async function render(
+  ctx: ExtensionContext,
+  p: Card,
+  signal?: AbortSignal,
+) {
   if (!/^[a-z0-9_-]{1,80}$/.test(p.id)) throw Error("ART_ID");
   const files = await artFiles(ctx, undefined, true);
   const target = files.path(
@@ -108,11 +116,26 @@ export async function render(ctx: ExtensionContext, p: Card) {
     const frame = (caption: string, src: string, tag = "") =>
       `<figure><div><img ${tag} src="data:image/png;base64,${src}" alt="${caption}"></div><figcaption>${caption}</figcaption></figure>`;
     const faces = p.kind === "block" ? await files.faces(p) : undefined;
+    const model =
+      p.kind === "entity" && p.entity !== undefined
+        ? await entityModel(files.workspace, p.entity, signal)
+        : undefined;
+    const caption =
+      p.lang === "zh-TW"
+        ? "模型預覽 · 預設姿勢"
+        : p.lang === "zh-CN"
+          ? "模型预览 · 默认姿势"
+          : "Model preview · Default pose";
+    const resolved = model?.status === "PASS" ? model : undefined;
+    const figure = resolved
+      ? `<figure><img data-model alt="${caption}" src="data:image/png;base64,${renderEntityModel(resolved.cubes, bytes).toString("base64")}"><figcaption>${caption}</figcaption></figure>`
+      : "";
     const view = (v: "tile" | "cube" | "inventory") =>
       encodePng(artView(image, v, undefined, faces)).toString("base64");
     const html = `<!doctype html><html lang="${escape(p.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(p.name)}</title><style>${css}</style></head>
 <body><main class="mc-art"><header>ART CARD · ${image.width} × ${image.height} PX</header>
 <h1>${escape(p.name)}</h1>${escape(p.note ?? "")}
+${figure}
 <section${p.kind === "entity" ? " data-skin" : ""}>${last ? frame(before, last, "data-previous") : ""}${frame(now, current, "data-current")}${p.kind === "item" ? frame(slot, view("inventory")) : p.kind === "block" ? frame(tile, view("tile")) + frame(cube, view("cube")) : ""}</section>
 <small>${native} <img src="data:image/png;base64,${current}" alt="${native}"> · ${escape(input)}</small>
 <p><label>${comment}<textarea name="feedback" rows="4"></textarea></label></p></main></body></html>`;
@@ -123,6 +146,7 @@ export async function render(ctx: ExtensionContext, p: Card) {
       input,
       width: image.width,
       height: image.height,
+      warning: model && model.status !== "PASS" ? model.message : undefined,
     };
   });
 }

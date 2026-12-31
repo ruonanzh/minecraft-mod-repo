@@ -9,7 +9,7 @@ The vanilla result does not include active resource pack or mod overrides.
 
 | Action | Inputs and results |
 | --- | --- |
-| `search` | A name or texture key in `query`, or a directory in `type`. Returns up to 20 ranked matches. |
+| `search` | A name or texture key in `query`, or a directory in `type`. By default, the tool returns up to 12 ranked matches with a preview. Set `preview: false` for up to 20 text-only matches. |
 | `info` | A texture `key`. Returns dimensions, names, related model keys and the presence of a metadata file. |
 | `model` | An item or block model `key`. Returns parent references, texture slots, element faces, tint indices, variant models and overrides. |
 | `preview` | One to 12 distinct texture `keys`. Returns a numbered sheet and matching item positions. |

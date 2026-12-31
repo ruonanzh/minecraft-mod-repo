@@ -1,6 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { inspectLocal, paging } from "../lib/inspect-local.ts";
+import {
+  inspectLocal,
+  inspectionOutput,
+  paging,
+} from "../lib/inspect-local.ts";
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
@@ -13,6 +17,7 @@ export default function (pi: ExtensionAPI) {
     promptGuidelines: [
       "For inspect_game_api, search takes a class name or path fragment.",
       "For inspect_game_api, members accepts a simple or fully qualified class name. Use $ for nested classes. Filter field and method names with member.",
+      "In Code Mode, use text(result.message) for inspect_game_api. Use result.next as offset for the next page when it is not null.",
     ],
     parameters: Type.Object({
       action: Type.Union([Type.Literal("search"), Type.Literal("members")]),
@@ -28,6 +33,7 @@ export default function (pi: ExtensionAPI) {
       ),
       ...paging,
     }),
+    outputSchema: inspectionOutput,
     async execute(_id, q, signal, _u, ctx) {
       return inspectLocal(ctx.cwd, { ...q, scope: "api" }, signal);
     },

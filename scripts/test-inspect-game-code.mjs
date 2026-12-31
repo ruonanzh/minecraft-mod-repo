@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
+import { createHash } from "node:crypto";
 function zip(parts) {
   const members = [];
   const directory = [];
@@ -225,6 +226,42 @@ test("bytecode isolates exact declarations, overloads and special methods", asyn
   assert.equal(read("value").hasCode, false);
   assert.equal(read("value").rows.length, 1);
 });
+test("select one overload before paging, including arrays and erased Java types", async () => {
+  const { methodCode } = await import("../.pi/lib/inspect.ts");
+  const output = [
+    "public class demo.Offer {",
+    "  public demo.Offer();",
+    "    descriptor: ()V",
+    "    Code:",
+    "       0: return",
+    "  public demo.Offer(demo.Cost, demo.Stack, int, int, float);",
+    "    descriptor: (Ldemo/Cost;Ldemo/Stack;IIF)V",
+    "    Code:",
+    "       0: aload_0",
+    "  public demo.Offer(demo.Cost, demo.Stack, int, int, int);",
+    "    descriptor: (Ldemo/Cost;Ldemo/Stack;III)V",
+    "    Code:",
+    "       0: iconst_1",
+    "  public void set(java.util.Map<K, V>, demo.Outer$Part[], int[][]);",
+    "    descriptor: (Ljava/util/Map;[Ldemo/Outer$Part;[[I)V",
+    "    Code:",
+    "       0: return",
+    "}",
+  ].join("\r\n");
+  const read = (types, name = "<init>") =>
+    methodCode(output, "demo.Offer", name, types).rows;
+  const exact = read(["Cost", "demo.Stack", "int", "int", "float"]);
+  assert.deepEqual(exact, [
+    "  public demo.Offer(demo.Cost, demo.Stack, int, int, float);",
+    "    Code:",
+    "       0: aload_0",
+  ]);
+  assert.equal(read([]).length, 3);
+  assert.deepEqual(read(["int"]), []);
+  assert.deepEqual(read(["other.Cost", "Stack", "int", "int", "float"]), []);
+  assert.equal(read(["Map", "Outer$Part[]", "int[][]"], "set").length, 3);
+  assert.deepEqual(read(["Map", "Outer$Part", "int[][]"], "set"), []);
+});
 test("each inspector advertises only its own operations and parameters", async () => {
   const { importTestExtension } = await import("./extension-test-stubs.mjs");
   for (const [scope, actions] of Object.entries({
@@ -245,6 +282,7 @@ test("each inspector advertises only its own operations and parameters", async (
     assert.deepEqual(params.action.members.map((a) => a.value).sort(), actions);
     assert.equal("member" in params, scope === "api");
     assert.equal("method" in params, scope === "code");
+    assert.equal("parameterTypes" in params, scope === "code");
     assert.equal("locale" in params, scope === "data");
     assert.equal("queries" in params, scope === "data");
   }
@@ -252,15 +290,25 @@ test("each inspector advertises only its own operations and parameters", async (
 test("mapped and cached game files stay version-specific", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "mapped-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = process.platform === "win32" ? "USERPROFILE" : "HOME";
+  const original = process.env[home];
+  process.env[home] = root;
+  t.after(() => {
+    if (original === undefined) delete process.env[home];
+    else process.env[home] = original;
+  });
+  const { layout } = await import("../.pi/lib/runtime-java.ts");
+  const { gradleHome } = layout();
+  assert.ok(gradleHome.startsWith(root));
   const paths = {
     launcherRoot: root,
     minecraftVersion: "1.21.1",
     loaderVersion: "21.1.268",
-    gradleHome: root,
+    gradleHome,
     buildRoot: root,
   };
   const put = (file, parts) => {
-    const dest = join(root, file);
+    const dest = join(gradleHome, file);
     fs.mkdirSync(join(dest, ".."), { recursive: true });
     fs.writeFileSync(dest, zip(parts));
   };
@@ -282,7 +330,7 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "net/neoforged/Event.class": "neo",
   });
   fs.writeFileSync(
-    join(root, prefix + ".txt"),
+    join(gradleHome, prefix + ".txt"),
     JSON.stringify({
       type: "binaryWithNeoForge",
       hashValue: hash,
@@ -300,6 +348,92 @@ test("mapped and cached game files stay version-specific", async (t) => {
   );
   put("caches/neoformruntime/artifacts/minecraft_1.21.1_client.jar", {
     "data/minecraft/recipe/oak_planks.json": "{}",
+  });
+  await t.test(
+    "Code Mode reads the same message and next offset as direct calls",
+    async () => {
+      const { setGameDir } = await import("../.pi/lib/game-paths.ts");
+      const { importTestExtension } =
+        await import("./extension-test-stubs.mjs");
+      const launcher = join(root, "launcher");
+      const version = join(launcher, "versions/1.21.1");
+      fs.mkdirSync(version, { recursive: true });
+      fs.writeFileSync(join(version, "1.21.1.jar"), "jar");
+      fs.writeFileSync(
+        join(version, "1.21.1.json"),
+        JSON.stringify({
+          id: "1.21.1",
+          assetIndex: { id: "17" },
+          downloads: {
+            client: {
+              size: 3,
+              sha1: createHash("sha1").update("jar").digest("hex"),
+            },
+          },
+        }),
+      );
+      fs.writeFileSync(
+        join(launcher, "launcher_profiles.json"),
+        '{"profiles":{}}',
+      );
+      setGameDir(root, { path: launcher });
+      fs.mkdirSync(join(root, "tools/inspect-game"), { recursive: true });
+      const reader = new URL(
+        "../tools/inspect-game/query.mjs",
+        import.meta.url,
+      );
+      fs.writeFileSync(
+        join(root, "tools/inspect-game/query.mjs"),
+        'import "' + reader.href + '";',
+      );
+      for (const scope of ["api", "code"]) {
+        const ext = await importTestExtension(
+          "../.pi/extensions/inspect-game-" + scope + ".ts",
+        );
+        let tool;
+        ext.default({ registerTool: (value) => (tool = value) });
+        const run = async (offset) => {
+          const result = await tool.execute(
+            "id",
+            {
+              action: "search",
+              query: "net/",
+              limit: 1,
+              offset,
+            },
+            undefined,
+            undefined,
+            { cwd: root },
+          );
+          const value = tool.outputSchema && result.structuredContent;
+          assert.equal(value?.message, result.content[0].text, scope);
+          assert.equal(value.next, result.details.next);
+          assert.equal(value.total, result.details.total);
+          return value;
+        };
+        const first = await run(0);
+        assert.match(first.message, /Match\./);
+        if (scope === "api") {
+          assert.equal(first.next, 1);
+          assert.notEqual((await run(first.next)).message, first.message);
+        } else assert.equal(first.next, null);
+      }
+    },
+  );
+  await t.test("only bytecode accepts a list of Java type names", async () => {
+    for (const parameterTypes of ["int", [""], ["Map<A,B>"], [1], ["int, int"]])
+      await assert.rejects(
+        ask("bytecode", "Match", {
+          scope: "code",
+          method: "get",
+          parameterTypes,
+        }),
+        /INVALID_QUERY.*parameterTypes/,
+      );
+    await assert.rejects(
+      ask("members", "Match", { parameterTypes: [] }),
+      /INVALID_QUERY/,
+    );
   });
   assert.equal((await ask("search", "Wrong")).total, 0);
   assert.equal(
@@ -382,13 +516,16 @@ test("mapped and cached game files stay version-specific", async (t) => {
       );
     },
   );
-  paths.neoFormHome = join(root, "caches/neoformruntime-launcher-matched");
-  fs.cpSync(join(root, "caches/neoformruntime"), paths.neoFormHome, {
+  paths.neoFormHome = join(
+    gradleHome,
+    "caches/neoformruntime-launcher-matched",
+  );
+  fs.cpSync(join(gradleHome, "caches/neoformruntime"), paths.neoFormHome, {
     recursive: true,
   });
   fs.cpSync(
     paths.neoFormHome,
-    join(root, "caches/neoformruntime-launcher-other"),
+    join(gradleHome, "caches/neoformruntime-launcher-other"),
     { recursive: true },
   );
   const active = await ask("members", "net.Match");

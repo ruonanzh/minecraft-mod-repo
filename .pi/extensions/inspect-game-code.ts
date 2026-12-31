@@ -1,6 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { inspectLocal, paging } from "../lib/inspect-local.ts";
+import {
+  inspectLocal,
+  inspectionOutput,
+  paging,
+} from "../lib/inspect-local.ts";
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
@@ -13,7 +17,8 @@ export default function (pi: ExtensionAPI) {
     promptGuidelines: [
       "For `inspect_game_code`, `search` takes a source path fragment. `read` takes an exact .java entry path.",
       "For `inspect_game_code`, `search_source` matches literal text in NeoForge Java files and returns paths, line numbers and lines.",
-      "For `inspect_game_code`, `bytecode` takes a simple or fully qualified class name in `query` and an exact method name in `method`. It shows the first declaring class and its overloads.",
+      "For `inspect_game_code`, `bytecode` takes a simple or fully qualified class name in `query` and an exact method name in `method`. By default, it shows all overloads in the first declaring class. Use parameterTypes to select an overload.",
+      "In Code Mode, use text(result.message) for inspect_game_code. Use result.next as offset for the next page when it is not null.",
     ],
     parameters: Type.Object({
       action: Type.Union([
@@ -32,8 +37,15 @@ export default function (pi: ExtensionAPI) {
             "Required for bytecode only. Exact, case-sensitive method name. Use <init> for constructors or <clinit> for the static initializer.",
         }),
       ),
+      parameterTypes: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "Optional. For bytecode only. List Java parameter types in order. Use simple or fully qualified names without generics. Use [] for no parameters.",
+        }),
+      ),
       ...paging,
     }),
+    outputSchema: inspectionOutput,
     async execute(_id, q, signal, _u, ctx) {
       return inspectLocal(ctx.cwd, { ...q, scope: "code" }, signal);
     },

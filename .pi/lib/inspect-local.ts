@@ -4,6 +4,14 @@ import { launcherGameInputs, launcherNeoFormHome } from "./launcher-game.ts";
 import { layout, resolveJava } from "./runtime-java.ts";
 import { inspectGame, type Query } from "./inspect.ts";
 
+export const inspectionOutput = Type.Object({
+  status: Type.String(),
+  message: Type.String(),
+  total: Type.Integer(),
+  next: Type.Union([Type.Integer(), Type.Null()]),
+  declaredIn: Type.Optional(Type.String()),
+});
+
 export const paging = {
   offset: Type.Optional(
     Type.Integer({ minimum: 0, description: "Zero-based result offset." }),
@@ -54,6 +62,9 @@ export async function inspectLocal(
   const partial = r.missing.length > 0 || r.next !== null || r.ambiguous;
   const absent = bytecode && r.className && !r.declaredIn && !r.missing.length;
   const noBody = r.hasCode === false;
+  const signature = q.parameterTypes
+    ? "(" + q.parameterTypes.join(", ") + ")"
+    : "";
   const status =
     r.notFound || absent || noBody ? "WARN" : partial ? "PARTIAL" : "PASS";
   const next = r.ambiguous
@@ -87,7 +98,12 @@ export async function inspectLocal(
     ...(q.action === "members" ? ["Signatures only. No method bodies."] : []),
     ...(r.declaredIn ? ["Bytecode | Declared in " + r.declaredIn] : []),
     ...(absent
-      ? ["No matching method " + q.method + " in the mapped class hierarchy."]
+      ? [
+          "No matching method " +
+            q.method +
+            signature +
+            " in the mapped class hierarchy.",
+        ]
       : []),
     ...(noBody ? ["This declaration has no Java bytecode."] : []),
     ...r.page,
@@ -98,8 +114,15 @@ export async function inspectLocal(
   return {
     content: [{ type: "text" as const, text }],
     details: { ...r, minecraftVersion, loaderVersion },
-    ...(q.scope === "data"
-      ? { structuredContent: { status, message: text } }
-      : {}),
+    structuredContent:
+      q.scope === "data"
+        ? { status, message: text }
+        : {
+            status,
+            message: text,
+            total: r.total,
+            next: r.next,
+            ...(r.declaredIn ? { declaredIn: r.declaredIn } : {}),
+          },
   };
 }

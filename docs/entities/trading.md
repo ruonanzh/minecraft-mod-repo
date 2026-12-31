@@ -54,6 +54,8 @@ Restocking depends on the merchant and its conditions. A usage limit alone gives
 {"action":"members","query":"MerchantOffer","member":"cost"}
 ```
 
+To inspect one `MerchantOffer` constructor, [select an overload by parameter type](../method-bytecode.md#select-an-overload).
+
 For an [authorized check](../behavior-checks.md), compare the price on screen with the inventory change after taking the result.
 Try an insufficient payment and close the menu with a payment still inside. Check the returned items and remaining uses.
 Reopen the same merchant after saving. A fresh merchant cannot establish whether stock persisted.

@@ -19,6 +19,7 @@ export type Query = {
   locale?: string;
   member?: string;
   method?: string;
+  parameterTypes?: string[];
 };
 interface Result {
   page: string[];
@@ -33,15 +34,47 @@ interface Result {
   declaredIn?: string;
   hasCode?: boolean;
 }
+// javap -s supplies erased parameter types, even for generic or varargs methods.
+const primitives: Record<string, string> = {
+  B: "byte",
+  C: "char",
+  D: "double",
+  F: "float",
+  I: "int",
+  J: "long",
+  S: "short",
+  Z: "boolean",
+};
+function matchesParameters(line: string, types: string[]) {
+  const args = /^\s+descriptor: \(([^)]*)\)/.exec(line)?.[1];
+  if (args === undefined) return false;
+  const parts = [...args.matchAll(/(\[*)(?:L([^;]+);|([BCDFIJSZ]))/g)];
+  return (
+    parts.length === types.length &&
+    parts.every(([, dims, path, code], i) => {
+      const name = path ? path.replaceAll("/", ".") : primitives[code];
+      const simple = name.slice(name.lastIndexOf(".") + 1);
+      const suffix = "[]".repeat(dims.length);
+      return types[i] === name + suffix || types[i] === simple + suffix;
+    })
+  );
+}
+
 // javap indents declarations by two spaces and code by at least four.
 // A switch or exception table can contain braces and blank lines.
-export function methodCode(output: string, type: string, method: string) {
+export function methodCode(
+  output: string,
+  type: string,
+  method: string,
+  parameterTypes?: string[],
+) {
   const rows: string[] = [];
   let parent: string | undefined;
   let keep = false;
   let hasCode = false;
-  for (const line of output.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+  const lines = output.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim() || line.trimStart().startsWith("descriptor:")) continue;
     if (!line.startsWith(" ")) {
       keep = false;
       if (line.includes("class ") && line.endsWith("{")) {
@@ -55,7 +88,9 @@ export function methodCode(output: string, type: string, method: string) {
       const name = /^  static \{\};$/.test(line)
         ? "<clinit>"
         : /([\w.$]+)\(/.exec(line)?.[1];
-      keep = name === (method === "<init>" ? type : method);
+      keep =
+        name === (method === "<init>" ? type : method) &&
+        (!parameterTypes || matchesParameters(lines[i + 1], parameterTypes));
     }
     if (!keep) continue;
     rows.push(line);
@@ -120,6 +155,19 @@ export async function inspectGame(
     );
   const method = q.method;
   if (
+    q.parameterTypes !== undefined &&
+    (action !== "bytecode" ||
+      !Array.isArray(q.parameterTypes) ||
+      q.parameterTypes.some(
+        (name) =>
+          typeof name !== "string" ||
+          !/^[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*(?:\[\])*$/.test(name),
+      ))
+  )
+    throw Error(
+      "INVALID_QUERY: For bytecode, supply parameterTypes as an array of Java type names without generics.",
+    );
+  if (
     action === "bytecode"
       ? typeof method !== "string" ||
         !/^(?:[\w$]{1,512}|<init>|<clinit>)$/.test(method) ||
@@ -167,7 +215,7 @@ export async function inspectGame(
       paths.javap,
       result.classFile,
       result.className,
-      false,
+      q,
       signal,
     );
     Object.assign(result, paginate(memberRows(output, q.member), q));
@@ -206,12 +254,14 @@ async function javap(
   bin: string,
   file: string,
   type: string,
-  code: boolean,
+  query: Query,
   signal?: AbortSignal,
 ) {
+  const flags = query.action === "bytecode" ? ["-c"] : [];
+  if (query.parameterTypes) flags.push("-s");
   const proc = await runProcess(
     bin,
-    ["-p", ...(code ? ["-c"] : []), "-classpath", file, type],
+    ["-p", ...flags, "-classpath", file, type],
     {
       cwd: dirname(file),
       signal,
@@ -248,8 +298,13 @@ async function inspectMethod(
   ) {
     const { className, classFile } = current;
     seen.add(className);
-    const output = await javap(paths.javap, classFile, className, true, signal);
-    const { rows, parent, hasCode } = methodCode(output, className, method);
+    const output = await javap(paths.javap, classFile, className, q, signal);
+    const { rows, parent, hasCode } = methodCode(
+      output,
+      className,
+      method,
+      q.parameterTypes,
+    );
     if (rows.length)
       return {
         ...current,

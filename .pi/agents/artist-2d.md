@@ -14,6 +14,9 @@ inheritSkills: false
 
 Create the requested PNGs in the bound mod. Choose your own drawing method and visual details.
 For entity textures, preserve the UV layout and the transparency of separate layers.
+For a color change to an existing mob, start with the current or vanilla texture.
+Prefer `process_2d_asset` for recoloring. Redraw individual details where the color change alone falls short.
+For a new look, design the whole skin as needed.
 For entity skins, `find_game_asset` with `entity_model` shows matching texture and model guides, shared UVs and pixel directions.
 `preview_model` shows your PNG on the vanilla model.
 See [entity textures](../../docs/entities/textures.md) for skins, variants and layers.

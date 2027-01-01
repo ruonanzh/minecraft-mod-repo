@@ -40,7 +40,7 @@ Describe what changed, how to use it and what stayed the same. Include only rele
 | Items and blocks | Names, appearance, how to obtain them and how to use or place them. |
 | Crafting | Ingredients, layout, output and a link to the editable recipe source file when available. |
 | Artwork | Finished images and links to their Art Cards. Group related faces or variants. |
-| Mobs and pets | Appearance, how to obtain them, commands and behavior. For custom models, include the editable `.bbmodel` and motion previews. |
+| Mobs and pets | Appearance, how to obtain them, commands and behavior. For custom models, link the editable `.bbmodel` for playback and comments. Include motion previews. |
 | NPCs | Where to find them, how to interact, prices, stock and reward conditions as applicable. |
 | Static models | A preview and the editable model JSON for each finished model. Use the HTML link from `preview_model`. |
 | Structures | Interactive structure card and finished NBT. For a world site, include the placement card and the effects on existing blocks. For natural generation, show where the building can appear, its rewards and the mod JAR. |
@@ -54,6 +54,7 @@ Use localized labels. Embed images or link local PNGs and files relative to the 
 <a href="art-vase.modpage.html">Vase design card</a>
 <a href="../src/main/resources/data/example/recipe/vase.json">Vase recipe</a>
 <a href="../src/main/resources/assets/example/models/block/vase.json">Vase model</a>
+<a href="../art/duck.bbmodel">Duck animations</a>
 ```
 
 ## Checkbox values

@@ -1,4 +1,5 @@
 import * as renderer from "../../vendor/minecraft-model/render.js";
+import { entityMesh, type Texture } from "../../tools/entity-model/pose.ts";
 import { previewUnit } from "./art-views.ts";
 import type { EntityLayers } from "./entity-layers.ts";
 import { staticTexture } from "./model-preview.ts";
@@ -96,10 +97,6 @@ export function renderEntityModel(
   });
 }
 
-// A guide can assign an unlit color to each face, including overlapping UVs.
-type Texture = ReturnType<typeof staticTexture> & {
-  crop?: { x: number; y: number; width: number; height: number };
-};
 export function entityPixels(
   cubes: Layer,
   source: Texture | ((part: number, face: number) => Texture),
@@ -130,39 +127,8 @@ export function entityPixels(
     { elements: [], textures: {}, chain: [] },
     {},
   );
-  const positions = [],
-    uvs = [];
-  for (const [elementIndex, [path, , vertices]] of cubes.entries()) {
-    for (let j = 0; j < vertices.length; j += 4) {
-      const [, , , , , nx, ny, nz] = vertices[j];
-      const shade =
-        1 +
-        Math.max(0, -ny) * 0.13 -
-        Math.max(0, ny) * 0.39 -
-        Math.abs(nx) * 0.18 -
-        Math.max(0, nz) * 0.07;
-      const flat = typeof source === "function";
-      const tex = flat ? source(elementIndex, j / 4) : source;
-      geometry.quads.push({
-        tex,
-        elementIndex,
-        face: path,
-        shade: flat ? 1 : shade,
-      });
-      // Match the block renderer's winding, upward Y axis and UV origin.
-      for (const k of [0, 3, 2, 1]) {
-        const [x, y, z, u, v] = vertices[j + k];
-        positions.push(8 - x, 24 - y, 8 + z);
-        const crop = tex.crop;
-        if (crop) {
-          uvs.push(
-            (u * crop.width - crop.x) / tex.w,
-            1 - (v * crop.height - crop.y) / tex.h,
-          );
-        } else uvs.push(u, 1 - v);
-      }
-    }
-  }
+  const { positions, uvs, quads } = entityMesh(cubes, source);
+  geometry.quads = quads;
   if (sequence) {
     // The renderer frames selected quads. Zero-area corner quads contribute
     // to the shared camera bounds without drawing or changing depth.

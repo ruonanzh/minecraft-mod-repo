@@ -15,6 +15,18 @@ The format version is inside `meta.format_version`. It can differ from the Block
 Keep the original project when editing. A fresh call to `createModel` assigns new UUIDs.
 The [static model editor](../art/models.md) handles block and item JSON. Blockbench can edit the entity source.
 
+### Playback and pose comments
+
+Open the same `.bbmodel` from chat or the result page in Pi Desktop.
+The viewer reads the embedded PNG and uses the same pose calculations as `preview_model`.
+It supports the Blockbench format described above. A vanilla skin alone has no editable animation clips.
+
+Select a clip to play it or move the time slider to a pose. Drag to rotate and scroll to zoom.
+Select a bone in the list or click the model. Add a comment to keep the pose and camera view.
+Select a comment to return to that pose. Send the comments to the project conversation when ready.
+The viewer leaves the source file unchanged. Use the refresh button after the file changes.
+For direct changes to bones or keyframes, edit the source in Blockbench and export it again.
+
 ### Optional script library
 
 This example runs from the workspace root with Node.js 24. It reads an existing 32 x 32 PNG.

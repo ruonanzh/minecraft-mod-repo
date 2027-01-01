@@ -172,7 +172,7 @@ function pageFile(path) {
     /^src\/.+\.(?:java|json|toml)$/.test(path) ||
     /^\.preview\/(?:Behavior\.java|test-runs\/.+\.json)$/.test(path) ||
     /^\.preview\/[^/]+\.modpage\.html$/.test(path) ||
-    /\.(?:png|nbt)$/i.test(path)
+    /\.(?:png|nbt|bbmodel)$/i.test(path)
   );
 }
 

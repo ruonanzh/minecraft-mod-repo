@@ -97,9 +97,9 @@ export function project(v, cam, w, h) {
   const p = new T.Vector3(...v).project(cam);
   return [((p.x + 1) * w) / 2, ((1 - p.y) * h) / 2, -p.z];
 }
-export function render(model, cam, w, h, selected = -1, only = "", outline = 2) {
+export function render(model, cam, w, h, selected = -1, only = "", outline = 2, picking?: Int32Array) {
   const depth = new Float32Array(w * h).fill(-Infinity),
-    ids = new Int16Array(w * h).fill(-1),
+    ids = (picking ?? new Int16Array(w * h)).fill(-1),
     rgba = new Uint8ClampedArray(w * h * 4);
   const a = model.obj.geometry.attributes,
     positions = a.position.array,
@@ -131,7 +131,7 @@ export function render(model, cam, w, h, selected = -1, only = "", outline = 2) 
           q = (tex.w * v + u) * 4;
         if (tex.p[q + 3] < 128) continue;
         depth[n] = z;
-        ids[n] = mark ? k : -2;
+        ids[n] = picking || mark ? k : -2;
         for (let j = 0; j < 3; j++) rgba[4 * n + j] = tex.p[q + j] * lit;
         if (mark && only) {
           rgba[n * 4] = 0.67 * rgba[n * 4] + 84;

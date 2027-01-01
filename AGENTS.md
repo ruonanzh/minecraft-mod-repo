@@ -10,6 +10,7 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - [The documentation index](docs/INDEX.md) links to the task wiki, tool references and optional examples.
 - `editors/minecraft_recipe/` opens recipe source files in bound projects.
 - `editors/minecraft_model/` opens editable model JSON files from chat and result pages.
+- The entity viewer opens `.bbmodel` files for playback and pose comments.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `item-icon`, `block-texture` and `entity-texture` cover artwork.
 - `entity-model` covers mob shapes, bones and animations. `entity-artist` handles mob artwork, including skins.

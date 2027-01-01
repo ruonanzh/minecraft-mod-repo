@@ -23,3 +23,4 @@ function bundle(source, outfile, platform) {
 }
 bundle("model.ts", "../../vendor/minecraft-model/render.js", "node");
 bundle("app.ts", "../../editors/minecraft_model/app.js", "browser");
+bundle("entity.ts", "../../editors/minecraft_entity/app.js", "browser");

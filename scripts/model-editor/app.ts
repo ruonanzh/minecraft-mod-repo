@@ -1,4 +1,5 @@
 import { icon } from "./icons";
+import { texture, msg, sendFeedback } from "./host";
 import { resizeEdge } from "./resize";
 import { reviews } from "./review";
 import { display, sheet, reset } from "./stage";
@@ -48,9 +49,6 @@ let revision = "",
   saving = null,
   seq = 0,
   requests = new Map();
-const msg = (type, payload = {}) => {
-  parent.postMessage({ type: "editor:" + type, ...payload }, "*");
-};
 function toast(text) {
   clearTimeout(timer);
   $("toast").textContent = text;
@@ -512,8 +510,7 @@ function copyText(s) {
 }
 function feedback(body) {
   if (changed()) return toast("先保存当前模型，再发给会话");
-  const text = (filePath || name) + "\n" + body;
-  msg("sendPrompt", { text, requestId: "feedback" });
+  sendFeedback(filePath || name, body);
 }
 const review = reviews({
   get: () => ({ ids, elements: m.elements, selected, face: one ? face : "" }),
@@ -657,22 +654,6 @@ function setupPi() {
     status();
     paint();
   }
-  async function texture(id, s) {
-    const bitmap = await createImageBitmap(
-      new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))], { type: "image/png" }),
-    );
-    if (bitmap.width > 1024 || bitmap.height > 1024) {
-      bitmap.close();
-      throw Error("贴图过大");
-    }
-    const c = document.createElement("canvas");
-    c.width = bitmap.width;
-    c.height = bitmap.height;
-    const ctx = c.getContext("2d");
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    return { w: c.width, h: c.height, p: ctx.getImageData(0, 0, c.width, c.height).data };
-  }
   async function readParents(root) {
     const out = new Map();
     let next = root.parent;
@@ -739,7 +720,7 @@ function setupPi() {
       if (token.resolve) return token.resolve(d.encoding === "utf8" ? d.data : undefined);
       try {
         if (d.type === "editor:fileContent" && d.encoding === "base64") {
-          const t = await texture(token.id, d.data);
+          const t = await texture(d.data);
           if (seq === token.gen) {
             textures[token.id] = t;
             paint();

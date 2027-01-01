@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Minecraft · Motion viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <span class="badge" data-icon="cube"></span><strong id="title"></strong>
+    <button id="refresh" data-icon="reset" hidden><span data-t="refresh"></span></button>
+    <span id="status" role="status"></span>
+  </header>
+  <section id="error" hidden role="alert"></section>
+  <main hidden>
+    <section class="workspace">
+      <aside>
+        <h2><span data-t="bones"></span><small id="count"></small></h2>
+        <nav id="bones"></nav>
+      </aside>
+      <section id="screen">
+        <canvas></canvas>
+        <span id="hint" data-t="hint"></span>
+        <button id="reset" data-icon="reset"><span data-t="reset"></span></button>
+      </section>
+      <div class="transport">
+        <select id="clip"></select>
+        <button id="play" aria-pressed="false"></button>
+        <input id="time" type="range" min="0" step="0.001" value="0">
+        <output id="stamp" for="time"></output>
+      </div>
+    </section>
+    <section class="review">
+      <h2 data-t="comments"></h2>
+      <div id="notes"></div>
+      <div id="compose">
+        <div id="target"></div>
+        <textarea rows="3"></textarea>
+        <div class="actions">
+          <button id="add" data-icon="plus"><span data-t="add"></span></button>
+          <button id="send" data-icon="note"><span data-t="send"></span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -22,4 +22,6 @@ Look for the requested silhouette and movement. Check how moving parts meet and 
 `preview_model` can show one pose or a sequence. Use `out` to save the returned PNG for the player.
 An offline preview cannot confirm movement in the game.
 For custom models, include the editable `.bbmodel` and motion previews in chat and on the [result page](../mod-page/SKILL.md).
+Link the same `.bbmodel` in both places. The viewer opens that file for playback and comments.
+For a pose comment, pass the selected clip, time, bone and view to the artist with the player's request.
 For gameplay checks and delivery, follow [mod-creator](../mod-creator/SKILL.md).

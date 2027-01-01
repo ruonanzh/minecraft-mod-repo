@@ -914,7 +914,30 @@ test("preview_model and entity cards reuse a PNG without allowing writes outside
   const preview = await use("preview-model"),
     card = await use("render-art-card");
   const params = { input: "a.png", entity: "wolf" };
-  const zoom = await preview({ ...params, view: "front", focus: "HEAD" });
+  const skin = fs.readFileSync(join(mod, "a.png"));
+  const zoom = await preview({
+    ...params,
+    view: "front",
+    focus: "HEAD",
+    out: ".preview/wolf.png",
+  });
+  assert.equal(zoom.structuredContent.out, "your_mods/demo/.preview/wolf.png");
+  assert.equal(
+    fs.readFileSync(join(mod, ".preview/wolf.png")).toString("base64"),
+    zoom.structuredContent.image.data,
+  );
+  await assert.rejects(
+    preview({ ...params, out: "your_mods/demo/./a.png" }),
+    /ART_PATH/,
+  );
+  assert.deepEqual(fs.readFileSync(join(mod, "a.png")), skin);
+  const missing = await preview({
+    ...params,
+    entity: "unknown",
+    out: "absent.png",
+  });
+  assert.equal(missing.structuredContent.out, undefined);
+  assert.equal(fs.existsSync(join(mod, "absent.png")), false);
   assert.equal(zoom.content[1].data, zoom.structuredContent.image.data);
   assert.equal(
     decodePng(Buffer.from(zoom.structuredContent.image.data, "base64")).width,

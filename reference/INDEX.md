@@ -1,6 +1,6 @@
 # Worked examples
 
-Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#static-models) · [Pond Duck](#pond-duck) · [Peppermint icon](#peppermint-icon) · [Mod sources](#mod-sources)
+Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#static-models) · [Face directions](#face-directions) · [Pond Duck](#pond-duck) · [Peppermint icon](#peppermint-icon) · [Mod sources](#mod-sources)
 
 ## Buildings
 
@@ -51,6 +51,19 @@ The [block states](mint-candy-machine/src/main/resources/assets/mint_candy_machi
 The [item model](mint-candy-machine/src/main/resources/assets/mint_candy_machine/models/item/mint_candy_machine.json) reuses the geometry and sets the inventory view.
 
 For a [local preview](../docs/art/models.md#local-preview) of either model, keep its model and textures together under the same namespace in the bound mod.
+
+## Face directions
+
+[Six views](face-directions/faces.png) · [Generator](face-directions/build.mjs) · [Pixel order](../docs/entities/models.md#face-directions)
+
+Each view shows the face name and its outward axis. The white corner marks the first pixel.
+Each edge has the color of the adjacent face. The labels use `createModel` coordinates.
+The generator writes `faces.bbmodel` and `faces.png` to the chosen directory.
+For example, in a project named `pond_duck`, run this command from the workspace root.
+
+```sh
+node reference/face-directions/build.mjs your_mods/pond_duck/.preview/directions
+```
 
 ## Pond Duck
 

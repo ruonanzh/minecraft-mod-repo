@@ -172,9 +172,17 @@ test("entity drafts expose clips, links and a sampled image to the parent and ar
       getHeader: () => ({ parentSession }),
     },
   };
+  const out = "your_mods/kitchen/.preview/crane.png";
   const frames = await run(
-    { input: name, animation: "peck", frames: 4, focus: "head" },
+    { input: name, animation: "peck", frames: 4, focus: "head", out },
     artist,
+  );
+  assert.equal(frames.structuredContent.out, out);
+  assert.ok(frames.content[0].text.includes(out));
+  assert.ok(frames.content[0].text.includes("../art/crane.bbmodel"));
+  assert.equal(
+    (await readFile(join(cwd, out))).toString("base64"),
+    frames.structuredContent.image.data,
   );
   assert.deepEqual(frames.details.times, [0, 0.25, 0.5, 0.75]);
   assert.equal(frames.details.view, "perspective");
@@ -221,6 +229,46 @@ test("entity drafts expose clips, links and a sampled image to the parent and ar
   );
   await assert.rejects(run({ animation: "peck" }), /MODEL_/);
 });
+test("preview_model saves the returned PNG only on request and can replace it", async (t) => {
+  const { run, modPath, tool } = await fixture(t);
+  const out = ".preview/views/model.png";
+  const target = join(modPath, out);
+  const first = await run();
+  assert.equal(first.structuredContent.out, undefined);
+  await assert.rejects(readFile(target), { code: "ENOENT" });
+  const saved = await run({ out });
+  assert.equal(saved.structuredContent.out, "your_mods/kitchen/" + out);
+  assert.equal(tool.parameters.out.kind, "Optional");
+  assert.equal(tool.outputSchema.out.kind, "Optional");
+  assert.equal(saved.content[0].text, saved.structuredContent.message);
+  assert.equal(saved.content[1].data, first.content[1].data);
+  assert.equal(
+    (await readFile(target)).toString("base64"),
+    first.content[1].data,
+  );
+  const next = await run({ out, view: "front" });
+  assert.notEqual(next.content[1].data, saved.content[1].data);
+  assert.equal(
+    (await readFile(target)).toString("base64"),
+    next.content[1].data,
+  );
+  await assert.rejects(run({ out, focus: "absent" }), /MODEL_FOCUS/);
+  assert.equal(
+    (await readFile(target)).toString("base64"),
+    next.content[1].data,
+  );
+});
+
+test("preview_model rejects non-PNG and cross-project outputs", async (t) => {
+  const { run } = await fixture(t);
+  for (const out of [
+    "../other/test.png",
+    "your_mods/other/test.png",
+    "test.json",
+  ])
+    await assert.rejects(run({ out }), /ART_PATH: out .*NEXT:/s);
+});
+
 test("four views fit a whole block and enlarge a small model without cropping", async (t) => {
   const { run, put } = await fixture(t);
   for (const [from, to] of [

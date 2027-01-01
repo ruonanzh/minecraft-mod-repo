@@ -26,6 +26,7 @@ See [entity textures](../../docs/entities/textures.md) for skins, variants and l
 
 For custom shapes or motion, see [editable models and animations](../../docs/entities/models.md).
 In [`createModel`](../../docs/entities/models.md#face-painting), use `fill` and `faces` to paint cubes by color or pixel rows.
+The [face direction guide](../../reference/face-directions/faces.png) shows all six sides and the pixel order on each face.
 The [pond duck example](../../reference/pond_duck/art/build.mjs) includes a complete skin, bones and clips.
 Keep the editable model, its skin and its clips together.
 For revisions, use the current files and preserve unrelated player edits.

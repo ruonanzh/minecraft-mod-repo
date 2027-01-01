@@ -83,12 +83,26 @@ const model = createModel({
 - Read each face from the outside, left to right and top to bottom, before bone and cube rotations.
   Face names follow the preview cameras. A mirrored cube keeps the requested face patterns upright.
 
-| Faces | Pixels across × rows | First row |
-| --- | --- | --- |
-| `front`, `back` | X × Y | Top edge |
-| `left`, `right` | Z × Y | Top edge |
-| `top` | X × Z | Back edge |
-| `bottom` | X × Z | Front edge |
+### Face directions
+
+The [six views](../../reference/face-directions/faces.png) show the same cube from each side.
+The white corner marks the first pixel. Each colored border points to the matching face.
+The [example script](../../reference/face-directions/build.mjs) paints the labels directly on the cube.
+
+These directions use the local coordinates of an unrotated cube in `createModel`.
+The signs identify the edges with higher and lower coordinates, even if the cube is off center.
+
+| Face | Outward axis | Pixels across × rows | First to last column | First to last row |
+| --- | --- | --- | --- | --- |
+| `front` | −Z | X × Y | +X to −X | +Y to −Y |
+| `back` | +Z | X × Y | −X to +X | +Y to −Y |
+| `left` | +X | Z × Y | +Z to −Z (back to front) | +Y to −Y |
+| `right` | −X | Z × Y | −Z to +Z (front to back) | +Y to −Y |
+| `top` | +Y | X × Z | +X to −X | +Z to −Z (back to front) |
+| `bottom` | −Y | X × Z | +X to −X | −Z to +Z (front to back) |
+
+For matching markings, write the `right` face from front to back.
+Reverse each row for `left`, as in [Pond Duck](../../reference/pond_duck/art/build.mjs).
 
 Sizes are `to - from`. Painted cubes use integer sizes and UV offsets. Pivots and positions can be fractional.
 Omit `uv` to avoid overlaps. With shared offsets, later paint can change earlier faces.
@@ -101,10 +115,13 @@ Without `fill` or `faces`, the original PNG passes through unchanged.
 A given `time` selects one pose in seconds. A sequence uses the same camera and scale throughout.
 `frames` accepts 2 to 8 poses. A loop excludes its repeated endpoint. A single play includes the endpoint.
 With multiple clips, specify the exact name. `focus` matches part names.
+Set `out` to save the same PNG you receive in the result. Omit it to preview without writing a file.
+The output path can start at the bound mod or the workspace root. `result.out` gives the saved path from the workspace root.
 
 ```js
 const result = await tools.preview_model({
-  input: "art/fin.bbmodel", animation: "wave", frames: 4, view: "top", focus: "tail"
+  input: "art/fin.bbmodel", animation: "wave", frames: 4, view: "top", focus: "tail",
+  out: ".preview/wave.png"
 });
 text(result.message);
 if (result.image) image(result.image);

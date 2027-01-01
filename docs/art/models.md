@@ -23,7 +23,9 @@ A crop can shift at a texture boundary. The editor stops a resize that needs mor
 
 ## Local preview
 
-`preview_model` returns a PNG in memory. The default sheet shows perspective, front, side and rear oblique views.
+`preview_model` returns a PNG in memory. Set `out` to save the same image, for example `out: ".preview/model.png"`.
+The path can start at the bound mod or the workspace root. The saved path appears in `result.out`.
+The default sheet shows perspective, front, side and rear oblique views.
 A single view can show the underside. Both the tool and CLI return chat and result page links to the model JSON.
 The optional `focus` parameter matches part of an element's `name` without regard to case.
 Each view centers all matches together and shows nearby geometry. Other parts can still obscure the selection.

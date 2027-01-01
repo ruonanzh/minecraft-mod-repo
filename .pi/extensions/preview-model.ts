@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { readFile } from "node:fs/promises";
-import { artDirectory, artFiles } from "../lib/art.ts";
+import { artDirectory, artFiles, replaceArt } from "../lib/art.ts";
 import { entityModel } from "../lib/entity-model.ts";
 import { renderEntityModel } from "../lib/entity-geometry.ts";
 import { decodePng } from "../lib/png.ts";
@@ -13,18 +13,25 @@ export default function (pi: ExtensionAPI) {
     name: "preview_model",
     label: "Preview model",
     description:
-      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Preview a Blockbench entity model at rest, at a time in seconds or across one animation. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
+      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Preview a Blockbench entity model at rest, at a time in seconds or across one animation. Show four views or a single view, including the bottom. Set out to save the same PNG that the tool returns. Use focus to center and enlarge matching parts.",
     promptSnippet:
       "Render a model JSON, a PNG on a vanilla entity model or an animated .bbmodel. Return source links for editable models.",
     promptGuidelines: [
       "`preview_model` defaults to four views for one pose. In Code Mode, use text(result.message) and, when present, image(result.image).",
       "For `preview_model` with a .bbmodel, omit animation to see the rest pose and clip names. Choose time for one pose or frames for a sequence.",
+      "For `preview_model`, use `out` to save a preview for reuse. The image stays in the result.",
     ],
     parameters: Type.Object({
       input: Type.String({
         description:
           "Model JSON, .bbmodel or, with entity, PNG path relative to the bound mod or workspace root.",
       }),
+      out: Type.Optional(
+        Type.String({
+          description:
+            "Optional. PNG path relative to the bound mod or workspace root.",
+        }),
+      ),
       entity: Type.Optional(
         Type.String({
           description:
@@ -68,6 +75,7 @@ export default function (pi: ExtensionAPI) {
     }),
     outputSchema: Type.Object({
       message: Type.String(),
+      out: Type.Optional(Type.String()),
       image: Type.Optional(
         Type.Object({
           type: Type.Literal("image"),
@@ -77,6 +85,7 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, p, signal, _u, ctx) {
+      let sourceTexture: string | undefined;
       const preview = async () => {
         if (p.entity === undefined) {
           const { workspace, mod } = await artDirectory(
@@ -100,6 +109,7 @@ export default function (pi: ExtensionAPI) {
             return { bytes, input: files.display(file) };
           },
         );
+        sourceTexture = input;
         const model = await entityModel(files.workspace, p.entity, signal);
         if (model.status !== "PASS")
           return { details: model, message: model.message };
@@ -116,7 +126,21 @@ export default function (pi: ExtensionAPI) {
           (p.focus ? " focus=" + p.focus : "");
         return { png, details, message };
       };
-      const { png, details, message } = await preview();
+      const { png, details, message: summary } = await preview();
+      let out: string | undefined;
+      if (png && p.out !== undefined) {
+        const files = await artFiles(ctx);
+        out = await files.access("out", p.out, async (target) => {
+          const name = files.display(target);
+          if (name.toLowerCase() === sourceTexture?.toLowerCase())
+            throw Error(
+              "ART_PATH: Choose an output PNG different from the input texture.",
+            );
+          await replaceArt(target, png);
+          return name;
+        });
+      }
+      const message = out ? summary + "\nSaved PNG: " + out : summary;
       const image = png && {
         type: "image" as const,
         data: png.toString("base64"),
@@ -127,8 +151,12 @@ export default function (pi: ExtensionAPI) {
           { type: "text" as const, text: message },
           ...(image ? [image] : []),
         ],
-        structuredContent: { message, ...(image ? { image } : {}) },
-        details,
+        structuredContent: {
+          message,
+          ...(image ? { image } : {}),
+          ...(out ? { out } : {}),
+        },
+        details: out ? { ...details, out } : details,
       };
     },
   });

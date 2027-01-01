@@ -5,7 +5,7 @@ description: "Use for mob, pet or NPC shapes, bones, motion and revisions to edi
 
 # Entity models and motion
 
-Give `entity-artist` the requested appearance, movement and shared resource IDs.
+Briefly describe the requested appearance and movement to `entity-artist`. Include confirmed choices and shared resource IDs.
 Keep the skin, model and motion with the same artist. Let the artist choose how to make and preview them.
 Prefer existing models, bones and animations when they fit the request.
 For skin changes on an existing body, see [entity textures](../entity-texture/SKILL.md).
@@ -19,6 +19,7 @@ Keep gameplay and registration separate from the exported model.
 ## Review and delivery
 
 Look for the requested silhouette and movement. Check how moving parts meet and where the feet touch the ground.
-`preview_model` can show one pose or a sequence. An offline preview cannot confirm movement in the game.
+`preview_model` can show one pose or a sequence. Use `out` to save the returned PNG for the player.
+An offline preview cannot confirm movement in the game.
 For custom models, include the editable `.bbmodel` and motion previews in chat and on the [result page](../mod-page/SKILL.md).
 For gameplay checks and delivery, follow [mod-creator](../mod-creator/SKILL.md).

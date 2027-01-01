@@ -1,5 +1,7 @@
 import { icon } from "./icons";
-import { texture, msg } from "./host";
+import { locale, t } from "./locale";
+import { translateStatic } from "./static-labels";
+import { texture, msg, hostError } from "./host";
 import { resizeEdge } from "./resize";
 import { reviews } from "./review";
 import { display, sheet, reset } from "./stage";
@@ -17,8 +19,15 @@ const $ = (id) => document.getElementById(id),
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#39;");
-const title = (e, i) => String(e.name || "部件 " + (i + 1));
-const dirs = { north: "北面", east: "东面", south: "南面", west: "西面", up: "顶面", down: "底面" };
+const title = (e, i) => String(e.name || t("部件 ", "部件 ", "Part ") + (i + 1));
+const directions = () => ({
+  north: t("北面", "北面", "North"),
+  east: t("东面", "東面", "East"),
+  south: t("南面", "南面", "South"),
+  west: t("西面", "西面", "West"),
+  up: t("顶面", "頂面", "Top"),
+  down: t("底面", "底面", "Bottom"),
+});
 const clone = structuredClone,
   encode = JSON.stringify,
   round = (n) => Math.round(n * 10000) / 10000;
@@ -46,6 +55,8 @@ let revision = "",
   writable = false,
   reading = false,
   conflict = false,
+  saved = false,
+  loadError = "",
   saving = null,
   seq = 0,
   requests = new Map();
@@ -60,16 +71,29 @@ function status() {
   $("filename").textContent = name;
   $("undo").disabled = !history.length;
   $("redo").disabled = !future.length;
-  $("state").textContent = conflict ? "文件已变动" : saving ? "正在保存" : changed() ? "未保存" : "已载入";
+  $("state").textContent = conflict
+    ? t("文件已变动", "檔案已變更", "File changed")
+    : saving
+      ? t("正在保存", "正在儲存", "Saving")
+      : changed()
+        ? t("未保存", "尚未儲存", "Unsaved")
+        : saved
+          ? t("已保存", "已儲存", "Saved")
+          : t("已载入", "已載入", "Loaded");
   $("state").classList.toggle("dirty", changed());
   $("save").disabled = !doc || !writable || !!saving || conflict || reading;
   $("menuDelete").disabled = m.elements.length < 2;
-  $("inherit").textContent = (doc.elements ? "" : "继承父模型　·　") + m.elements.length + " 个部件";
+  const n = m.elements.length;
+  $("inherit").textContent =
+    (doc.elements ? "" : t("继承父模型　·　", "繼承父模型　·　", "Inherited model · ")) +
+    n +
+    t(" 个部件", " 個部件", n === 1 ? " part" : " parts");
   msg("dirty", { dirty: changed() });
 }
 function load(json, filename) {
   const parsed = resolve(json);
   doc = json;
+  saved = false;
   m = parsed;
   original = clone(json);
   name = filename;
@@ -103,21 +127,53 @@ function paint() {
   const state = selected < 0 ? "none" : one ? "face" : "part";
   document.body.dataset.selection = state;
   const hints = {
-    none: "左拖旋转 · 滚轮缩放视图 · 单击选面 · Alt + 单击选部件",
-    face: "滚轮拉伸 · Shift + 滚轮缩放视图 · Shift + 左拖移动 · Esc 取消",
-    part: "Shift + 左拖移动 · 滚轮缩放视图 · 右键菜单 · Esc 取消",
+    none: t(
+      "左拖旋转 · 滚轮缩放视图 · 单击选面 · Alt + 单击选部件",
+      "拖曳旋轉 · 滾輪縮放 · 點選面 · Alt + 點選部件",
+      "Drag to rotate · Scroll to zoom · Click a face · Alt + click a part",
+    ),
+    face: t(
+      "滚轮拉伸 · Shift + 滚轮缩放视图 · Shift + 左拖移动 · Esc 取消",
+      "滾輪拉伸 · Shift + 滾輪縮放 · Shift + 拖曳移動 · Esc 取消",
+      "Scroll to resize · Shift + scroll to zoom · Shift + drag to move · Esc to clear",
+    ),
+    part: t(
+      "Shift + 左拖移动 · 滚轮缩放视图 · 右键菜单 · Esc 取消",
+      "Shift + 拖曳移動 · 滾輪縮放 · 右鍵選單 · Esc 取消",
+      "Shift + drag to move · Scroll to zoom · Right-click for options · Esc to clear",
+    ),
   };
-  $("hint").textContent = compare ? "原稿预览 · 左拖旋转 · 滚轮缩放视图" : hints[state];
+  $("hint").textContent = compare
+    ? t(
+        "原稿预览 · 左拖旋转 · 滚轮缩放视图",
+        "預覽原稿 · 拖曳旋轉 · 滾輪縮放",
+        "Original · Drag to rotate · Scroll to zoom",
+      )
+    : hints[state];
   $("before").classList.toggle("active", compare);
-  $("before").textContent = compare ? "返回编辑" : "对比原稿";
+  $("before").lastChild.textContent = compare
+    ? t("返回编辑", "返回編輯", "Back to editing")
+    : t("对比原稿", "比較原稿", "Compare");
   const warning = conflict
-    ? "原文件已变动。当前修改仍在，请先复制 JSON。"
+    ? t(
+        "原文件已变动。当前修改仍在，请先复制 JSON。",
+        "原始檔已變更。目前的修改仍在，請先複製 JSON。",
+        "The file has changed. Copy the JSON to keep your edits.",
+      )
     : compare
-      ? "正在查看原稿"
+      ? t("正在查看原稿", "正在檢視原稿", "Viewing original")
       : miss.size
-        ? "缺少 " + miss.size + " 张贴图，已用粉黑格标记"
+        ? t(
+            `缺少 ${miss.size} 张贴图，已用粉黑格标记`,
+            `缺少 ${miss.size} 張貼圖，已用粉黑格標記`,
+            `Missing textures marked in pink and black · ${miss.size}`,
+          )
         : hidden.size
-          ? "已隐藏 " + hidden.size + " 个部件"
+          ? t(
+              `已隐藏 ${hidden.size} 个部件`,
+              `已隱藏 ${hidden.size} 個部件`,
+              `Hidden parts · ${hidden.size}`,
+            )
           : "";
   $("warn").hidden = !warning;
   $("warn").textContent = warning;
@@ -143,11 +199,16 @@ function list(scroll = false) {
       esc(label) +
       '</span></button><button data-hide="' +
       i +
-      '" title="切换可见性">' +
+      '" title="' +
+      (hidden.has(i)
+        ? t("显示部件", "顯示部件", "Show part")
+        : t("隐藏部件", "隱藏部件", "Hide part")) +
+      '">' +
       icon(hidden.has(i) ? "off" : "eye") +
       "</button></div>";
   });
-  $("parts").innerHTML = s || '<p class="fine">没有匹配部件</p>';
+  $("parts").innerHTML =
+    s || '<p class="fine">' + t("没有匹配部件", "找不到符合的部件", "No matching parts") + "</p>";
   $("count").textContent = m.elements.length;
   review.refresh();
   if (scroll) {
@@ -228,7 +289,8 @@ function change(fn, own = true, resizeBase = null) {
     if (Number.isInteger(k)) {
       if (!own) ids = [...initialIds];
       else if (resolved.elements.length > ids.length) ids = [...ids, nextId++];
-      else if (resolved.elements.length < ids.length) ids = ids.filter((_, index) => index !== selected);
+      else if (resolved.elements.length < ids.length)
+        ids = ids.filter((_, index) => index !== selected);
       selected = k;
       hidden.clear();
       one = false;
@@ -255,7 +317,13 @@ const options = (pairs, value) =>
   pairs
     .map(
       ([k, s]) =>
-        '<option value="' + esc(k) + '" ' + (k === value ? "selected" : "") + ">" + esc(s) + "</option>",
+        '<option value="' +
+        esc(k) +
+        '" ' +
+        (k === value ? "selected" : "") +
+        ">" +
+        esc(s) +
+        "</option>",
     )
     .join("");
 const fields = (key, a) =>
@@ -266,7 +334,7 @@ const fields = (key, a) =>
         "<label><i>" +
         "XYZ"[j] +
         '</i><input type="number" aria-label="' +
-        key +
+        (key === "pos" ? t("位置", "位置", "Position") : t("尺寸", "尺寸", "Size")) +
         " " +
         "XYZ"[j] +
         '" id="' +
@@ -282,7 +350,11 @@ function panel() {
   const none = selected < 0;
   $("copy").disabled = none;
   review.selection();
-  $("propertyTitle").textContent = none ? "模型概览" : one ? "选中的面" : "部件属性";
+  $("propertyTitle").textContent = none
+    ? t("模型概览", "模型概覽", "Model overview")
+    : one
+      ? t("选中的面", "選取的面", "Selected face")
+      : t("部件属性", "部件屬性", "Part properties");
   if (none) {
     $("details").innerHTML = $("emptyPanel").innerHTML;
     $("details").querySelector("i").innerHTML = icon("cube");
@@ -295,6 +367,7 @@ function panel() {
   const e = m.elements[selected],
     size = e.to.map((v, j) => v - e.from[j]),
     r = e.rotation,
+    dirs = directions(),
     dirsHere = Object.entries(dirs).filter(([d]) => e.faces[d]);
   const variables = textureVariables(doc.textures, m.textures),
     ref = e.faces[face].texture;
@@ -309,38 +382,78 @@ function panel() {
     "</span></div>" +
     (one ? '<b class="sideLabel">' + dirs[face] + " " + plane[face][2] + "</b>" : "") +
     "</div>" +
-    (one ? '<div class="faceHint">滚轮拉伸此面 · Shift + 滚轮缩放视图</div>' : "") +
-    '<div class="group"><div class="sectionLabel">位置<span class="spacer"></span><label class="snapLabel">吸附<select id="snap" aria-label="移动和拉伸吸附步长" title="每次移动或拉伸的距离">' +
+    (one
+      ? '<div class="faceHint">' +
+        t(
+          "滚轮拉伸此面 · Shift + 滚轮缩放视图",
+          "滾輪拉伸此面 · Shift + 滾輪縮放",
+          "Scroll to resize · Shift + scroll to zoom",
+        ) +
+        "</div>"
+      : "") +
+    '<div class="group"><div class="sectionLabel">' +
+    t("位置", "位置", "Position") +
+    '<span class="spacer"></span><label class="snapLabel">' +
+    t("吸附", "吸附", "Snap") +
+    '<select id="snap" aria-label="' +
+    t("移动和拉伸吸附步长", "移動和拉伸的吸附間距", "Snap step for moving and resizing") +
+    '" title="' +
+    t("每次移动或拉伸的距离", "每次移動或拉伸的距離", "Distance per step") +
+    '">' +
     options(
       [0.125, 0.25, 0.5, 1].map((n) => [n, String(n)]),
       snap,
     ) +
     "</select></label></div>" +
     fields("pos", e.from) +
-    '<div class="sectionLabel">尺寸<span class="spacer"></span><small title="改变尺寸时同步调整 UV，保持纹理像素的大小">保持像素密度</small></div>' +
+    '<div class="sectionLabel">' +
+    t("尺寸", "尺寸", "Size") +
+    '<span class="spacer"></span><small title="' +
+    t(
+      "改变尺寸时同步调整 UV，保持纹理像素的大小",
+      "調整尺寸時同步調整 UV，維持紋理像素大小",
+      "Resizing updates UVs to keep texture pixels the same size",
+    ) +
+    '">' +
+    t("保持像素密度", "維持像素密度", "Keep pixel size") +
+    "</small></div>" +
     fields("size", size) +
-    '<div class="sectionLabel">旋转</div><div class="rot"><select id="axisSelect" aria-label="旋转轴">' +
+    '<div class="sectionLabel">' +
+    t("旋转", "旋轉", "Rotation") +
+    '</div><div class="rot"><select id="axisSelect" aria-label="' +
+    t("旋转轴", "旋轉軸", "Rotation axis") +
+    '">' +
     options(
-      ["x", "y", "z"].map((d) => [d, d.toUpperCase() + " 轴"]),
+      ["x", "y", "z"].map((d) => [d, d.toUpperCase() + t(" 轴", " 軸", " axis")]),
       r?.axis || "y",
     ) +
-    '</select><select aria-label="旋转角度" id="angle">' +
+    '</select><select aria-label="' +
+    t("旋转角度", "旋轉角度", "Rotation angle") +
+    '" id="angle">' +
     options(
       ANGLES.map((a) => [a, a + "°"]),
       r?.angle || 0,
     ) +
     "</select></div></div>" +
-    '<div class="group" id="surface"><div class="sectionLabel">贴图<span class="spacer"></span><small>' +
-    esc(current || "多个材质") +
+    '<div class="group" id="surface"><div class="sectionLabel">' +
+    t("贴图", "貼圖", "Texture") +
+    '<span class="spacer"></span><small>' +
+    esc(current || t("多个材质", "多個材質", "Mixed")) +
     '</small></div><div class="seg"><button id="all" class="' +
     (!one ? "active" : "") +
-    '">整个部件</button><button id="one" class="' +
+    '">' +
+    t("整个部件", "整個部件", "Whole part") +
+    '</button><button id="one" class="' +
     (one ? "active" : "") +
-    '">仅选中面</button></div>' +
+    '">' +
+    t("仅选中面", "只限選取面", "This face") +
+    "</button></div>" +
     (one
-      ? '<select id="direction" aria-label="选中的面">' +
+      ? '<select id="direction" aria-label="' +
+        t("选中的面", "選取的面", "Selected face") +
+        '">' +
         options(
-          dirsHere.map(([d, s]) => [d, s + " · " + d]),
+          dirsHere.map(([d, s]) => [d, locale() === "en-US" ? s : s + " · " + d]),
           face,
         ) +
         "</select>"
@@ -352,14 +465,14 @@ function panel() {
           '<button data-mat="' +
           esc(v) +
           '" title="' +
-          esc(m.textures[v]) +
+          esc(v + " · " + m.textures[v]) +
           '" class="' +
           (current === "#" + v ? "active" : "") +
           '"><canvas id="sw' +
           i +
-          '"></canvas>' +
+          '"></canvas><span>' +
           esc(v) +
-          "</button>",
+          "</span></button>",
       )
       .join("") +
     "</div></div>";
@@ -391,7 +504,11 @@ function panel() {
       angle = +$("angle").value;
     if (!angle && !r) return;
     change((p) => {
-      p.rotation = { ...(p.rotation ?? { origin: e.from.map((v, j) => v + size[j] / 2) }), axis, angle };
+      p.rotation = {
+        ...(p.rotation ?? { origin: e.from.map((v, j) => v + size[j] / 2) }),
+        axis,
+        angle,
+      };
     });
   }
   $("axisSelect").onchange = rotate;
@@ -415,7 +532,9 @@ function panel() {
     if (tex) {
       can.width = tex.w;
       can.height = tex.h;
-      can.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(tex.p), tex.w, tex.h), 0, 0);
+      can
+        .getContext("2d")
+        .putImageData(new ImageData(new Uint8ClampedArray(tex.p), tex.w, tex.h), 0, 0);
     }
     can.parentNode.onclick = () =>
       change((p) => {
@@ -475,7 +594,12 @@ $("reset").onclick = () => {
   change((e, d) => {
     for (let k of Object.keys(d)) delete d[k];
     for (let [k, v] of Object.entries(clone(original)))
-      Object.defineProperty(d, k, { value: v, writable: true, enumerable: true, configurable: true });
+      Object.defineProperty(d, k, {
+        value: v,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     return 0;
   }, false);
   hidden.clear();
@@ -497,19 +621,19 @@ function copyText(s) {
     ta.select();
     const ok = document.execCommand("copy");
     ta.remove();
-    if (ok) toast("已复制");
-    else window.prompt("请复制内容", s);
+    if (ok) toast(t("已复制", "已複製", "Copied"));
+    else window.prompt(t("请复制内容", "請複製內容", "Copy this text"), s);
   };
   if (navigator.clipboard?.writeText)
     navigator.clipboard
       .writeText(s)
-      .then(() => toast("已复制"))
+      .then(() => toast(t("已复制", "已複製", "Copied")))
       .catch(fallback);
   else fallback();
 }
 const review = reviews({
   get: () => ({ ids, elements: m.elements, selected, face: one ? face : "" }),
-  dirs,
+  directions,
   choose,
   title,
   remove: removePart,
@@ -517,7 +641,13 @@ const review = reviews({
   path: () => filePath || name,
   canSend() {
     if (!changed()) return true;
-    toast("先保存当前模型，再发给会话");
+    toast(
+      t(
+        "先保存当前模型，再发给会话",
+        "請先儲存目前的模型，再傳送至對話",
+        "Save the model before sending feedback",
+      ),
+    );
     return false;
   },
 });
@@ -577,7 +707,8 @@ function startMove(i) {
       const translate = (xyz) =>
         xyz.map((v, j) => (last[j] === 0 ? v : Math.round((v + last[j]) * 1e10) / 1e10));
       moved = { ...source, from: translate(source.from), to: translate(source.to) };
-      if (source.rotation) moved.rotation = { ...source.rotation, origin: translate(source.rotation.origin) };
+      if (source.rotation)
+        moved.rotation = { ...source.rotation, origin: translate(source.rotation.origin) };
       let ghost = { ...m, elements: m.elements.map((p, j) => (j === i ? moved : p)) };
       display(ghost, textures, hidden, i, one ? face : "", gestures);
       moved.from.forEach((v, j) => {
@@ -596,16 +727,20 @@ function startMove(i) {
     },
   };
 }
-$("views").onclick = () => {
-  if (!doc) return;
+function showSheet(dialog) {
   const canvas = sheet();
-  const dialog = document.createElement("dialog");
   canvas.style.width = "100%";
-  dialog.append(canvas);
+  dialog.replaceChildren(canvas);
   const b = document.createElement("button");
-  b.textContent = "关闭";
+  b.textContent = t("关闭", "關閉", "Close");
   b.onclick = () => dialog.close();
   dialog.append(b);
+}
+$("views").onclick = () => {
+  if (!doc) return;
+  const dialog = document.createElement("dialog");
+  dialog.id = "fourViews";
+  showSheet(dialog);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
@@ -672,16 +807,24 @@ function setupPi() {
     return out;
   }
   function readTexture(id, token) {
-    if (typeof id !== "string" || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id) || id.includes("..")) return;
+    if (typeof id !== "string" || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id) || id.includes(".."))
+      return;
     const [ns, path] = id.split(":");
     const requestId = "tex" + seq + "_" + requests.size;
     requests.set(requestId, token);
-    msg("readFile", { requestId, path: "src/main/resources/assets/" + ns + "/textures/" + path + ".png" });
+    msg("readFile", {
+      requestId,
+      path: "src/main/resources/assets/" + ns + "/textures/" + path + ".png",
+    });
+  }
+  function itemTitle() {
+    $("flatItem").querySelector("strong").textContent =
+      filePath.split(/[\\/]/).at(-1) + " · " + t("只读", "唯讀", "Read only");
   }
   function showItem(data) {
     const view = $("flatItem");
     view.hidden = false;
-    view.querySelector("strong").textContent = filePath.split(/[\\/]/).at(-1) + " · 只读";
+    itemTitle();
     view.querySelector("pre").textContent = encode(data, null, 2);
     $("save").disabled = true;
     const img = view.querySelector("img");
@@ -701,6 +844,41 @@ function setupPi() {
     }
     paint();
     panel();
+  }
+  function showLoadError() {
+    $("state").textContent = t("不能打开", "無法開啟", "Cannot open");
+    $("warn").hidden = false;
+    $("warn").textContent =
+      t(
+        "请检查当前模型的静态部件和父模型。",
+        "請檢查目前模型的靜態部件和父模型。",
+        "Check this model's parts and parent model. ",
+      ) + loadError;
+    $("save").disabled = true;
+  }
+  function language(value) {
+    const lang = locale(value);
+    document.documentElement.lang = lang;
+    translateStatic(lang);
+    $("save").querySelector("span").textContent = writable
+      ? t("保存", "儲存", "Save")
+      : t("只读", "唯讀", "Read only");
+    review.language();
+    if (!$("flatItem").hidden) itemTitle();
+    else if (doc) {
+      const focused = document.activeElement;
+      const field = focused?.matches('#details input[type="number"]') ? focused : null;
+      list();
+      panel();
+      if (field && $(field.id)) {
+        $(field.id).value = field.value;
+        $(field.id).focus({ preventScroll: true });
+      }
+      paint();
+      status();
+    }
+    if (loadError) showLoadError();
+    if ($("fourViews")) showSheet($("fourViews"));
   }
   window.addEventListener("message", async (ev) => {
     if (ev.source !== parent) return;
@@ -727,16 +905,18 @@ function setupPi() {
           }
         }
       } catch {
-        toast("未读取贴图 " + token.id);
+        toast(t("未读取贴图 ", "未讀取貼圖 ", "Could not read texture ") + token.id);
       }
       return;
     }
     if (d.type === "editor:init") {
       writable = !!d.writable;
       review.enable(writable);
-      $("save").querySelector("span").textContent = writable ? "保存" : "只读";
       filePath = d.file.path;
+      language(d.language);
       if (!doc && !reading) read();
+    } else if (d.type === "editor:theme") {
+      if (d.language && locale(d.language) !== document.documentElement.lang) language(d.language);
     } else if (d.type === "editor:fileContent" && d.requestId === "read") {
       reading = false;
       if (changed()) {
@@ -750,6 +930,7 @@ function setupPi() {
           return;
         }
         const data = JSON.parse(d.data);
+        loadError = "";
         if (!data.elements && /^(?:minecraft:)?item\/(?:generated|handheld)$/.test(data.parent)) {
           revision = d.revision;
           return showItem(data);
@@ -767,23 +948,21 @@ function setupPi() {
         for (let id of ["left", "right", "stage"]) $(id).inert = false;
       } catch (e) {
         reading = false;
-        $("state").textContent = "不能打开";
-        $("warn").hidden = false;
-        $("warn").textContent = "请检查当前模型的静态部件和父模型。" + e.message;
-        $("save").disabled = true;
+        loadError = e.message;
+        showLoadError();
       }
     } else if (d.type === "editor:saved") {
       revision = d.revision;
       baseline = saving;
       saving = null;
+      saved = true;
       status();
-      $("state").textContent = changed() ? "未保存" : "已保存";
-      toast("模型已保存");
+      toast(t("模型已保存", "已儲存模型", "Model saved"));
     } else if (d.type === "editor:fileChanged") {
       if (!saving && !reading) read();
     } else if (d.type === "editor:sent" && d.requestId === "feedback") {
       review.finish(true);
-      toast("已发送到会话");
+      toast(t("已发送到会话", "已傳送至對話", "Sent to chat"));
     } else if (d.type === "editor:error") {
       if (d.requestId === "feedback") review.finish(false);
       if (d.requestId === "read") reading = false;
@@ -792,7 +971,7 @@ function setupPi() {
         if (d.code === "CONFLICT") warn();
         else status();
       }
-      toast(d.message || d.code);
+      toast(hostError(d));
     }
   });
 }

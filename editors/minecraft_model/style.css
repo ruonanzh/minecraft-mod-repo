@@ -516,6 +516,12 @@ button.active {
   min-width: 0;
   overflow: hidden;
 }
+.swatches button span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .swatches button.active {
   border-color: var(--g);
   box-shadow: inset 0 0 0 1px var(--g);

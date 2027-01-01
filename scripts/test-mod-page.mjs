@@ -59,7 +59,7 @@ const elements = new Map();
 const callbacks = new Map();
 const outgoing = [];
 const documentElement = { lang: "zh-CN", style: { setProperty() {} } };
-const host = runInNewContext(`${translations}\n${editor}\n({ say, renderCount, get comments() { return comments; }, locales, messages })`, {
+const host = runInNewContext(`${translations}\n${editor}\n({ say, renderCount, get comments() { return comments; }, locales, messages, cardMessages })`, {
   document: {
     documentElement,
     body: { dataset: {} },
@@ -96,7 +96,7 @@ const host = runInNewContext(`${translations}\n${editor}\n({ say, renderCount, g
 });
 
 assert.deepEqual([...host.locales].sort(), ["en-US", "zh-CN", "zh-TW"]);
-for (const [key, row] of Object.entries(host.messages)) {
+for (const [key, row] of [...Object.entries(host.messages), ...Object.entries(host.cardMessages)]) {
   assert.equal(row.length, 3, `all locales translate ${key}`);
   assert.ok(row.every((text) => typeof text === "string" && text.length), `translations have text for ${key}`);
 }

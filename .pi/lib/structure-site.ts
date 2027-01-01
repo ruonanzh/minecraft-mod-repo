@@ -67,68 +67,14 @@ export function siteText({ site, stats }: Placement) {
   );
 }
 
-export function siteMarkup(site: Site, lang?: string) {
-  const [
-    compare,
-    move,
-    turn,
-    down,
-    up,
-    changes,
-    filled,
-    entities,
-    outside,
-    note,
-    tip,
-  ] =
-    lang === "zh-CN"
-      ? [
-          "原地形",
-          "移动建筑",
-          "旋转 90°",
-          "降低",
-          "升高",
-          "替换",
-          "填入空气格",
-          "涉及方块实体",
-          "选区外",
-          "保存只记录选址，不改存档。仅统计选区内的直接变化。",
-          "开启移动后拖动建筑，按整格移动。",
-        ]
-      : lang === "zh-TW"
-        ? [
-            "原地形",
-            "移動建築",
-            "旋轉 90°",
-            "降低",
-            "升高",
-            "替換",
-            "填入空氣格",
-            "涉及方塊實體",
-            "選區外",
-            "儲存只記錄選址，不改存檔。僅統計選區內的直接變化。",
-            "開啟移動後拖動建築，按整格移動。",
-          ]
-        : [
-            "Original terrain",
-            "Move building",
-            "Turn 90°",
-            "Lower",
-            "Raise",
-            "Replaced",
-            "Filled air",
-            "Block entities",
-            "Outside",
-            "Save records this site only. Counts cover direct changes inside the snapshot.",
-            "Enable Move building to drag in whole blocks.",
-          ];
-  const button = (id: string, label: string, toggle = false) =>
+export function siteMarkup(site: Site, labels: Record<string, string>) {
+  const button = (id: string, toggle = false) =>
     '<button type="button" data-view="' +
     id +
     '"' +
     (toggle ? ' aria-pressed="false"' : "") +
     ">" +
-    label +
+    labels[id] +
     "</button>";
   const coords = ["X", "Y", "Z"]
     .map(
@@ -142,15 +88,10 @@ export function siteMarkup(site: Site, lang?: string) {
         '"></label>',
     )
     .join("");
-  const stats = [
-    ["replaced", changes],
-    ["filled", filled],
-    ["containers", entities],
-    ["outside", outside],
-  ]
+  const stats = ["replaced", "filled", "containers", "outside"]
     .map(
-      ([id, label]) =>
-        "<span>" + label + ' <b data-count="' + id + '"></b></span>',
+      (id) =>
+        "<span>" + labels[id] + ' <b data-count="' + id + '"></b></span>',
     )
     .join("");
   return [
@@ -161,23 +102,21 @@ export function siteMarkup(site: Site, lang?: string) {
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;") +
       "</small><div>" +
-      button("compare", compare, true) +
-      button("move", move, true) +
-      button("turn", turn) +
+      button("compare", true) +
+      button("move", true) +
+      button("turn") +
       '<input type="hidden" name="siteRotation" value="' +
       site.rotation +
       '"><output></output></div>',
     "<div>" +
       coords +
-      button("down", "− " + down) +
-      button("up", "+ " + up) +
+      button("down") +
+      button("up") +
       "</div>",
     "<div>" +
       stats +
       "</div><small data-materials></small><small>" +
-      tip +
-      " " +
-      note +
+      labels.siteHint +
       "</small></div>",
   ].join("");
 }

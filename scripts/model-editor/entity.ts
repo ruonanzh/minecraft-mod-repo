@@ -1,11 +1,13 @@
 import { Box3, Vector3 } from "three";
 import { readModel, entityMesh, samplePose, type Texture } from "../../tools/entity-model/pose.ts";
 import { camera, render, scene } from "./model";
-import { msg, texture } from "./host";
+import { msg, texture, hostError } from "./host";
 import { annotations } from "./annotations";
+import { locale } from "./locale";
 
 const labels = {
   "zh-CN": {
+    viewer: "生物动画预览",
     bones: "身体部位",
     hint: "拖动旋转 · 滚轮缩放 · 点击选部位",
     reset: "复位",
@@ -23,6 +25,7 @@ const labels = {
     failed: "无法打开模型",
   },
   "zh-TW": {
+    viewer: "生物動畫預覽",
     bones: "身體部位",
     hint: "拖曳旋轉 · 滾輪縮放 · 點選部位",
     reset: "重設",
@@ -40,6 +43,7 @@ const labels = {
     failed: "無法開啟模型",
   },
   "en-US": {
+    viewer: "Motion viewer",
     bones: "Body parts",
     hint: "Drag to rotate · Scroll to zoom · Click a part",
     reset: "Reset",
@@ -81,52 +85,21 @@ let fit = 1,
 const boneIds = new Map<string, number>();
 const buttons = () => document.querySelectorAll<HTMLButtonElement>("[data-bone]");
 
-// These names are for display. Model IDs stay intact for selection and feedback.
-const actions = {
-  idle: ["待机", "待機"],
-  walk: ["行走", "行走"],
-  run: ["奔跑", "奔跑"],
-  pet: ["抚摸", "撫摸"],
-  jump: ["跳跃", "跳躍"],
-  sit: ["坐下", "坐下"],
-  swim: ["游泳", "游泳"],
-  fly: ["飞行", "飛行"],
-  attack: ["攻击", "攻擊"],
-};
-const parts = {
-  body: ["身体", "身體"],
-  head: ["头部", "頭部"],
-  tail: ["尾巴", "尾巴"],
-  tail_tip: ["尾尖", "尾尖"],
-  bell: ["铃铛", "鈴鐺"],
-  left_leg: ["左腿", "左腿"],
-  right_leg: ["右腿", "右腿"],
-  front_left: ["左前腿", "左前腿"],
-  front_right: ["右前腿", "右前腿"],
-  back_left: ["左后腿", "左後腿"],
-  back_right: ["右后腿", "右後腿"],
-  ear_left: ["左耳", "左耳"],
-  ear_right: ["右耳", "右耳"],
-};
-function displayName(names: Record<string, string[]>, id: string) {
-  if (lang === labels["en-US"] || !Object.hasOwn(names, id)) return id;
-  return names[id][lang === labels["zh-TW"] ? 1 : 0];
+let notice = () => "";
+function status(text: () => string) {
+  notice = text;
+  $("status").textContent = notice();
 }
-function showNames() {
-  for (const option of select.options) {
-    option.text = option.value ? displayName(actions, option.value) : lang.rest;
-    option.title = option.value;
-  }
-  for (const b of buttons()) {
-    b.title = b.dataset.bone!;
-    b.textContent = displayName(parts, b.title);
-  }
-}
-
+let loadError = () => "";
 function language(d) {
-  lang = labels[d.language] ?? lang;
-  document.documentElement.dataset.theme = d.theme ?? "light";
-  if (d.language) document.documentElement.lang = d.language;
+  const language = locale(d.language);
+  document.documentElement.lang = language;
+  lang = labels[language];
+  if (d.theme) document.documentElement.dataset.theme = d.theme;
+  document.title = "Minecraft · " + lang.viewer;
+  canvas.setAttribute("aria-label", lang.viewer);
+  $("status").textContent = notice();
+  if (!$("error").hidden) $("error").textContent = lang.failed + " · " + loadError();
   document
     .querySelectorAll<HTMLElement>("[data-t]")
     .forEach((el) => (el.textContent = lang[el.dataset.t!]));
@@ -134,7 +107,7 @@ function language(d) {
   time.setAttribute("aria-label", lang.time);
   review.language();
   if (model) {
-    showNames();
+    select.options[0].text = lang.rest;
     playback();
     draw();
   }
@@ -295,10 +268,9 @@ function targetDescription(n: ReturnType<typeof snapshot>) {
     return action + " · " + (n.bone || "Whole pose");
   }
   const traditional = lang === labels["zh-TW"];
-  const part = n.bone ? displayName(parts, n.bone) : traditional ? "全身姿勢" : "全身姿势";
+  const part = n.bone ? " " + n.bone : traditional ? "全身姿勢" : "全身姿势";
   if (!n.animation) return (traditional ? "靜止時的" : "静止时的") + part;
-  const name = displayName(actions, n.animation);
-  return name + (traditional ? "動畫第 " : "动画第 ") + n.seconds + " 秒的" + part;
+  return n.animation + (traditional ? " 動畫第 " : " 动画第 ") + n.seconds + " 秒的" + part;
 }
 function feedbackLabel(n: ReturnType<typeof snapshot>) {
   return [
@@ -309,7 +281,7 @@ function feedbackLabel(n: ReturnType<typeof snapshot>) {
 function jump(n: ReturnType<typeof snapshot>) {
   const index = n.animation ? model.clips.findIndex((c) => c.name === n.animation) : -1;
   if ((n.animation && index < 0) || (n.bone && !boneIds.has(n.bone))) {
-    $("status").textContent = lang.missing;
+    status(() => lang.missing);
     return;
   }
   select.selectedIndex = index + 1;
@@ -361,6 +333,7 @@ async function load(data: string) {
     boneIds.set(name, i);
     const b = document.createElement("button");
     b.dataset.bone = name;
+    b.title = b.textContent = name;
     b.style.setProperty("--level", String(level));
     b.onclick = () => {
       pause();
@@ -377,13 +350,12 @@ async function load(data: string) {
   $("count").textContent = String(model.bones.length);
   select.replaceChildren(
     new Option(lang.rest, ""),
-    ...model.clips.map((c) => new Option("", c.name)),
+    ...model.clips.map((c) => new Option(c.name, c.name)),
   );
-  showNames();
   select.selectedIndex = model.clips.findIndex((c) => c.name === old) + 1;
   $("error").hidden = true;
   main.hidden = false;
-  $("status").textContent = model.warnings.join(" ");
+  status(() => model.warnings.join(" "));
   seek(seconds, boneIds.has(bone) ? bone : "");
   document.body.dataset.ready = "1";
   review.refresh();
@@ -417,18 +389,19 @@ window.addEventListener("message", async (e) => {
       await load(json);
     } else if (d.type === "editor:fileChanged") {
       $("refresh").hidden = false;
-      $("status").textContent = lang.updated;
+      status(() => lang.updated);
     } else if (d.type === "editor:sent" && d.requestId === "feedback") {
       review.finish(true);
-      $("status").textContent = lang.sent;
+      status(() => lang.sent);
     } else if (d.type === "editor:error") {
-      if (d.requestId === "read") throw Error(d.message || d.code);
+      if (d.requestId === "read") throw Error(hostError(d));
       if (d.requestId === "feedback") review.finish(false);
-      $("status").textContent = d.message || d.code;
+      status(() => hostError(d));
     }
   } catch (error) {
     pause();
-    $("error").textContent = lang.failed + " · " + error.message;
+    loadError = d.type === "editor:error" ? () => hostError(d) : () => error.message;
+    $("error").textContent = lang.failed + " · " + loadError();
     $("error").hidden = false;
     $("refresh").hidden = false;
     review.enable(false);

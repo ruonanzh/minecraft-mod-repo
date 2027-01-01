@@ -1,5 +1,43 @@
 const locales = ["zh-CN", "en-US", "zh-TW"];
 
+// The card generators use the same labels for standalone HTML.
+const cardMessages = {
+  heading: ["设计卡 · {size} 像素", "ART CARD · {size} PX", "設計卡 · {size} 像素"],
+  now: ["当前版本", "Current", "目前版本"],
+  before: ["上一版", "Previous", "上一版"],
+  slot: ["物品栏示意", "Inventory preview", "物品欄示意"],
+  tile: ["3 × 3 平铺", "3 × 3 Tiling", "3 × 3 平鋪"],
+  cube: ["方块示意", "Cube preview", "方塊示意"],
+  comment: ["想修改什么？", "What would you change?", "想修改什麼？"],
+  native: ["原始尺寸", "Actual size", "原始尺寸"],
+  caption: ["模型预览 · 默认姿势", "Model preview · Default pose", "模型預覽 · 預設姿勢"],
+  night: ["夜景", "Night", "夜景"],
+  reset: ["重置视角", "Reset view", "重設視角"],
+  tips: ["拖动旋转 · 滚轮缩放 · Shift 拖动平移", "Drag to orbit · Scroll to zoom · Shift-drag to pan", "拖曳旋轉 · 滾輪縮放 · Shift 拖曳平移"],
+  failed: ["无法显示建筑，请检查 WebGL。", "Cannot display the structure. Check WebGL.", "無法顯示建築，請檢查 WebGL。"],
+  compare: ["原地形", "Original terrain", "原地形"],
+  move: ["移动建筑", "Move building", "移動建築"],
+  turn: ["旋转 90°", "Turn 90°", "旋轉 90°"],
+  down: ["− 降低", "− Lower", "− 降低"],
+  up: ["+ 升高", "+ Raise", "+ 升高"],
+  replaced: ["替换", "Replaced", "替換"],
+  filled: ["填入空气格", "Filled air", "填入空氣格"],
+  containers: ["涉及方块实体", "Block entities", "涉及方塊實體"],
+  outside: ["选区外", "Outside", "選區外"],
+  siteHint: [
+    "开启移动后拖动建筑，按整格移动。 保存只记录选址，不改存档。仅统计选区内的直接变化。",
+    "Enable Move building to drag in whole blocks. Save records this site only. Counts cover direct changes inside the snapshot.",
+    "開啟移動後拖動建築，按整格移動。 儲存只記錄選址，不改存檔。僅統計選區內的直接變化。",
+  ],
+};
+
+function cardLabels(language) {
+  const index = language === "zh-TW" ? 2 : language?.startsWith("zh") ? 0 : 1;
+  return Object.fromEntries(Object.entries(cardMessages).map(([key, row]) => [key, row[index]]));
+}
+
+if (typeof module !== "undefined") module.exports = { cardLabels };
+
 const messages = {
   title: ["mod 页面", "Mod page", "模組頁面"],
   loading: ["正在加载页面…", "Loading page…", "正在載入頁面…"],

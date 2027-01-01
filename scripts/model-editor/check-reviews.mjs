@@ -25,6 +25,7 @@ export async function sendReviews(frame, page) {
   const at = (selector) => frame.locator(selector);
   await at("#share").click();
   await at("#share:enabled").waitFor();
+  assert.match(await at("#status, #toast").textContent(), /稍后再发送/);
   assert.equal(await at("#comments article").count(), 1);
   assert.equal(await at("#note").inputValue(), "整体颜色再暖一点");
   await at("#share").click();

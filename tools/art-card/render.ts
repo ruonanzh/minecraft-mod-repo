@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { encodePng, decodePng } from "../../.pi/lib/png.ts";
 import { artView } from "../../.pi/lib/art-views.ts";
@@ -7,6 +8,10 @@ import { renderEntityModel } from "../../.pi/lib/entity-geometry.ts";
 import { artFiles, replaceArt } from "../../.pi/lib/art.ts";
 import { serialize } from "../../.pi/lib/proc.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+
+const { cardLabels } = createRequire(import.meta.url)(
+  "../../editors/minecraft_mod_page/editor-i18n.js",
+);
 
 const escape = (s: string) =>
   s
@@ -83,36 +88,8 @@ export async function render(
             /data-previous src="data:image\/png;base64,([\w+/=]+)"/,
           )?.[1]
         : previous;
-    const [now, before, slot, tile, cube, comment, native] =
-      p.lang === "zh-TW"
-        ? [
-            "目前版本",
-            "上一版",
-            "物品欄示意",
-            "3 × 3 平鋪",
-            "方塊示意",
-            "想修改什麼？",
-            "原始尺寸",
-          ]
-        : p.lang?.startsWith("zh")
-          ? [
-              "当前版本",
-              "上一版",
-              "物品栏示意",
-              "3 × 3 平铺",
-              "方块示意",
-              "想修改什么？",
-              "原始尺寸",
-            ]
-          : [
-              "Current",
-              "Previous",
-              "Inventory preview",
-              "3 × 3 Tiling",
-              "Cube preview",
-              "What would you change?",
-              "Actual size",
-            ];
+    const { now, before, slot, tile, cube, comment, native, caption, heading } =
+      cardLabels(p.lang);
     const frame = (caption: string, src: string, tag = "") =>
       `<figure><div><img ${tag} src="data:image/png;base64,${src}" alt="${caption}"></div><figcaption>${caption}</figcaption></figure>`;
     const faces = p.kind === "block" ? await files.faces(p) : undefined;
@@ -120,12 +97,6 @@ export async function render(
       p.kind === "entity" && p.entity !== undefined
         ? await entityModel(files.workspace, p.entity, signal)
         : undefined;
-    const caption =
-      p.lang === "zh-TW"
-        ? "模型預覽 · 預設姿勢"
-        : p.lang === "zh-CN"
-          ? "模型预览 · 默认姿势"
-          : "Model preview · Default pose";
     const resolved = model?.status === "PASS" ? model : undefined;
     const figure = resolved
       ? `<figure><img data-model alt="${caption}" src="data:image/png;base64,${renderEntityModel(resolved.cubes, bytes).toString("base64")}"><figcaption>${caption}</figcaption></figure>`
@@ -133,7 +104,7 @@ export async function render(
     const view = (v: "tile" | "cube" | "inventory") =>
       encodePng(artView(image, v, undefined, faces)).toString("base64");
     const html = `<!doctype html><html lang="${escape(p.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(p.name)}</title><style>${css}</style></head>
-<body><main class="mc-art"><header>ART CARD · ${image.width} × ${image.height} PX</header>
+<body><main class="mc-art"><header>${heading.replace("{size}", image.width + " × " + image.height)}</header>
 <h1>${escape(p.name)}</h1>${escape(p.note ?? "")}
 ${figure}
 <section${p.kind === "entity" ? " data-skin" : ""}>${last ? frame(before, last, "data-previous") : ""}${frame(now, current, "data-current")}${p.kind === "item" ? frame(slot, view("inventory")) : p.kind === "block" ? frame(tile, view("tile")) + frame(cube, view("cube")) : ""}</section>

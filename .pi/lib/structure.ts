@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { basename, extname, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -16,6 +17,10 @@ import {
   type Placement,
   type SiteOptions,
 } from "./structure-site.ts";
+
+const { cardLabels } = createRequire(import.meta.url)(
+  "../../editors/minecraft_mod_page/editor-i18n.js",
+);
 
 export function coordinates(value: unknown): value is number[] {
   return (
@@ -277,27 +282,8 @@ export async function structureCard(
     old.match(
       /<script[^>]*id="pi-page-feedback"[^>]*>[\s\S]*?<\/script>/i,
     )?.[0] || "";
-  const [night, reset, tips, failed] =
-    p.lang === "zh-CN"
-      ? [
-          "夜景",
-          "重置视角",
-          "拖动旋转 · 滚轮缩放 · Shift 拖动平移",
-          "无法显示建筑，请检查 WebGL。",
-        ]
-      : p.lang === "zh-TW"
-        ? [
-            "夜景",
-            "重設視角",
-            "拖曳旋轉 · 滾輪縮放 · Shift 拖曳平移",
-            "無法顯示建築，請檢查 WebGL。",
-          ]
-        : [
-            "Night",
-            "Reset view",
-            "Drag to orbit · Scroll to zoom · Shift-drag to pan",
-            "Cannot display the structure. Check WebGL.",
-          ];
+  const labels = cardLabels(p.lang);
+  const { night, reset, tips, failed } = labels;
   const name = escape(p.name);
   const stats = a.size.join(" × ");
   const html = [
@@ -321,7 +307,7 @@ export async function structureCard(
           '"'
         : "") +
       ">",
-    a.site ? siteMarkup(a.site, p.lang) : "",
+    a.site ? siteMarkup(a.site, labels) : "",
     "<canvas></canvas><p hidden data-error>" +
       failed +
       "</p><footer><small>" +

@@ -45,6 +45,8 @@ try {
           requestId,
         });
       if (m.type === "editor:save") {
+        if (window.saveError)
+          return send("editor:error", { ...window.saveError, requestId });
         if (m.baseRevision !== String(version))
           send("editor:error", {
             code: "CONFLICT",
@@ -74,19 +76,23 @@ try {
     return page.evaluate(() => disk);
   };
   await page.waitForSelector("#slots input");
-  for (const [language, title] of [
+  const language = async (locale) => {
+    await page.evaluate(
+      (language) => send("editor:theme", { language, theme: "light" }),
+      locale,
+    );
+    await page.waitForFunction(
+      (lang) => document.documentElement.lang === lang,
+      locale,
+    );
+  };
+  for (const [locale, title] of [
     ["zh-CN", "重新读取"],
     ["zh-TW", "重新讀取"],
     ["en-US", "Reload"],
   ]) {
-    await page.evaluate(
-      (language) => send("editor:theme", { language, theme: "dark" }),
-      language,
-    );
-    await page.waitForFunction(
-      (title) => document.querySelector("#reload").textContent === title,
-      title,
-    );
+    await language(locale);
+    assert.equal(await page.textContent("#reload"), title);
   }
   await input.nth(3).fill("#c:glass_blocks");
   assert.equal(await input.nth(5).inputValue(), "minecraft:glass");
@@ -95,6 +101,9 @@ try {
   assert.equal(first.result.count, 3);
   assert.deepEqual(first.key[first.pattern[1][0]], { tag: "c:glass_blocks" });
   assert.equal(first.category, lamp.category);
+  await language("zh-TW");
+  assert.match(await page.textContent("#message"), /已儲存/);
+  await language("en-US");
   await page.click("#reload");
   await page.waitForFunction(
     () =>
@@ -121,6 +130,15 @@ try {
   await shared.press("ControlOrMeta+a");
   await shared.press("Backspace");
   assert.ok(await page.isDisabled("#save"));
+  await language("zh-CN");
+  assert.match(await page.textContent("#message"), /物品.*标签/);
+  assert.match(await page.textContent("#changes"), /材料/);
+  assert.match(await page.textContent("#sourceTitle"), /草稿/);
+  await language("zh-TW");
+  assert.match(await page.textContent("#message"), /物品.*標籤/);
+  await language("en-US");
+  assert.ok(await page.locator("input[type=checkbox]").first().isChecked());
+  assert.ok(await shared.evaluate((el) => el === document.activeElement));
   await shared.pressSequentially("#minecraft:glass");
   assert.equal(await input.nth(5).inputValue(), "#minecraft:glass");
   const captions = page.locator(".material");
@@ -154,8 +172,42 @@ try {
     result: { id: "x:b", components: { "x:custom": "test" } },
   };
   await replace(loose);
+  await language("zh-TW");
+  assert.doesNotMatch(await page.textContent("#help"), /有序/);
+  await page.locator("#slots button").last().click();
+  await page.locator("#slots button").last().click();
+  assert.match(await page.textContent("#message"), /1.*9.*材料/);
+  assert.ok(await page.isDisabled("#save"));
+  await page.click("#actions button");
+  assert.match(await page.textContent("#message"), /物品.*標籤/);
+  await input.first().fill("#x:a");
+  await page.click("#actions button");
+  await input.last().fill("#x:a");
+  await page.fill("#count", "100");
+  assert.match(await page.textContent("#message"), /數量.*99/);
+  await language("zh-CN");
+  assert.match(await page.textContent("#message"), /数量.*99/);
+  assert.equal(await page.inputValue("#count"), "100");
+  await page.fill("#count", "1");
+  await language("en-US");
   await input.first().fill("x:item");
   await page.fill("#result", "x:other");
+  for (const [code, message] of [
+    ["SAVE_FAILED", /保存失败/],
+    ["WRITE_DENIED", /权限/],
+    ["TOO_LARGE", /大小限制/],
+  ]) {
+    await page.evaluate((code) => {
+      window.saveError = { code, message: "Host write failed" };
+    }, code);
+    await page.click("#save");
+    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    await language("zh-CN");
+    assert.match(await page.textContent("#message"), message);
+    assert.equal(await page.inputValue("#result"), "x:other");
+  }
+  await page.evaluate(() => delete window.saveError);
+  await language("en-US");
   const second = await save();
   assert.deepEqual(second.ingredients, [{ item: "x:item" }, { tag: "x:a" }]);
   assert.deepEqual(second.result, { ...loose.result, id: "x:other" });
@@ -171,6 +223,11 @@ try {
     assert.equal(await page.inputValue("#count"), "7");
     assert.ok(await page.isDisabled("#save"));
     assert.match(await page.textContent("#diff"), /result.count/);
+    await language("zh-TW");
+    assert.match(await page.textContent("#message"), /草稿/);
+    assert.match(await page.textContent("#diff"), /差異/);
+    assert.equal(await page.inputValue("#count"), "7");
+    await language("en-US");
     assert.equal(
       JSON.parse(await page.textContent("#disk")).result.count,
       notify ? 2 : 3,
@@ -186,11 +243,21 @@ try {
   await replace({ type: "other:custom" });
   assert.ok(await page.isDisabled("#save"));
   assert.match(await page.textContent("#message"), /Unsupported/);
+  await language("zh-CN");
+  assert.match(
+    await page.textContent("#message"),
+    /只读.*不支持.*other:custom/,
+  );
+  await replace({});
+  assert.doesNotMatch(await page.textContent("#message"), /undefined/);
+  await language("en-US");
   await page.evaluate(() => {
     window.cut = true;
   });
   await replace(lamp);
   assert.match(await page.textContent("#message"), /Incomplete/);
+  await language("zh-TW");
+  assert.match(await page.textContent("#message"), /唯讀.*UTF-8/);
   assert.ok(await page.isDisabled("#save"));
   await page.evaluate(() => {
     window.cut = false;
@@ -199,6 +266,10 @@ try {
   });
   await replace(loose);
   assert.ok(await page.isDisabled("#count"));
+  await language("zh-TW");
+  assert.match(await page.textContent("#message"), /唯讀/);
+  await language("en-US");
+  assert.match(await page.textContent("#message"), /Read only/);
   assert.equal(await page.evaluate(() => saved.length), 3);
   assert.deepEqual(errors, []);
   console.log(

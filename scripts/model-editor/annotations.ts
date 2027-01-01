@@ -1,5 +1,6 @@
 import { icon } from "./icons";
 import { sendFeedback } from "./host";
+import { t as translated } from "./locale";
 import css from "./review.css";
 
 const words = {
@@ -75,14 +76,17 @@ export function annotations<T>(options: Options<T>) {
   let editing: Entry | undefined,
     writable = false,
     sending = false;
-  const t = (key: keyof typeof words) =>
-    words[key][
-      document.documentElement.lang === "zh-TW"
-        ? 1
-        : document.documentElement.lang.startsWith("en")
-          ? 2
-          : 0
-    ];
+  const t = (key: keyof typeof words) => {
+    const [cn, tw, en] = words[key];
+    return translated(cn, tw, en);
+  };
+  function dialogLabels(entry: Entry) {
+    $("commentTitle").textContent = $("commentOK").textContent = t(
+      entries.includes(entry) ? "save" : "add",
+    );
+    $("commentTarget").textContent = options.label(entry.target);
+    if (field.validity.customError) field.setCustomValidity(t("required"));
+  }
   function language() {
     $("reviewTitle").textContent = t("title");
     panel.querySelector("label")!.textContent = t("overall");
@@ -94,6 +98,11 @@ export function annotations<T>(options: Options<T>) {
     $("pickHint").textContent = t("pick");
     $("menuNote").querySelector("span")!.textContent = t("add");
     menu.setAttribute("aria-labelledby", "menuTitle");
+    if (dialog.open && editing) dialogLabels(editing);
+    if (!menu.hidden) {
+      const target = options.current();
+      if (target) $("menuTitle").textContent = options.label(target);
+    }
     refresh();
   }
   function sync() {
@@ -139,8 +148,7 @@ export function annotations<T>(options: Options<T>) {
     const target = entry?.target ?? options.current();
     if (!target) return;
     editing = entry ?? { target, text: "" };
-    $("commentTitle").textContent = $("commentOK").textContent = t(entry ? "save" : "add");
-    $("commentTarget").textContent = options.label(target);
+    dialogLabels(editing);
     field.value = editing.text;
     field.setCustomValidity("");
     dialog.showModal();

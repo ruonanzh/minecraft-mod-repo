@@ -176,12 +176,19 @@ function pageFile(path) {
   );
 }
 
+const imageErrors = new Map();
+
 async function loadPreviewImage(image, reads) {
   const src = image.getAttribute("src").trim();
   if (/^data:/i.test(src)) return;
   image.removeAttribute("src");
   const path = modPath(src);
-  const failed = () => image.replaceWith(t("imageFailed", { name: src }));
+  const failed = () => {
+    const message = document.createElement("span");
+    message.textContent = t("imageFailed", { name: src });
+    imageErrors.set(message, src);
+    image.replaceWith(message);
+  };
   if (!path || !/\.png$/i.test(path)) return failed();
   if (!reads.has(path)) reads.set(path, request("editor:readFile", { path }));
   const result = await reads.get(path);
@@ -191,7 +198,35 @@ async function loadPreviewImage(image, reads) {
   image.src = "data:image/png;base64," + result.data;
 }
 
-let structureScript, disposeStructure;
+let card, structureScript, disposeStructure;
+
+// Card labels are also present on older cards, which have no translation keys.
+// Touch only known captions and control labels. Keep inputs, the canvas and player text intact.
+function renderCardLanguage() {
+  if (!card) return;
+  const labels = cardLabels(document.documentElement.lang);
+  const translations = new Map();
+  for (const [key, row] of Object.entries(cardMessages)) {
+    for (const label of row) translations.set(label, labels[key]);
+  }
+  const heading = card.querySelector(":scope > header")?.firstChild;
+  const size = heading?.nodeValue?.match(/\d+ × \d+/)?.[0];
+  if (size && cardMessages.heading.includes(heading.nodeValue.replace(size, "{size}"))) {
+    heading.nodeValue = labels.heading.replace("{size}", size);
+  }
+  const fields = card.matches(".mc-art")
+    ? "figcaption, :scope > small, label"
+    : "button[data-view], [data-error], footer small, .mc-site span, .mc-site > small:last-child";
+  for (const field of card.querySelectorAll(fields)) {
+    const node = field.firstChild;
+    const value = node?.nodeValue?.trim();
+    if (translations.has(value)) node.nodeValue = node.nodeValue.replace(value, translations.get(value));
+  }
+  for (const image of card.querySelectorAll("img[alt]")) {
+    if (translations.has(image.alt)) image.alt = translations.get(image.alt);
+  }
+}
+
 async function showStructure(root) {
   // Only the editor's trusted renderer runs. A generated page supplies NBT, never code.
   try {
@@ -220,12 +255,14 @@ function renderPage(content) {
 
   disposeStructure?.();
   disposeStructure = undefined;
+  imageErrors.clear();
   page.replaceChildren();
   doc.head.querySelectorAll("style").forEach((element) => page.append(element.cloneNode(true)));
   const reads = new Map();
   doc.querySelectorAll("[srcset]").forEach(element => element.removeAttribute("srcset"));
   doc.querySelectorAll("img[src]").forEach(image => loadPreviewImage(image, reads));
   const structure = doc.querySelector("[data-mc-structure]");
+  card = structure ?? doc.querySelector("main.mc-art");
   Array.from(doc.body.childNodes).forEach(node => page.append(node));
   if (structure) showStructure(structure);
 }
@@ -661,6 +698,8 @@ function renderSaveTitle() {
 
 function updateLanguage(language) {
   if (!setEditorLanguage(language)) return;
+  renderCardLanguage();
+  for (const [element, name] of imageErrors) element.textContent = t("imageFailed", { name });
   renderStatus();
   renderCount();
   renderPromptLabel();
@@ -721,6 +760,7 @@ window.addEventListener("message", (event) => {
       page.querySelectorAll("input, select, textarea, button").forEach(element => { element.disabled = true; });
     }
     paintComments();
+    renderCardLanguage();
     if (!writable) say("readOnly");
     else if (reload) {
       const key = reload === "changed" ? "rewritten" : "reloaded";

@@ -30,7 +30,7 @@ const base = {
 };
 const file = {
   parent: "woods:block/table",
-  textures: { side: "woods:block/copper" },
+  textures: { side: "woods:block/copper", long_texture_name: "#side" },
   custom: { flag: true },
 };
 const filePath = "your_mods/woods/src/main/resources/assets/woods/models/item/desk.json";
@@ -131,6 +131,24 @@ try {
   await frame.locator('body[data-ready="1"][data-textures="1"]').waitFor();
   await click('[data-part="0"]');
   await value(13);
+  const language = async (language) => {
+    await page.evaluate((language) => send("editor:theme", { language }), language);
+    await frame.locator(`html[lang="${language}"]`).waitFor({ timeout: 2500 });
+  };
+  await language("en-US");
+  assert.equal(await frame.locator("#state").textContent(), "Unsaved");
+  assert.equal(await frame.locator("#size0").inputValue(), "13");
+  assert.equal(await frame.locator("#propertyTitle").textContent(), "Part properties");
+  const swatch = frame.locator('[data-mat="long_texture_name"]');
+  assert.ok(await swatch.evaluate((b) => b.scrollWidth <= b.clientWidth));
+  assert.match(await swatch.getAttribute("title"), /long_texture_name/);
+  await click("#help");
+  assert.doesNotMatch(await frame.locator("body").innerText(), /\p{Script=Han}/u);
+  await click("#closeHelp");
+  await language("zh-TW");
+  assert.equal(await frame.locator("#state").textContent(), "尚未儲存");
+  assert.equal(await frame.locator("#propertyTitle").textContent(), "部件屬性");
+  await language("zh-CN");
   await click("#undo");
   assert.equal(await frame.locator("#size0").inputValue(), "12");
   await click("#redo");
@@ -145,6 +163,14 @@ try {
   assert.equal(await frame.locator("#annotate svg").count(), 1);
   await click("#target");
   assert.equal(await frame.locator("#commentTarget").textContent(), "Table 的北面");
+  await frame.locator("#commentText").fill("Keep this");
+  await language("en-US");
+  assert.match(await frame.locator("#commentTarget").textContent(), /Table.*North/i);
+  assert.equal(await frame.locator("#commentOK").textContent(), "Add note");
+  await language("zh-TW");
+  assert.equal(await frame.locator("#commentOK").textContent(), "新增註解");
+  assert.equal(await frame.locator("#commentText").inputValue(), "Keep this");
+  await language("zh-CN");
   await click("#commentCancel");
   await click("#more");
   const scale = frame.locator("#scale");
@@ -172,6 +198,8 @@ try {
     send("editor:fileChanged");
   });
   await frame.locator("#warn").filter({ hasText: "原文件已变动" }).waitFor();
+  await language("en-US");
+  assert.match(await frame.locator("#warn").textContent(), /file has changed/i);
   assert.ok(await frame.locator("#save").isDisabled());
   assert.equal(await frame.locator("#size0").inputValue(), "11");
   assert.deepEqual(errors, []);

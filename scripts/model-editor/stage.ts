@@ -1,5 +1,6 @@
 import { scene, camera, project, render, contact } from "./model";
 import { pickFace } from "./vendor/face-picker";
+import { t } from "./locale";
 const el = (id) => document.getElementById(id),
   cv = el("view") as HTMLCanvasElement,
   ctx = cv.getContext("2d"),
@@ -289,7 +290,12 @@ function motion(e) {
     view.yaw = ((snap(v.yaw + dx * 0.46, 5) % 360) + 360) % 360;
     view.pitch = Math.min(89.99, Math.max(-89.99, snap(v.pitch + dy * 0.4, 5)));
     if (dx === 0 && dy === 0) Object.assign(view, v);
-    hud.textContent = "水平 " + Math.round(view.yaw) + "°    俯仰 " + Math.round(view.pitch) + "°";
+    hud.textContent =
+      t("水平 ", "水平 ", "Yaw ") +
+      Math.round(view.yaw) +
+      t("°    俯仰 ", "°    俯仰 ", "°    Pitch ") +
+      Math.round(view.pitch) +
+      "°";
     schedule();
   } else if (mode === "pan") {
     const s = Math.min(cv.clientWidth / 20, cv.clientHeight / 21) * v.zoom * fit();
@@ -352,9 +358,12 @@ export function sheet() {
   x.drawImage(temp, 0, 0);
   x.fillStyle = "#6e8177";
   x.font = "bold 14px Arial";
-  ["01    立体", "02    正面", "03    侧面", "04    背面"].forEach((v, i) =>
-    x.fillText(v, 18 + (i % 2) * 448, 29 + Math.floor(i / 2) * 448),
-  );
+  [
+    t("01    立体", "01    立體", "01    3D"),
+    t("02    正面", "02    正面", "02    Front"),
+    t("03    侧面", "03    側面", "03    Side"),
+    t("04    背面", "04    背面", "04    Back"),
+  ].forEach((v, i) => x.fillText(v, 18 + (i % 2) * 448, 29 + Math.floor(i / 2) * 448));
   x.fillStyle = "#ccd4cb";
   x.fillRect(447, 0, 1, 896);
   x.fillRect(0, 447, 896, 1);

@@ -5,6 +5,115 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { applyInstallation } from "../.pi/lib/mod-installation.ts";
 import { project, source, main, zip } from "./mod-artifact-fixture.mjs";
+import { inputSha256, readBuildRecord } from "../.pi/lib/mod-build.ts";
+
+test("Validation follows the built artifact, not the spelling of Gradle settings", async (t) => {
+  const { mod, put, build, check } = project(t);
+  build();
+  const record = readBuildRecord(mod);
+  put("settings.gradle", "rootProject.name = 'workshop'");
+  put(
+    "build.gradle",
+    "version = providers.gradleProperty('releaseVersion').get()",
+  );
+  put("gradle.properties", "releaseVersion=1.0.0");
+  await assert.rejects(check(), /STALE_BUILD/);
+  record.inputSha256 = inputSha256(mod);
+  const save = (jar) =>
+    put("build/record.json", JSON.stringify({ ...record, jar }));
+  save(record.jar);
+  assert.equal((await check()).modId, "pi_lamp");
+  const bytes = fs.readFileSync(join(mod, record.jar));
+  const path = "build/libs/My custom name.jar";
+  put(path, bytes);
+  save(path);
+  assert.equal((await check()).jar, join(mod, path));
+  for (const bad of [
+    "../outside.jar",
+    "build/libs/../outside.jar",
+    "build/libs/..\\outside.jar",
+    "build/libs/sub/file.jar",
+    "build/libs/app-sources.jar",
+    "build/libs/app-dev.jar",
+    "build/libs/app-javadoc.jar",
+    null,
+  ]) {
+    save(bad);
+    await assert.rejects(check(), /INVALID_ID_OR_VERSION/);
+  }
+});
+
+test("Gradle can expand manifest values but the packaged identity must match the build", async (t) => {
+  const { mod, put, build, check } = project(t);
+  build();
+  const record = readBuildRecord(mod);
+  put(
+    "src/main/resources/META-INF/neoforge.mods.toml",
+    source.replace("1.0.0", "${releaseVersion}"),
+  );
+  record.inputSha256 = inputSha256(mod);
+  put("build/record.json", JSON.stringify(record));
+  assert.equal((await check()).version, "1.0.0");
+  for (const patch of [{ modId: "other_mod" }, { version: "2.0.0" }]) {
+    put("build/record.json", JSON.stringify({ ...record, ...patch }));
+    await assert.rejects(check(), /INVALID_ID_OR_VERSION/);
+  }
+});
+
+const header = source.split("[[dependencies.")[0];
+const dependency = (id, fields = "") =>
+  `\n[[dependencies.pi_lamp]]\nmodId="${id}"\n${fields}\n`;
+test("FML defaults and valid additional dependencies do not require a specific template", async (t) => {
+  const { build, check } = project(t);
+  for (const toml of [
+    header,
+    header + dependency("minecraft"),
+    source.replace('type="required"', ""),
+    source.replace("[1.21.1]", "*"),
+    source.replace("required", "optional"),
+    source + dependency("jei", 'type="optional"\nordering="AFTER"'),
+    source +
+      dependency("another_mod", 'type="required"\nversionRange="[2.0,)"'),
+    header + dependency("minecraft", 'side="SERVER"\nversionRange="[9,)"'),
+    header +
+      dependency("neoforge", 'type="incompatible"\nversionRange="[100,)"'),
+    header + dependency("minecraft", 'type="discouraged"'),
+    header +
+      dependency("minecraft", 'type="oPTIonal"\nversionRange="[1,1.21.1)"'),
+    header + dependency("minecraft", 'versionRange="[1.21.1,1.22) "'),
+  ]) {
+    build(toml);
+    assert.equal((await check()).modId, "pi_lamp");
+  }
+});
+test("Client dependencies respect FML's version compatibility and conflict rules", async (t) => {
+  const { build, check } = project(t);
+  for (const [id, range] of [
+    ["minecraft", "[1.21]"],
+    ["neoforge", "[21.0.166]"],
+    ["minecraft", "(,1.19],[1.21.1,)"],
+  ]) {
+    build(header + dependency(id, `versionRange="${range}"`));
+    await check();
+  }
+  for (const fields of [
+    'type="optional"\nversionRange="[1.22,)"',
+    'type="incompatible"\nversionRange="[1.21.1]"',
+    'type="incompatible"\nversionRange="*"',
+    'type="maybe"',
+    'side="server"',
+    'ordering="FIRST"',
+    'versionRange="[]"',
+    'versionRange="(,)"',
+    'versionRange="[1.21.1,1.21.1]"',
+    'versionRange="[1,2],[1.5,3]"',
+    'versionRange="[1.22,1.20]"',
+    'versionRange="[1.21"',
+  ]) {
+    build(header + dependency("minecraft", fields));
+    await assert.rejects(check(), /INVALID_DEPENDENCY/);
+  }
+});
 test("Only the current build with valid dependencies and class annotations passes", async (t) => {
   const { put, build, check } = project(t);
   build();
@@ -16,9 +125,9 @@ test("Only the current build with valid dependencies and class annotations passe
   await assert.rejects(check(), /STALE/);
   for (const bad of [
     source.replace("[4,5)", "[5,)"),
-    source.replace("[1.21.1]", "[1,1.21.1)"),
+    source.replace("[1.21.1]", "[1,1.21)"),
     source.replace("minecraft", "neoforge"),
-    source.replace("required", "optional"),
+    source.replace("required", "incompatible"),
   ]) {
     build(bad);
     await assert.rejects(check());

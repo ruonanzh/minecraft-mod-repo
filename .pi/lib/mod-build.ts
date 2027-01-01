@@ -11,7 +11,7 @@ import { runProcess } from "./proc.ts";
 import { checkResources } from "./mod-resources.ts";
 import { openZip } from "./zip.ts";
 import { configureLauncherGradle } from "./launcher-game.ts";
-import { parse } from "../../vendor/smol-toml/index.cjs";
+import { parse, stringify } from "../../vendor/smol-toml/index.cjs";
 
 const repo = resolve(import.meta.dirname, "../..");
 const hash = (data: string | Buffer) =>
@@ -103,7 +103,8 @@ export function wrapperFiles(p: Paths, local = false) {
     ),
   };
 }
-const manifest = "src/main/resources/META-INF/neoforge.mods.toml";
+export const manifest = "META-INF/neoforge.mods.toml";
+const sourceManifest = "src/main/resources/" + manifest;
 export async function initMod(
   cwd: string,
   name: string,
@@ -187,23 +188,35 @@ public final class Main {}
     for (const f of files(reference, "src"))
       generated[f] = fs.readFileSync(join(reference, f));
   }
-  if (!generated[manifest]) {
-    const source = fs.readFileSync(
-      join(repo, "reference/pi-lamp", manifest),
-      "utf8",
-    );
-    generated[manifest] = source
-      .replaceAll("pi_lamp", id)
-      .replace(
-        /^displayName=.*$/m,
-        'displayName="' + (template === "blank" ? id : "Hello Pi") + '"',
-      )
-      .replace(
-        /^description=.*$/m,
-        'description="' +
-          (template === "blank" ? id : "Toggle a clock on the title screen.") +
-          '"',
-      );
+  if (!generated[sourceManifest]) {
+    const hello = template === "hello-pi";
+    generated[sourceManifest] = stringify({
+      modLoader: "javafml",
+      loaderVersion: "[4,5)",
+      license: "All Rights Reserved",
+      mods: [
+        {
+          modId: id,
+          version: "1.0.0",
+          displayName: hello ? "Hello Pi" : id,
+          description: hello ? "Toggle a clock on the title screen." : id,
+        },
+      ],
+      dependencies: {
+        [id]: [
+          {
+            modId: "minecraft",
+            type: "required",
+            versionRange: `[${targets.minecraft}]`,
+          },
+          {
+            modId: "neoforge",
+            type: "required",
+            versionRange: `[${targets.neoforge},)`,
+          },
+        ],
+      },
+    });
   }
   for (const [file, data] of Object.entries(generated))
     create(root, file, data);
@@ -230,7 +243,12 @@ export async function runGradle(
     TMP: temp,
     TMPDIR: temp,
     ...env,
-    ...(await configureLauncherGradle(p.launcherGame, p.gradleHome, signal, report)),
+    ...(await configureLauncherGradle(
+      p.launcherGame,
+      p.gradleHome,
+      signal,
+      report,
+    )),
     JAVA_TOOL_OPTIONS:
       "-Duser.language=en -Dfile.encoding=UTF-8" +
       (win
@@ -302,6 +320,31 @@ export function checkPackagedResources(
     (name) => fs.readFileSync(join(root, dir, name)),
   );
 }
+export function isMainJar(file: unknown): file is string {
+  return (
+    typeof file === "string" &&
+    /^build\/libs\/[^/\\:\x00-\x1f]+\.jar$/.test(file) &&
+    !/-((test-)?sources|javadoc|dev)\.jar$/.test(file)
+  );
+}
+
+// Gradle can expand source placeholders. Both build and validation read the
+// manifest NeoForge will see in the main JAR.
+export function packagedMod(zip: ReturnType<typeof openZip>) {
+  const meta = parse(zip.read(manifest).toString()) as Record<string, unknown>;
+  if (!Array.isArray(meta.mods) || meta.mods.length !== 1)
+    throw Error("INVALID_MANIFEST");
+  const { modId, version } = meta.mods[0];
+  if (
+    typeof modId !== "string" ||
+    !modId ||
+    typeof version !== "string" ||
+    !version
+  )
+    throw Error("INVALID_MANIFEST");
+  return { meta, modId, version };
+}
+
 export async function buildMod(
   cwd: string,
   name: string,
@@ -336,29 +379,14 @@ export async function buildMod(
             root,
           ),
       );
-    const jars = files(project, "build/libs").filter(
-      (f) =>
-        /^build\/libs\/[^/]+\.jar$/.test(f) &&
-        !/-((test-)?sources|javadoc|dev)\.jar$/.test(f),
-    );
+    const jars = files(project, "build/libs").filter(isMainJar);
     if (jars.length !== 1)
       throw Error("MAIN_JAR_COUNT: Expected one main JAR.");
     const jar = jars[0];
     const data = fs.readFileSync(join(project, jar));
     const zip = openZip(data);
     checkPackagedResources(project, zip);
-    const toml = zip.read("META-INF/neoforge.mods.toml").toString();
-    const { mods } = parse(toml) as { mods?: Record<string, unknown>[] };
-    if (!Array.isArray(mods) || mods.length !== 1)
-      throw Error("INVALID_MANIFEST");
-    const { modId, version } = mods[0];
-    if (
-      typeof modId !== "string" ||
-      typeof version !== "string" ||
-      !modId ||
-      !version
-    )
-      throw Error("INVALID_MANIFEST");
+    const { modId, version } = packagedMod(zip);
     const record = {
       modId,
       version,

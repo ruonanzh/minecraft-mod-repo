@@ -32,6 +32,10 @@ const neoForgeBuilds = new Map([
   [
     "1.21.1/21.1.268",
     {
+      // FML's VersionSupportMatrix also tests these versions on Minecraft 1.21.1.
+      fmlVersion: "4.0.45",
+      compatibleMinecraft: ["1.21"],
+      compatibleNeoForge: ["21.0.166"],
       neoFormVersion: "1.21.1-20240808.144430",
       versionManifestSha256:
         "3d180620c5ece2972053feb3d05500f55bd3d06d46e48ea4fc31e445a2b5663e",

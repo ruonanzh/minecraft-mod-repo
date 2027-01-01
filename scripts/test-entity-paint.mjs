@@ -87,6 +87,22 @@ for (const mirror of [false, true]) {
   );
 }
 
+test("a decimal translation preserves whole face sizes and UV packing", () => {
+  const leg = (z) => ({
+    from: [0, 0, z - 1],
+    to: [1, 2, z + 1],
+    faces: { left: ["rb", "gr"] },
+  });
+  const reference = make([leg(4), leg(-4)]);
+  const shifted = make([leg(3.9), leg(-3.6)]);
+  assert.deepEqual(shifted.texture, reference.texture);
+  assert.deepEqual(shifted.bones[0].cubes[1].uv, [6, 0]);
+  assert.throws(
+    () => make([{ ...leg(3.9), to: [1, 2, 4.91] }]),
+    /MODEL_PAINT.*whole/,
+  );
+});
+
 test("a painted face identifies the part and bad row, key or face", () => {
   for (const [faces, reason] of [
     [{ front: ["rr", "rgb"] }, /MODEL_PAINT.*snout.*front.*row 1.*3.*2/i],

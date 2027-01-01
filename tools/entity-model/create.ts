@@ -46,11 +46,21 @@ type Draft = {
   }[];
 };
 
+// Subtracting decimal coordinates can leave a whole pixel just above or below an integer.
+function textureSize({ from, to }: Box) {
+  return to.map((end, i) => {
+    const size = end - from[i];
+    const whole = Math.round(size);
+    const error = Number.EPSILON * Math.max(Math.abs(end), Math.abs(from[i]));
+    return Math.abs(size - whole) <= error ? whole : size;
+  });
+}
+
 // Keep explicit UVs in place, including intentionally shared regions.
 // The free space search packs complete box nets, without rotating any face.
 function allocator({ width, height, bones }: Draft) {
   function size(c: Box) {
-    const [x, y, z] = c.to.map((v, i) => v - c.from[i]);
+    const [x, y, z] = textureSize(c);
     return [Math.ceil(2 * (x + z)), Math.ceil(y + z)];
   }
   const used = bones.flatMap((b) =>
@@ -108,7 +118,7 @@ function paintBox(
   const fail = (msg: string): never => {
     throw Error("MODEL_PAINT: " + name + " " + msg);
   };
-  const [w, h, d] = cube.to.map((n, i) => n - cube.from[i]);
+  const [w, h, d] = textureSize(cube);
   if (![w, h, d, u, v].every((n) => Number.isInteger(n) && n >= 0))
     fail("needs whole, nonnegative sizes and UV offsets for face painting.");
   if (u + 2 * (w + d) > image.width || v + h + d > image.height)

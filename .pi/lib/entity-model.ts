@@ -1,5 +1,6 @@
 import { entityLayers } from "./entity-layers.ts";
-import { uvGuides } from "./entity-uv.ts";
+import { uvGuides, withFaceAlpha } from "./entity-uv.ts";
+import { decodePng } from "./png.ts";
 import { entityParts, renderEntityModel, uvBounds } from "./entity-geometry.ts";
 import { assetKey, type vanillaAssets } from "./asset-index.ts";
 import { PathIssue, pathResult } from "./game-paths.ts";
@@ -58,10 +59,14 @@ export async function entityModel(
   }
 }
 
-type Face = ReturnType<typeof entityParts>[number]["faces"][number];
+type Face = ReturnType<typeof withFaceAlpha>[number]["faces"][number];
 
 // The four UV corners follow the screen clockwise, starting at the upper left.
-function faceText({ region, face, uv }: Face, width: number, height: number) {
+function faceText(
+  { region, face, uv, alpha }: Face,
+  width: number,
+  height: number,
+) {
   const bounds = uvBounds(uv);
   const label = "#" + region + " " + face + " [" + bounds.join(",") + "]";
   if (bounds[0] === bounds[2] || bounds[1] === bounds[3])
@@ -96,7 +101,12 @@ function faceText({ region, face, uv }: Face, width: number, height: number) {
     " | pixels right " +
     right.pixels +
     " down " +
-    down.pixels
+    down.pixels +
+    " | transparent " +
+    alpha.transparent +
+    "/" +
+    alpha.total +
+    (alpha.partial ? " partial " + alpha.partial + "/" + alpha.total : "")
   );
 }
 
@@ -107,6 +117,7 @@ export async function inspectEntityModel(
   texture: string | undefined,
   preview: boolean,
   signal?: AbortSignal,
+  uvGuide: "texture" | "geometry" = "texture",
 ) {
   const model = await entityModel(workspace, key, signal);
   if (model.status !== "PASS")
@@ -121,13 +132,19 @@ export async function inspectEntityModel(
       ),
     };
   const { width, height } = catalog.info(selected);
-  const parts = entityParts(cubes, width, height);
+  const bytes = catalog.bytes(selected);
+  const source = decodePng(bytes);
+  const parts = withFaceAlpha(entityParts(cubes, width, height), source);
   const lines = [
     `PASS | ${layer} | ${selected} ${width}x${height} | default pose | ${parts.length} cubes`,
     "UV bounds [left,top,right,bottom] exclude the right and bottom edges. U increases right, V down on the texture.",
     "Edges and inclusive pixel ranges follow the named view. A decreasing range runs backwards. Matching numbers share a UV region.",
     ...(preview
-      ? ["Images: vanilla preview, numbered texture, matching model."]
+      ? [
+          uvGuide === "geometry"
+            ? "Images: vanilla preview, numbered texture, solid geometry model."
+            : "Images: vanilla preview, numbered texture, model with texture transparency.",
+        ]
       : []),
   ];
   for (const { path, cube, sharedWith, faces } of parts) {
@@ -153,8 +170,7 @@ export async function inspectEntityModel(
     message: lines.join("\n"),
   };
   if (!preview) return { details };
-  const bytes = catalog.bytes(selected);
-  const { uvMap, uvModel } = uvGuides(cubes, parts, bytes);
+  const { uvMap, uvModel } = uvGuides(cubes, parts, source, uvGuide);
   const png = (data: Buffer) => ({
     type: "image" as const,
     mimeType: "image/png" as const,

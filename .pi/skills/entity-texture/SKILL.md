@@ -10,6 +10,7 @@ Distinguish a new mob's skin from a change to all mobs that use a shared texture
 Use `find_game_asset` to compare [vanilla textures and layers](../../../docs/entities/textures.md).
 Use `find_game_asset` with `entity_model` to match numbered texture regions to model faces.
 The pixel directions show how a gradient crosses each face.
+Use the transparent pixel counts and numbered model to see where inner layers show through.
 Use `preview_model` with `entity` to see a PNG on the model.
 
 ## Artwork

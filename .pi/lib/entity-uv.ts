@@ -2,11 +2,50 @@ import { drawNumber } from "./asset-sheet.ts";
 import { previewUnit } from "./art-views.ts";
 import { entityPixels, uvBounds, type entityParts } from "./entity-geometry.ts";
 import type { EntityLayers } from "./entity-layers.ts";
-import { decodePng, encodePng, type PngImage } from "./png.ts";
+import { encodePng, type PngImage } from "./png.ts";
 
 type Parts = ReturnType<typeof entityParts>;
 type Face = Parts[number]["faces"][number];
 const ink = 0x162233ff;
+
+// Count each intersecting texel once, even on rotated and mirrored faces.
+function regionBounds(source: PngImage, uv: number[]) {
+  const [l, t, r, b] = uvBounds(uv);
+  const x = Math.max(0, Math.floor(l)),
+    y = Math.max(0, Math.floor(t));
+  const w = Math.min(source.width, Math.ceil(r)) - x;
+  const h = Math.min(source.height, Math.ceil(b)) - y;
+  if (l === r || t === b || w <= 0 || h <= 0) return;
+  return { x, y, w, h };
+}
+
+function countAlpha(source: PngImage, face: Face) {
+  const box = regionBounds(source, face.uv);
+  if (!box) return { transparent: 0, partial: 0, total: 0 };
+  const { x, y, w, h } = box;
+  let transparent = 0,
+    partial = 0;
+  for (let v = y; v < y + h; v++) {
+    for (let u = x; u < x + w; u++) {
+      const alpha = source.rgba[4 * (v * source.width + u) + 3];
+      if (alpha === 0) transparent++;
+      else if (alpha < 255) partial++;
+    }
+  }
+  return { transparent, partial, total: w * h };
+}
+
+export function withFaceAlpha(parts: Parts, source: PngImage) {
+  const counts = new Map<number, ReturnType<typeof countAlpha>>();
+  return parts.map((part) => ({
+    ...part,
+    faces: part.faces.map((face) => {
+      const alpha = counts.get(face.region) ?? countAlpha(source, face);
+      counts.set(face.region, alpha);
+      return { ...face, alpha };
+    }),
+  }));
+}
 
 // Spread consecutive regions over the color wheel. A number disambiguates similar hues.
 function color(id: number) {
@@ -81,14 +120,37 @@ function modelGuide(
   cubes: EntityLayers[string],
   parts: Parts,
   colors: Buffer[],
+  source?: PngImage,
 ) {
   // Render flat colors without the atlas digits. Screen-space digits stay
   // upright even when the game flips the UVs or another part hides the center.
-  const image = entityPixels(cubes, (i, j) => ({
-    w: 1,
-    h: 1,
-    p: colors[parts[i].faces[j].region],
-  }));
+  // Each region has its own color, even when two UV rectangles overlap.
+  function tint(face: Face) {
+    const paint = colors[face.region];
+    const box = source && regionBounds(source, face.uv);
+    if (!box || !source) return { w: 1, h: 1, p: paint };
+    const { x, y, w, h } = box;
+    const p = Buffer.alloc(w * h * 4, paint);
+    for (let v = 0; v < h; v++) {
+      for (let u = 0; u < w; u++) {
+        p[4 * (v * w + u) + 3] =
+          source.rgba[4 * ((y + v) * source.width + x + u) + 3];
+      }
+    }
+    return {
+      w,
+      h,
+      p,
+      crop: { x, y, width: source.width, height: source.height },
+    };
+  }
+  const textures = new Map<number, ReturnType<typeof tint>>();
+  const image = entityPixels(cubes, (i, j) => {
+    const face = parts[i].faces[j];
+    const texture = textures.get(face.region) ?? tint(face);
+    textures.set(face.region, texture);
+    return texture;
+  });
   const { width, height, rgba } = image;
   const ids = new Map(colors.map((c, i) => [c.readUInt32BE(), i]));
   const size = width / 2;
@@ -137,12 +199,18 @@ function modelGuide(
 export function uvGuides(
   cubes: EntityLayers[string],
   parts: Parts,
-  bytes: Buffer,
+  source: PngImage,
+  guide: "texture" | "geometry",
 ) {
   const faces = parts.flatMap((p) => p.faces);
   const colors = Array.from({ length: faces.length + 1 }, (_, id) => color(id));
   return {
-    uvMap: textureGuide(decodePng(bytes), faces, colors),
-    uvModel: modelGuide(cubes, parts, colors),
+    uvMap: textureGuide(source, faces, colors),
+    uvModel: modelGuide(
+      cubes,
+      parts,
+      colors,
+      guide === "texture" ? source : undefined,
+    ),
   };
 }

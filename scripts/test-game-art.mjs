@@ -28,6 +28,9 @@ const hook = registerHooks({
           const mirrored = quad.map(([x,y,z,u,v,...n]) => [x+1,y,z,(36+v*6)/64,(20+u*9)/32,...n]);
           return {"minecraft:wolf#main":[["/head",0,quad],["/head",1,quad]],
             "minecraft:panels#main":[["/a",0,turned],["/b",0,mirrored]],
+            "minecraft:coat#main":[
+              ["/outer",0,quad.map(([x,y,z,u,v,...n])=>[x,y,z-0.02,u/2,v,...n])],
+              ["/inner",0,quad.map(([x,y,z,u,v,...n])=>[x,y,z,(1+u)/2,v,...n])]],
             "minecraft:thin#main":[["/a",0,quad.map(p=>p.map((x,i)=>i===3?0:x))],
               ["/b",0,quad.map(p=>p.map((x,i)=>i===3?x-1/3:x))]]};
         }`;
@@ -797,6 +800,72 @@ test("entity_model returns matching numbered texture and model guides, keeping t
   assert.notEqual(pixel(base, 660, 216), first);
 });
 
+test("entity_model counts clear and partial pixels per region even in text mode", async (t) => {
+  const rgba = Buffer.alloc(64 * 32 * 4, 255);
+  for (let y = 20; y < 29; y++) {
+    for (let x = 30; x < 36; x++) rgba[4 * (64 * y + x) + 3] = 0;
+  }
+  rgba[4 * (64 * 20 + 36) + 3] = 1;
+  rgba[4 * (64 * 28 + 41) + 3] = 254;
+  const { run, empty } = await setup(t, "find", {
+    "textures/entity/panels.png": encodePng({ width: 64, height: 32, rgba }),
+  });
+  const result = await run(
+    {
+      action: "entity_model",
+      key: "panels",
+      texture: "entity/panels",
+      preview: false,
+    },
+    empty,
+  );
+  assert.equal(result.content.length, 1);
+  assert.match(result.content[0].text, /#1 front .*transparent 54\/54/);
+  assert.match(
+    result.content[0].text,
+    /#2 front .*transparent 0\/54.*partial 2\/54/,
+  );
+  assert.deepEqual(
+    result.structuredContent.parts.map((p) => p.faces[0].alpha),
+    [
+      { transparent: 54, partial: 0, total: 54 },
+      { transparent: 0, partial: 2, total: 54 },
+    ],
+  );
+});
+
+test("entity_model reveals an inner region through an opening and can show solid geometry", async (t) => {
+  // Left half of the atlas is the outer coat. Its center is open.
+  const rgba = Buffer.alloc(8 * 4 * 4, 255);
+  for (let y = 0; y < 4; y++) {
+    for (const x of [1, 2]) rgba[4 * (y * 8 + x) + 3] = 0;
+  }
+  const { run, empty } = await setup(t, "find", {
+    "textures/entity/coat.png": encodePng({ width: 8, height: 4, rgba }),
+  });
+  const req = { action: "entity_model", key: "coat", texture: "entity/coat" };
+  const normal = (await run(req, empty)).structuredContent;
+  const solid = (await run({ ...req, uvGuide: "geometry" }, empty))
+    .structuredContent;
+  const again = (await run({ ...req, uvGuide: "texture" }, empty))
+    .structuredContent;
+  const decode = (p) => decodePng(Buffer.from(p.data, "base64"));
+  const pixel = (im, x, y) => im.rgba.readUInt32BE(4 * (y * im.width + x));
+  const atlas = decode(normal.uvMap);
+  const outer = pixel(atlas, 60, 60),
+    inner = pixel(atlas, 860, 60);
+  assert.notEqual(outer, inner);
+  const front = decode(normal.uvModel);
+  assert.equal(pixel(front, 608, 200), outer);
+  assert.equal(pixel(front, 768, 200), inner);
+  assert.equal(pixel(decode(solid.uvModel), 768, 200), outer);
+  assert.equal(again.uvModel.data, normal.uvModel.data);
+  assert.equal(solid.image.data, normal.image.data);
+  assert.equal(solid.uvMap.data, normal.uvMap.data);
+  assert.match(normal.message, /#1 front .*transparent 8\/16/);
+  assert.match(normal.message, /#2 front .*transparent 0\/16/);
+});
+
 test("entity_model shows pixel UVs, shared parts and a four-view preview without a bound project", async (t) => {
   const { run, empty } = await entityTextures(t);
   const request = { action: "entity_model", key: "minecraft:wolf" };
@@ -825,6 +894,10 @@ test("entity_model shows pixel UVs, shared parts and a four-view preview without
   );
   assert.equal(tame.details.texture, "entity/wolf/wolf_tame");
   assert.equal(tame.content.length, 1);
+  await assert.rejects(
+    run({ ...request, texture: "entity/missing", preview: false }, empty),
+    /MISSING_TEXTURE/,
+  );
   const bad = await run({ ...request, key: "minecraft:unknown" }, empty);
   assert.match(bad.content[0].text, /NEXT:/);
   assert.equal(bad.structuredContent.image, undefined);

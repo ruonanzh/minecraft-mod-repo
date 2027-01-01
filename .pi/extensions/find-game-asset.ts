@@ -115,7 +115,7 @@ export default function register(pi: ExtensionAPI) {
     promptGuidelines: [
       "find_game_asset uses keys like item/apple or block/oak_log. Use search for textures and search_model for models. Both accept multiple terms in queries and return one numbered preview by default. In Code Mode use text(result.message) and, when present, image(result.image).",
       "For entity textures, use find_game_asset with search and type entity. Known textures include the entity ID and role. For known models, find_game_asset also returns the layer.",
-      "Use find_game_asset with entity_model to see face directions, shared UVs and matching guides on the texture and model. In Code Mode, display image, uvMap and uvModel when present.",
+      "Use find_game_asset with entity_model to see face directions, shared UVs and transparent pixel counts. The numbered model preserves texture transparency by default. In Code Mode, display image, uvMap and uvModel when present.",
       "find_game_asset takes a model key for model (face references), preview_model (four views) or extract_model (original JSON, parents and textures). Only extract, batch, extract_model and extract_structure write to .preview/vanilla/ in the bound mod.",
       "Use find_game_asset with search_structure to find vanilla templates by name, key or entity ID. Previews show blocks only. Use extract_structure to copy original NBT files with all palettes.",
     ],
@@ -147,6 +147,12 @@ export default function register(pi: ExtensionAPI) {
         }),
       ),
       palette: paletteParameter,
+      uvGuide: Type.Optional(
+        Type.Union([Type.Literal("texture"), Type.Literal("geometry")], {
+          description:
+            "Optional. For entity_model, texture preserves transparency on the numbered model. Geometry shows all faces as solid. Defaults to texture.",
+        }),
+      ),
       preview: Type.Optional(
         Type.Boolean({
           description:
@@ -228,6 +234,7 @@ export default function register(pi: ExtensionAPI) {
           p.texture,
           p.preview !== false,
           signal,
+          p.uvGuide,
         );
         const { image, uvMap, uvModel, details } = result;
         return {

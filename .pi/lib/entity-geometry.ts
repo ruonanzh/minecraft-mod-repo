@@ -97,7 +97,9 @@ export function renderEntityModel(
 }
 
 // A guide can assign an unlit color to each face, including overlapping UVs.
-type Texture = ReturnType<typeof staticTexture>;
+type Texture = ReturnType<typeof staticTexture> & {
+  crop?: { x: number; y: number; width: number; height: number };
+};
 export function entityPixels(
   cubes: Layer,
   source: Texture | ((part: number, face: number) => Texture),
@@ -150,7 +152,13 @@ export function entityPixels(
       for (const k of [0, 3, 2, 1]) {
         const [x, y, z, u, v] = vertices[j + k];
         positions.push(8 - x, 24 - y, 8 + z);
-        uvs.push(u, 1 - v);
+        const crop = tex.crop;
+        if (crop) {
+          uvs.push(
+            (u * crop.width - crop.x) / tex.w,
+            1 - (v * crop.height - crop.y) / tex.h,
+          );
+        } else uvs.push(u, 1 - v);
       }
     }
   }

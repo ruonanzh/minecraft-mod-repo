@@ -18,6 +18,7 @@ For a color change to an existing mob, start with the current or vanilla texture
 Prefer `process_2d_asset` for recoloring. Redraw individual details where the color change alone falls short.
 For a new look, design the whole skin as needed.
 For entity skins, `find_game_asset` with `entity_model` shows matching texture and model guides, shared UVs and pixel directions.
+The numbered model preserves transparency. Face counts show which regions are transparent.
 `preview_model` shows your PNG on the vanilla model.
 See [entity textures](../../docs/entities/textures.md) for skins, variants and layers.
 For a new item icon, finish the drawing without an outer outline first. Save it as a separate PNG.

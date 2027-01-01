@@ -64,9 +64,33 @@ for (const guide of [result.image, result.uvMap, result.uvModel]) {
 ```
 
 Match the color and number on the model to the same region on the texture.
+The flat guide shows all UV regions. By default, the numbered model uses the selected texture's transparency.
+Look through openings in the outer layer to identify the parts underneath.
 Faces with the same `region` number use the same rectangle, even when their directions differ.
 Small or hidden faces can lack a visible number. The summary lists the number for each face.
 Set `preview: false` to skip all three images.
+
+### Read transparency and geometry
+
+The summary counts source pixels within each face's UV rectangle, including pixels behind other parts.
+For example, `transparent 12/64` means that 12 of 64 pixels have zero alpha.
+If any pixels have alpha from 1 through 254, the summary lists their count separately as `partial`.
+The static preview skips pixels with alpha below 128 and draws the others as solid.
+The counts describe the PNG. The viewing angle and other parts determine which pixels you see.
+
+In Code Mode, each face in `result.parts[].faces` has `alpha.transparent`, `alpha.partial` and `alpha.total`.
+These counts also apply to text-only queries. A face with no pixels inside the texture has a total of zero.
+
+To see the shape of transparent parts, set `uvGuide` to `geometry`.
+Only the numbered model changes. The vanilla preview, UV map, counts and pixel directions stay the same.
+
+`find_game_asset`
+
+```json
+{"action":"entity_model","key":"minecraft:cat#main","texture":"entity/cat/tabby","uvGuide":"geometry"}
+```
+
+### Read pixel directions
 
 On the texture, U increases to the right and V increases downwards.
 On the model, read `right` and `down` from the named view of the face.

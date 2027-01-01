@@ -23,7 +23,7 @@ To find a local page, search this index by English topic, API name or filename.
 - [Pets](entities/pets.md) — Taming, ownership, commands, follow and stay behavior, interactions and saved state. See the [pet example](../reference/INDEX.md#mod-sources).
 - [NPC interactions and rewards](entities/npc.md) — Individual identity, dialogue, player progress, repeat visits and saved rewards.
 - [Trading](entities/trading.md) — Villagers, wandering traders, prices, the [waystation merchant](entities/trading.md#waystation-merchant) and a [resident merchant](entities/trading.md#resident-merchant) with daily restocking.
-- [Entity textures](entities/textures.md) — Mob skins, model layers, shared face UVs, pixel directions, numbered guides, default poses and [entity artwork](../.pi/skills/entity-texture/SKILL.md).
+- [Entity textures](entities/textures.md) — Mob skins, model layers, shared face UVs, pixel directions, transparency, numbered guides, default poses and [entity artwork](../.pi/skills/entity-texture/SKILL.md).
 
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Import and placement](structure/placement.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.
 - [Vanilla templates and natural generation](structure/vanilla.md) covers template searches, NBT extraction, palettes, biome selection, chest rewards and a [generated site test](structure/vanilla.md#check-a-generated-building). See [world-generation](../.pi/skills/world-generation/SKILL.md) for naturally generated structures.

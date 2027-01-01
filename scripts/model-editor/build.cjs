@@ -9,6 +9,7 @@ function bundle(source, outfile, platform) {
   buildSync({
     absWorkingDir: __dirname,
     entryPoints: [source],
+    loader: { ".css": "text" },
     // The editor and the offline preview need geometry, not WebGL shaders.
     alias: { three: "three/src/Three.Core.js" },
     outfile,

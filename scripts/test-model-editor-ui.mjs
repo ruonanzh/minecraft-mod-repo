@@ -1,5 +1,6 @@
 // Chrome, with the sibling pi-desktop development dependencies.
 import assert from "node:assert/strict";
+import { checkReviews, sendReviews } from "./model-editor/check-reviews.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -55,8 +56,10 @@ try {
       window.disk = file;
       window.version = 1;
       window.saveCount = 0;
+      window.sentFeedback = [];
       const iframe = document.querySelector("iframe");
-      window.send = (type, payload = {}) => iframe.contentWindow.postMessage({ type, ...payload }, "*");
+      window.send = (type, payload = {}) =>
+        iframe.contentWindow.postMessage({ type, ...payload }, "*");
       window.init = () => send("editor:init", { file: { path: filePath }, writable: true });
       addEventListener("message", ({ data: m }) => {
         const { path, requestId } = m;
@@ -82,8 +85,9 @@ try {
           window.saveCount++;
           send("editor:saved", { revision: String(++version), requestId });
         } else if (m.type === "editor:sendPrompt") {
-          window.feedback = m.text;
-          send("editor:sent", { requestId });
+          sentFeedback.push(m.text);
+          if (sentFeedback.length === 1) send("editor:error", { requestId, code: "AGENT_BUSY" });
+          else send("editor:sent", { requestId });
         }
       });
       init();
@@ -93,15 +97,21 @@ try {
   const frame = page.frameLocator("iframe");
   await frame.locator('body[data-ready="1"][data-textures="1"]').waitFor();
   await page.evaluate(() => {
-    window.disk = { parent: "minecraft:item/generated", textures: { layer0: "woods:block/copper" } };
+    window.disk = {
+      parent: "minecraft:item/generated",
+      textures: { layer0: "woods:block/copper" },
+    };
     version++;
     send("editor:fileChanged");
   });
   await frame.locator("#flatItem pre").filter({ hasText: "woods:block/copper" }).waitFor();
-  assert.equal(await frame.locator("#flatItem img").evaluate(async img => {
-    await img.decode();
-    return img.naturalWidth;
-  }), 16);
+  assert.equal(
+    await frame.locator("#flatItem img").evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth;
+    }),
+    16,
+  );
   assert.equal(await frame.locator("#save").isDisabled(), true);
   assert.equal(await frame.locator("main").isVisible(), false);
   await page.evaluate((original) => {
@@ -131,12 +141,16 @@ try {
   expected.elements[0].faces.north.uv[2] = 13;
   assert.deepEqual(await page.evaluate(() => window.disk), expected);
   await click("#one");
-  await click("#annotate");
-  await frame.locator("#commentText").fill("Use brass here");
-  await click("#commentOK");
-  await click("#share");
-  await page.waitForFunction(() => window.feedback);
-  const feedback = await page.evaluate(() => window.feedback);
+  await click("#more");
+  const scale = frame.locator("#scale");
+  await scale.filter({ hasText: "110%" }).waitFor();
+  await checkReviews(frame, '[data-part="0"]', "Use brass here");
+  await click("#home");
+  await scale.filter({ hasText: "100%" }).waitFor();
+  await click("[data-target-note]");
+  assert.equal(await frame.locator("body").getAttribute("data-face"), "north");
+  await scale.filter({ hasText: "110%" }).waitFor();
+  const feedback = await sendReviews(frame, page);
   assert.ok(feedback.includes(filePath));
   assert.match(feedback, /north/);
   assert.match(feedback, /Use brass here/);

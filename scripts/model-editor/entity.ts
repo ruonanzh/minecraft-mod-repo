@@ -1,13 +1,12 @@
 import { Box3, Vector3 } from "three";
 import { readModel, entityMesh, samplePose, type Texture } from "../../tools/entity-model/pose.ts";
 import { camera, render, scene } from "./model";
-import { msg, texture, sendFeedback } from "./host";
-import { icon } from "./icons";
+import { msg, texture } from "./host";
+import { annotations } from "./annotations";
 
 const labels = {
   "zh-CN": {
     bones: "骨骼",
-    comments: "姿势批注",
     hint: "拖动旋转 · 滚轮缩放 · 点击选部位",
     reset: "复位",
     refresh: "刷新模型",
@@ -17,11 +16,7 @@ const labels = {
     time: "时间",
     play: "播放",
     pause: "暂停",
-    empty: "想调整这个姿势的哪里？",
-    add: "添加批注",
-    send: "发送到会话",
     sent: "已发送",
-    remove: "删除批注",
     updated: "源文件已更新",
     missing: "原动作或骨骼已更改",
     camera: "视角",
@@ -29,7 +24,6 @@ const labels = {
   },
   "zh-TW": {
     bones: "骨骼",
-    comments: "姿勢註解",
     hint: "拖曳旋轉 · 滾輪縮放 · 點選部位",
     reset: "重設",
     refresh: "重新載入",
@@ -39,11 +33,7 @@ const labels = {
     time: "時間",
     play: "播放",
     pause: "暫停",
-    empty: "想調整這個姿勢的哪裡？",
-    add: "加入註解",
-    send: "傳送至對話",
     sent: "已傳送",
-    remove: "刪除註解",
     updated: "原始檔已更新",
     missing: "原動作或骨骼已更改",
     camera: "視角",
@@ -51,7 +41,6 @@ const labels = {
   },
   "en-US": {
     bones: "Bones",
-    comments: "Pose comments",
     hint: "Drag to rotate · Scroll to zoom · Click a part",
     reset: "Reset",
     refresh: "Reload",
@@ -61,11 +50,7 @@ const labels = {
     time: "Time",
     play: "Play",
     pause: "Pause",
-    empty: "What would you change about this pose?",
-    add: "Add note",
-    send: "Send to chat",
     sent: "Sent",
-    remove: "Delete note",
     updated: "Source changed",
     missing: "The original clip or bone has changed",
     camera: "View",
@@ -77,13 +62,11 @@ const select = $("clip") as HTMLSelectElement,
   time = $("time") as HTMLInputElement;
 const canvas = document.querySelector("canvas")!,
   ctx = canvas.getContext("2d")!;
-const field = document.querySelector("textarea")!,
-  main = document.querySelector("main")!;
+const main = document.querySelector("main")!;
 const play = $("play") as HTMLButtonElement;
 let lang = labels["zh-CN"],
   path = "",
-  writable = false,
-  sending = false;
+  writable = false;
 let model: ReturnType<typeof readModel>,
   skin: Texture,
   bone = "",
@@ -107,13 +90,11 @@ function language(d) {
     .forEach((el) => (el.textContent = lang[el.dataset.t!]));
   select.setAttribute("aria-label", lang.clip);
   time.setAttribute("aria-label", lang.time);
-  field.placeholder = lang.empty;
-  field.setAttribute("aria-label", lang.comments);
+  review.language();
   if (select.options[0]) select.options[0].text = lang.rest;
   if (model) {
     playback();
     draw();
-    showNotes();
   }
 }
 
@@ -219,7 +200,6 @@ $("reset").onclick = () => {
   Object.assign(view, { yaw: -29, pitch: 16, zoom: 1 });
   choose("");
 };
-field.onfocus = pause;
 
 let drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | undefined;
 canvas.onpointerdown = (e) => {
@@ -240,17 +220,23 @@ canvas.onpointermove = (e) => {
 canvas.onpointercancel = () => {
   drag = undefined;
 };
+function pick(e: MouseEvent) {
+  pause();
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) * canvas.width) / r.width);
+  const y = Math.floor(((e.clientY - r.top) * canvas.height) / r.height);
+  const index = hits[y * canvas.width + x];
+  choose(model.bones[index]?.name ?? "");
+  buttons()[index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 canvas.onpointerup = (e) => {
-  if (drag && !drag.moved) {
-    pause();
-    const r = canvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) * canvas.width) / r.width);
-    const y = Math.floor(((e.clientY - r.top) * canvas.height) / r.height);
-    const index = hits[y * canvas.width + x];
-    choose(model.bones[index]?.name ?? "");
-    buttons()[index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
+  if (drag && !drag.moved) pick(e);
   drag = undefined;
+};
+canvas.oncontextmenu = (e) => {
+  e.preventDefault();
+  pick(e);
+  review.open(e.clientX, e.clientY);
 };
 canvas.onwheel = (e) => {
   e.preventDefault();
@@ -261,14 +247,13 @@ canvas.onwheel = (e) => {
 function snapshot() {
   return { animation: clip()?.name, seconds: +seconds.toFixed(3), bone, ...view };
 }
-type Note = ReturnType<typeof snapshot> & { text: string };
-const notes: Note[] = [];
 function label(n: ReturnType<typeof snapshot>) {
-  return [n.animation ? n.animation + " · " + n.seconds + " s" : lang.rest, n.bone || lang.all].join(
-    " · ",
-  );
+  return [
+    n.animation ? n.animation + " · " + n.seconds + " s" : lang.rest,
+    n.bone || lang.all,
+  ].join(" · ");
 }
-function jump(n: Note) {
+function jump(n: ReturnType<typeof snapshot>) {
   const index = n.animation ? model.clips.findIndex((c) => c.name === n.animation) : -1;
   if ((n.animation && index < 0) || (n.bone && !boneIds.has(n.bone))) {
     $("status").textContent = lang.missing;
@@ -278,70 +263,31 @@ function jump(n: Note) {
   Object.assign(view, { yaw: n.yaw, pitch: n.pitch, zoom: n.zoom });
   seek(n.seconds, n.bone);
 }
-function sync() {
-  const locked = sending || !writable || !$("error").hidden;
-  ($("send") as HTMLButtonElement).disabled = locked || (!notes.length && !field.value.trim());
-  ($("add") as HTMLButtonElement).disabled = locked || !field.value.trim();
-  field.disabled = locked;
-}
-function showNotes() {
-  $("notes").replaceChildren();
-  notes.forEach((n, i) => {
-    const row = document.createElement("article"),
-      bar = document.createElement("div");
-    const go = document.createElement("button"),
-      del = document.createElement("button");
-    const p = document.createElement("p");
-    bar.className = "note";
-    go.dataset.jump = String(i);
-    go.textContent = i + 1 + ". " + label(n);
-    go.onclick = () => jump(n);
-    del.innerHTML = icon("trash");
-    del.setAttribute("aria-label", lang.remove);
-    del.disabled = sending;
-    del.onclick = () => {
-      notes.splice(i, 1);
-      showNotes();
-    };
-    p.textContent = n.text;
-    bar.append(go, del);
-    row.append(bar, p);
-    $("notes").append(row);
-  });
-  sync();
-}
-field.oninput = sync;
-function add() {
-  if (!field.value.trim()) return;
-  pause();
-  notes.push({ ...snapshot(), text: field.value.trim() });
-  field.value = "";
-  showNotes();
-  $("notes").scrollTop = $("notes").scrollHeight;
-}
-$("add").onclick = add;
-$("send").onclick = () => {
-  if (!writable || sending) return;
-  add();
-  if (!notes.length) return;
-  sending = true;
-  showNotes();
-  const lines = notes.map((n, i) =>
-    [
-      i + 1 + ". " + label(n),
-      lang.camera +
-        " " +
-        n.yaw.toFixed(1) +
-        "° / " +
-        n.pitch.toFixed(1) +
-        "° · " +
-        n.zoom.toFixed(2) +
-        "×",
-      n.text,
-    ].join("\n"),
-  );
-  sendFeedback(path, lines.join("\n\n"));
-};
+const review = annotations<ReturnType<typeof snapshot>>({
+  current: snapshot,
+  label,
+  jump,
+  pause,
+  path: () => path,
+  describe: (n) => [
+    label(n),
+    lang.camera +
+      " " +
+      n.yaw.toFixed(1) +
+      "° / " +
+      n.pitch.toFixed(1) +
+      "° · " +
+      n.zoom.toFixed(2) +
+      "×",
+  ],
+  markers(rows) {
+    for (const b of buttons()) {
+      const n = rows.filter((r) => r.bone === b.dataset.bone).length;
+      if (n) b.dataset.notes = String(n);
+      else delete b.dataset.notes;
+    }
+  },
+});
 
 async function load(data: string) {
   const old = clip()?.name;
@@ -367,6 +313,12 @@ async function load(data: string) {
       pause();
       choose(bone === name ? "" : name);
     };
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      pause();
+      choose(name);
+      review.open(e.clientX, e.clientY);
+    };
     $("bones").append(b);
   });
   $("count").textContent = String(model.bones.length);
@@ -380,7 +332,8 @@ async function load(data: string) {
   $("status").textContent = model.warnings.join(" ");
   seek(seconds, boneIds.has(bone) ? bone : "");
   document.body.dataset.ready = "1";
-  showNotes();
+  review.refresh();
+  review.enable(writable);
 }
 function read() {
   pause();
@@ -395,7 +348,7 @@ window.addEventListener("message", async (e) => {
     if (d.type === "editor:init") {
       writable = !!d.writable;
       language(d);
-      sync();
+      review.enable(writable && $("error").hidden);
       if (!path) {
         path = d.file.path.replaceAll("\\", "/").replace(/^.*\/your_mods\//, "your_mods/");
         $("title").textContent = path.split("/").at(-1);
@@ -412,14 +365,11 @@ window.addEventListener("message", async (e) => {
       $("refresh").hidden = false;
       $("status").textContent = lang.updated;
     } else if (d.type === "editor:sent" && d.requestId === "feedback") {
-      sending = false;
-      notes.length = 0;
-      showNotes();
+      review.finish(true);
       $("status").textContent = lang.sent;
     } else if (d.type === "editor:error") {
       if (d.requestId === "read") throw Error(d.message || d.code);
-      sending = false;
-      showNotes();
+      if (d.requestId === "feedback") review.finish(false);
       $("status").textContent = d.message || d.code;
     }
   } catch (error) {
@@ -427,6 +377,6 @@ window.addEventListener("message", async (e) => {
     $("error").textContent = lang.failed + " · " + error.message;
     $("error").hidden = false;
     $("refresh").hidden = false;
-    sync();
+    review.enable(false);
   }
 });

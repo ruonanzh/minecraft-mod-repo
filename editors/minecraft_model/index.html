@@ -85,19 +85,7 @@
         </div>
         <div id="properties">
           <div id="details"></div>
-          <section id="review">
-            <div class="sectionLabel">
-              修改意见<span class="spacer"></span><button id="annotate" data-icon="plus">部件批注</button>
-            </div>
-            <textarea
-              rows="2"
-              id="note"
-              aria-label="整体建议"
-              placeholder="对整个模型有什么建议？"
-            ></textarea>
-            <div id="comments"></div>
-            <button class="wide" id="share" data-icon="note"><span>发到会话</span></button>
-          </section>
+          <section id="review"></section>
         </div>
       </aside>
     </main>
@@ -107,33 +95,11 @@
       ><button id="help" data-icon="help">使用说明</button>
     </footer>
     <div id="partMenu" role="menu" aria-label="部件操作" hidden>
-      <div id="menuTitle"></div>
       <button id="menuAdd" role="menuitem" data-icon="plus">添加方块</button>
       <button id="menuTexture" role="menuitem" data-icon="image">更换贴图</button>
-      <button id="menuNote" role="menuitem" data-icon="note">添加批注</button>
       <button id="menuDuplicate" role="menuitem" data-icon="copy">复制部件</button>
       <button id="menuDelete" role="menuitem" data-icon="trash">删除方块</button>
     </div>
-    <dialog id="commentDialog" aria-labelledby="commentTitle">
-      <div id="commentForm">
-        <div class="row">
-          <strong id="commentTitle">添加批注</strong><span class="spacer"></span
-          ><span id="commentTarget"></span>
-        </div>
-        <textarea
-          id="commentText"
-          aria-label="部件批注"
-          rows="4"
-          placeholder="这个部件希望怎么改？"
-          required
-        ></textarea>
-        <div class="row">
-          <span class="fine">Ctrl + Enter 提交</span><span class="spacer"></span
-          ><button id="commentCancel" type="button">取消</button
-          ><button class="primary" id="commentOK" type="button">添加批注</button>
-        </div>
-      </div>
-    </dialog>
     <template id="emptyPanel">
       <div class="name overview">
         <i data-icon="cube"></i>

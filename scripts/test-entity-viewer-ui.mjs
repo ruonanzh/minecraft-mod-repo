@@ -1,5 +1,6 @@
 // Exercise the same sandbox and editor messages as Pi Desktop.
 import assert from "node:assert/strict";
+import { checkReviews, sendReviews } from "./model-editor/check-reviews.mjs";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,11 @@ const dir = new URL("../editors/minecraft_entity/", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL(".editor.tool.json", dir)));
 const path = "your_mods/birds/art/duck.bbmodel";
 assert.equal(manifest.mode, "edit"); // Pi requires this for editor:sendPrompt.
-for (const file of [path, "your_mods/birds/duck.bbmodel", "your_mods/birds/.preview/v2/duck.bbmodel"])
+for (const file of [
+  path,
+  "your_mods/birds/duck.bbmodel",
+  "your_mods/birds/.preview/v2/duck.bbmodel",
+])
   assert.ok(editorMatchesFile(manifest.match, file));
 for (const file of ["reference/pond_duck/art/duck.bbmodel", "your_mods/birds/art/duck.json"])
   assert.ok(!editorMatchesFile(manifest.match, file));
@@ -38,10 +43,12 @@ try {
   await page.evaluate(
     ({ path, duck }) => {
       window.messages = [];
+      window.sentFeedback = [];
       window.disk = duck;
       window.send = (type, data = {}) =>
         document.querySelector("iframe").contentWindow.postMessage({ type, ...data }, "*");
-      window.init = (writable) => send("editor:init", { file: { path }, writable, language: "zh-CN" });
+      window.init = (writable) =>
+        send("editor:init", { file: { path }, writable, language: "zh-CN" });
       addEventListener("message", ({ data }) => {
         messages.push(data);
         const { requestId } = data;
@@ -53,6 +60,7 @@ try {
             data: JSON.stringify(disk),
           });
         if (data.type === "editor:sendPrompt") {
+          sentFeedback.push(data.text);
           if (!window.retried) send("editor:error", { requestId, code: "AGENT_BUSY" });
           else send("editor:sent", { requestId });
           window.retried = true;
@@ -95,39 +103,37 @@ try {
   await at('[data-bone="left_leg"]').click();
   const pose = await pixels();
   const note = "这一下左脚再抬高一点";
-  await at("textarea").fill(note);
-  await at("#add").click();
+  await checkReviews(f, '[data-bone="right_leg"]', note);
   await select("dip");
   await at("#play").click();
   await at("#play[aria-pressed=false]").waitFor();
   assert.equal(await at("#time").inputValue(), "0.6");
-  await at("[data-jump]").click();
+  await at("[data-target-note]").click();
   assert.equal(await at("#time").inputValue(), "0.4");
   assert.equal(await at("#clip option:checked").textContent(), "walk");
   assert.equal(await pixels(), pose);
-  await at("#send").click();
-  await at("#status").filter({ hasText: "AGENT_BUSY" }).waitFor();
-  assert.equal(await at("article p").textContent(), note);
-  await at("#send").click();
-  await at("[data-jump]").waitFor({ state: "detached" });
-  const attempts = await page.evaluate(() =>
-    messages.filter((m) => m.type === "editor:sendPrompt").map((m) => m.text),
-  );
-  assert.equal(attempts.length, 2);
-  assert.equal(attempts[0], attempts[1]);
-  const msg = await page.evaluate(() => messages.find((m) => m.type === "editor:sendPrompt").text);
-  for (const word of [note, "left_leg", "walk", "0.4", path, "°"]) assert.ok(msg.includes(word), word);
+  const msg = await sendReviews(f, page);
+  assert.ok(!msg.includes("right_leg"));
+  for (const word of [note, "left_leg", "walk", "0.4", path, "°"])
+    assert.ok(msg.includes(word), word);
   await canvas.click();
   assert.ok(await at("[data-bone][aria-pressed=true]").count());
+  await at("#play").click();
+  await canvas.click({ button: "right" });
+  await at("#menuNote").click();
+  assert.equal(await at("#play").getAttribute("aria-pressed"), "false");
+  assert.match(await at("#commentTarget").innerText(), /walk/);
+  await at("#commentCancel").click();
+  const pausedAt = await at("#time").inputValue();
   await page.setViewportSize({ width: 410, height: 680 });
-  await at("textarea").fill("保留这条未发出的批注");
+  await at("#note").fill("保留这条未发出的批注");
   await page.evaluate(() => {
     disk.name = "reloaded";
     send("editor:fileChanged");
   });
   await at("#refresh").click();
   await at("#status").filter({ hasText: "源文件已更新" }).waitFor({ state: "hidden" });
-  assert.equal(await at("#time").inputValue(), "0.4");
+  assert.equal(await at("#time").inputValue(), pausedAt);
   assert.equal(await at("#clip option:checked").textContent(), "walk");
   await page.evaluate(() => {
     disk.animations = [];
@@ -135,7 +141,7 @@ try {
   });
   await at("#refresh").click();
   await at("#clip option:nth-child(2)").waitFor({ state: "detached" });
-  assert.equal(await at("textarea").inputValue(), "保留这条未发出的批注");
+  assert.equal(await at("#note").inputValue(), "保留这条未发出的批注");
   assert.ok(await at("#play").isDisabled());
   assert.ok(await at("body").evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.evaluate(() => {
@@ -145,7 +151,7 @@ try {
   });
   await at("#refresh").click();
   await at("#error").waitFor();
-  assert.ok(await at("#send").isDisabled());
+  assert.ok(await at("#share").isDisabled());
   assert.deepEqual(await page.evaluate(() => messages.filter((m) => m.type === "editor:save")), []);
   assert.deepEqual(errors, []);
 } finally {

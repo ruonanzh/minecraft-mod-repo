@@ -1,5 +1,5 @@
 import { icon } from "./icons";
-import { texture, msg, sendFeedback } from "./host";
+import { texture, msg } from "./host";
 import { resizeEdge } from "./resize";
 import { reviews } from "./review";
 import { display, sheet, reset } from "./stage";
@@ -281,8 +281,7 @@ const fields = (key, a) =>
 function panel() {
   const none = selected < 0;
   $("copy").disabled = none;
-  $("annotate").hidden = none;
-  $("annotate").lastChild.textContent = one ? "面批注" : "部件批注";
+  review.selection();
   $("propertyTitle").textContent = none ? "模型概览" : one ? "选中的面" : "部件属性";
   if (none) {
     $("details").innerHTML = $("emptyPanel").innerHTML;
@@ -508,20 +507,19 @@ function copyText(s) {
       .catch(fallback);
   else fallback();
 }
-function feedback(body) {
-  if (changed()) return toast("先保存当前模型，再发给会话");
-  sendFeedback(filePath || name, body);
-}
 const review = reviews({
   get: () => ({ ids, elements: m.elements, selected, face: one ? face : "" }),
   dirs,
   choose,
   title,
-  esc,
   remove: removePart,
   copy: () => $("copy").click(),
-  deliver: feedback,
-  toast,
+  path: () => filePath || name,
+  canSend() {
+    if (!changed()) return true;
+    toast("先保存当前模型，再发给会话");
+    return false;
+  },
 });
 
 const gestures = { choose, menu: review.open, start: startMove, stretch: stretchFace };
@@ -735,7 +733,7 @@ function setupPi() {
     }
     if (d.type === "editor:init") {
       writable = !!d.writable;
-      $("share").disabled = !writable;
+      review.enable(writable);
       $("save").querySelector("span").textContent = writable ? "保存" : "只读";
       filePath = d.file.path;
       if (!doc && !reading) read();
@@ -783,9 +781,11 @@ function setupPi() {
       toast("模型已保存");
     } else if (d.type === "editor:fileChanged") {
       if (!saving && !reading) read();
-    } else if (d.type === "editor:sent") {
+    } else if (d.type === "editor:sent" && d.requestId === "feedback") {
+      review.finish(true);
       toast("已发送到会话");
     } else if (d.type === "editor:error") {
+      if (d.requestId === "feedback") review.finish(false);
       if (d.requestId === "read") reading = false;
       if (d.requestId === "save") saving = null;
       if (doc) {

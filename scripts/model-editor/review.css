@@ -1,0 +1,228 @@
+/* The two sandboxed editors bundle the same component and its styles. */
+:root {
+  --review-green: var(--green, #126755);
+  --review-tint: var(--soft, #e6f1e9);
+  --review-accent: var(--active, #d4e8da);
+}
+#review {
+  padding: 12px 0 14px;
+  min-width: 0;
+  font:
+    13px/1.5 "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+}
+#review .reviewRow,
+#commentDialog .reviewRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#review button,
+#partMenu button,
+#commentDialog button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 7px;
+}
+#review button:hover:not(:disabled),
+#commentCancel:hover {
+  background: var(--review-accent);
+}
+#reviewTitle {
+  font-size: 14px;
+  margin-right: auto;
+}
+#review #annotate {
+  font-size: 12px;
+  padding: 6px 8px;
+  background: var(--review-tint);
+  color: var(--review-green);
+}
+#annotate svg {
+  width: 15px;
+  height: 15px;
+}
+#target {
+  font-size: 12px;
+  color: var(--review-green);
+  overflow-wrap: anywhere;
+}
+#target:not(:empty) {
+  margin: 4px 0 0;
+}
+#review label {
+  display: block;
+  margin: 12px 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#review textarea,
+#commentText {
+  background: var(--paper);
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+}
+#review #share {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  background: var(--review-green);
+  color: var(--bright, #fff);
+}
+#review #share:hover:not(:disabled) {
+  background: var(--review-green);
+  filter: brightness(1.12);
+}
+#comments {
+  display: grid;
+  gap: 7px;
+}
+#comments:not(:empty) {
+  margin-top: 10px;
+}
+.annotation {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  min-width: 0;
+  background: var(--review-tint);
+}
+#comments .reviewRow button {
+  padding: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#comments button svg {
+  width: 14px;
+  height: 14px;
+}
+#comments .reviewRow .jump {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  color: var(--review-green);
+  text-align: left;
+}
+.annotation .jump span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.annotation b,
+button[data-notes]::after {
+  min-width: 18px;
+  flex-shrink: 0;
+  font:
+    bold 11px/18px Consolas,
+    monospace;
+  text-align: center;
+  border-radius: 5px;
+  color: var(--review-green);
+  background: var(--review-accent);
+}
+button[data-notes]::after {
+  content: attr(data-notes);
+  margin-left: auto;
+  background: #ffe3b6;
+  color: #725129;
+}
+.annotation p {
+  margin: 4px 4px 1px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#partMenu {
+  position: fixed;
+  z-index: 50;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 5px;
+  width: 184px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  border-radius: 11px;
+  box-shadow:
+    0 12px 32px #233c3324,
+    0 2px 6px #233c3310;
+}
+#menuTitle {
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  padding: 5px 10px 8px;
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+}
+#partMenu button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+}
+#partMenu button:focus-visible,
+#partMenu button:hover {
+  color: var(--review-green);
+  background: var(--review-tint);
+  outline: none;
+}
+#commentDialog {
+  padding: 18px;
+  width: 370px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 15px;
+  color: var(--ink);
+  box-shadow: 0 12px 45px #173c2824;
+  font:
+    14px/1.5 "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+}
+#commentDialog::backdrop {
+  background: #132e2666;
+}
+#commentDialog .reviewRow {
+  flex-wrap: wrap;
+}
+#commentTitle {
+  margin-right: auto;
+  font-size: 16px;
+}
+#commentTarget {
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: var(--review-tint);
+  color: var(--review-green);
+  padding: 4px 9px;
+  font-size: 13px;
+}
+#commentText {
+  margin: 15px 0;
+}
+#commentDialog small {
+  margin-right: auto;
+  color: var(--muted);
+}
+#commentOK {
+  background: var(--review-green);
+  color: var(--bright, #fff);
+}
+#commentOK:hover {
+  filter: brightness(1.12);
+}

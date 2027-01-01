@@ -5,28 +5,51 @@ import { artDirectory, artFiles } from "../lib/art.ts";
 import { entityModel } from "../lib/entity-model.ts";
 import { renderEntityModel } from "../lib/entity-geometry.ts";
 import { decodePng } from "../lib/png.ts";
-import { previewModel, views } from "../lib/model-preview.ts";
+import { views } from "../lib/model-preview.ts";
+import { previewLocalModel, staticOnly } from "../lib/local-model.ts";
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "preview_model",
     label: "Preview model",
     description:
-      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
+      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Preview a Blockbench entity model at rest, at a time in seconds or across one animation. Show four views or a single view, including the bottom. Use focus to center and enlarge matching parts.",
     promptSnippet:
-      "Render a model JSON with local textures or a PNG on a vanilla entity model. Return editable links for JSON models.",
+      "Render a model JSON, a PNG on a vanilla entity model or an animated .bbmodel. Return source links for editable models.",
     promptGuidelines: [
-      "`preview_model` defaults to four views. In Code Mode, use text(result.message) and, when present, image(result.image).",
+      "`preview_model` defaults to four views for one pose. In Code Mode, use text(result.message) and, when present, image(result.image).",
+      "For `preview_model` with a .bbmodel, omit animation to see the rest pose and clip names. Choose time for one pose or frames for a sequence.",
     ],
     parameters: Type.Object({
       input: Type.String({
         description:
-          "Model JSON path or, with entity, PNG path relative to the bound mod or workspace root.",
+          "Model JSON, .bbmodel or, with entity, PNG path relative to the bound mod or workspace root.",
       }),
       entity: Type.Optional(
         Type.String({
           description:
-            "Optional vanilla model ID or layer for a PNG. The layer defaults to main.",
+            "Optional. Vanilla model ID or layer for a PNG. The layer defaults to main.",
+        }),
+      ),
+      animation: Type.Optional(
+        Type.String({
+          description:
+            "Optional. Exact .bbmodel clip name. Required for time or frames if the project has multiple clips.",
+        }),
+      ),
+      time: Type.Optional(
+        Type.Number({
+          minimum: 0,
+          description:
+            "Optional. Seconds into a clip. Defaults to 0 for a named clip. Omit with frames.",
+        }),
+      ),
+      frames: Type.Optional(
+        Type.Integer({
+          minimum: 2,
+          maximum: 8,
+          description:
+            "Optional. Sample 2 to 8 poses at one camera angle. Defaults to perspective for sequences. Omit with time.",
         }),
       ),
       view: Type.Optional(Type.Union(views.map((v) => Type.Literal(v)))),
@@ -60,8 +83,13 @@ export default function (pi: ExtensionAPI) {
             ctx,
             "Model previews require a mod session.",
           );
-          return previewModel(workspace, mod, p);
+          return previewLocalModel(workspace, mod, p);
         }
+        if (/\.bbmodel$/i.test(p.input))
+          throw Error(
+            "MODEL_INPUT: Omit entity for a .bbmodel. Use entity with a PNG.",
+          );
+        staticOnly(p);
         const files = await artFiles(ctx);
         const { bytes, input } = await files.access(
           "input",

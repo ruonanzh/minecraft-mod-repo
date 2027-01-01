@@ -253,13 +253,14 @@ test("artist discovery keeps model textures together and delivery with the paren
     join(pi, ".."),
     "project",
   );
-  for (const name of ["item-icon", "block-texture", "entity-texture", "block-model"]) {
+  for (const name of ["item-icon", "block-texture", "entity-texture", "entity-model", "block-model"]) {
     const skill = await readFile(join(pi, "skills", name, "SKILL.md"), "utf8");
     const model = name === "block-model";
-    const role = model ? "artist-3d" : "artist-2d";
+    const entity = name.startsWith("entity-");
+    const role = entity ? "entity-artist" : model ? "artist-3d" : "artist-2d";
     const artist = agents.find((a) => a.name === role);
     assert(artist, JSON.stringify(agentDiagnostics));
-    assert.equal(artist.thinking, "low");
+    assert.equal(artist.thinking, entity ? "high" : "low");
     assert.equal(artist.inheritSkills, false);
     assert(skill.includes(role));
     for (const tool of ["preview_art", "find_game_asset", "process_2d_asset"])
@@ -267,7 +268,7 @@ test("artist discovery keeps model textures together and delivery with the paren
     assert(artist.tools.includes("preview_model"));
     assert(artist.subagentOnlyExtensions.some((path) => path.endsWith("preview-model.ts")));
     assert(!artist.tools.includes("render_art_card"));
-    if (!model) assert.match(skill, /render_art_card/);
+    if (!name.endsWith("-model")) assert.match(skill, /render_art_card/);
     for (const path of artist.subagentOnlyExtensions) await readFile(path);
   }
   const creator = await readFile(join(pi, "skills/mod-creator/SKILL.md"), "utf8");
@@ -275,7 +276,8 @@ test("artist discovery keeps model textures together and delivery with the paren
   assert.doesNotMatch(creator, /async:\s*true/);
   const { normalizePublicSubagentExecution } =
     await import("../.pi/vendor/pi-subagents/src/extension/public-execution.js");
-  for (const roles of [["artist-3d"], ["artist-2d", "artist-3d"]]) {
+  assert.match(creator, /`entity-artist`/);
+  for (const roles of [["artist-3d"], ["artist-2d", "artist-3d"], ["entity-artist"], ["artist-2d", "entity-artist"]]) {
     const tasks = roles.map((agent) => ({ agent, task: "Draw" }));
     const result = normalizePublicSubagentExecution({ tasks }, { structuredWorkflows: true });
     assert.ok(result.ok, result.error);

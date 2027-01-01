@@ -1,5 +1,7 @@
 # Entity textures
 
+For a new shape or motion, see [entity models and animations](models.md).
+
 ## Find the visible layers
 
 A resource key identifies one PNG. An entity can use different images for variants, states, markings and equipment.

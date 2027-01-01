@@ -4,6 +4,7 @@
     "agentOverrides": {
       "artist-2d": { "thinking": "low" },
       "artist-3d": { "thinking": "low" },
+      "entity-artist": { "thinking": "high" },
       "structure-builder": { "thinking": "high" }
     }
   }

@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { writeFile } from "node:fs/promises";
-import { previewModel } from "../../.pi/lib/model-preview.ts";
+import { previewLocalModel } from "../../.pi/lib/local-model.ts";
 
 try {
   const {
@@ -13,6 +13,9 @@ try {
       view: { type: "string" },
       focus: { type: "string" },
       name: { type: "string" },
+      animation: { type: "string" },
+      time: { type: "string" },
+      frames: { type: "string" },
       out: { type: "string" },
     },
   });
@@ -21,12 +24,14 @@ try {
     .match(/^(?:\.\/)*your_mods\/([^/]+)\//)?.[1];
   if (!project || project === "." || project === "..")
     throw Error(
-      "MODEL_PATH: Use your_mods/<mod>/src/main/resources/assets/<namespace>/models/<path>.json.",
+      "MODEL_PATH: Use your_mods/<mod>/art/<name>.bbmodel or your_mods/<mod>/src/main/resources/assets/<namespace>/models/<path>.json.",
     );
   const cwd = process.cwd();
-  const result = previewModel(cwd, resolve(cwd, "your_mods", project), {
+  const result = previewLocalModel(cwd, resolve(cwd, "your_mods", project), {
     input,
     ...values,
+    time: values.time === undefined ? undefined : Number(values.time),
+    frames: values.frames === undefined ? undefined : Number(values.frames),
   });
   if (values.out) {
     if (!values.out.endsWith(".png"))

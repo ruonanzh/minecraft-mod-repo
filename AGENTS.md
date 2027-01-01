@@ -12,7 +12,9 @@ The writable area is the bound mod directory `your_mods/<mod_directory_name>/`. 
 - `editors/minecraft_model/` opens editable model JSON files from chat and result pages.
 - `.pi/skills/` contains `setup-workspace`, `mod-creator`, `mod-page`, `mod-installer` and `how-to-speak`.
 - `item-icon`, `block-texture` and `entity-texture` cover artwork.
+- `entity-model` covers mob shapes, bones and animations. `entity-artist` handles mob artwork, including skins.
 - `block-model` covers static models. `preview_model` renders local model JSON or a PNG on a vanilla entity model.
+- `preview_model` also shows editable `.bbmodel` files at rest or in motion.
 - `inspect_game_api` lists Java classes and signatures. `inspect_game_code` reads NeoForge source and mapped method bytecode. `inspect_game_data` reads resources, translations and block properties.
 - `find_game_asset` locates vanilla textures, models and structure templates. It also shows entity parts and UVs. `process_2d_asset` recolors and outlines PNG files.
 - `preview_art` shows drafts. `render_art_card` creates or updates an artwork page for player feedback.

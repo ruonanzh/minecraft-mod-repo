@@ -96,11 +96,142 @@ function greenBounds(result, x0 = 0, y0 = 0, size = 768) {
     "fits",
   );
 }
+test("entity drafts expose clips, links and a sampled image to the parent and artist", async (t) => {
+  const { run, cwd, modPath, tool } = await fixture(t);
+  const name = "your_mods/kitchen/art/crane.bbmodel";
+  const file = join(cwd, name);
+  await mkdir(join(modPath, "art"));
+  const texture = encodePng({
+    width: 16,
+    height: 16,
+    rgba: Buffer.alloc(16 * 16 * 4, 245),
+  });
+  const draft = {
+    meta: {
+      format_version: "5.0",
+      model_format: "modded_entity",
+      box_uv: true,
+    },
+    name: "crane",
+    resolution: { width: 16, height: 16 },
+    groups: [{ uuid: "head", name: "head", origin: [0, 5, 0] }],
+    outliner: [{ uuid: "head", children: ["beak"] }],
+    elements: [
+      {
+        uuid: "beak",
+        type: "cube",
+        name: "beak",
+        from: [-1, 4, -4],
+        to: [1, 6, 0],
+        uv_offset: [0, 0],
+        box_uv: true,
+      },
+    ],
+    textures: [
+      {
+        name: "blue.png",
+        source: "data:image/png;base64," + texture.toString("base64"),
+      },
+    ],
+    animations: [
+      {
+        name: "peck",
+        length: 1,
+        loop: "loop",
+        animators: {
+          head: {
+            type: "bone",
+            keyframes: [0, 1].map((time) => ({
+              time,
+              channel: "rotation",
+              interpolation: "linear",
+              data_points: [{ x: time * 80, y: 0, z: 0 }],
+            })),
+          },
+        },
+      },
+    ],
+  };
+  await writeFile(file, JSON.stringify(draft));
+  const rest = await run({ input: "art/crane.bbmodel" });
+  for (const arg of ["animation", "time", "frames"])
+    assert.equal(tool.parameters[arg].kind, "Optional");
+  assert.match(rest.structuredContent.message, /peck.*1s/);
+  assert.ok(rest.structuredContent.message.includes(name));
+  assert.match(rest.structuredContent.message, /\.\.\/art\/crane\.bbmodel/);
+  assert.equal(rest.details.view, "four");
+  const parentSession = join(cwd, "parent.jsonl");
+  await writeFile(
+    parentSession,
+    JSON.stringify({ type: "custom", customType: "mod", data: { modPath } }),
+  );
+  const artist = {
+    cwd,
+    sessionManager: {
+      getEntries: () => [],
+      getHeader: () => ({ parentSession }),
+    },
+  };
+  const frames = await run(
+    { input: name, animation: "peck", frames: 4, focus: "head" },
+    artist,
+  );
+  assert.deepEqual(frames.details.times, [0, 0.25, 0.5, 0.75]);
+  assert.equal(frames.details.view, "perspective");
+  assert.deepEqual(frames.content[1], frames.structuredContent.image);
+  const pic = decodePng(Buffer.from(frames.content[1].data, "base64"));
+  assert.ok(pic.width * pic.height >= 4 * 256 * 256);
+  const args = { input: name, animation: "peck", time: 0.5, view: "right" };
+  const frame = await run(args);
+  assert.notEqual(
+    frame.content[1].data,
+    (await run({ ...args, time: 0 })).content[1].data,
+  );
+  const png = join(modPath, "motion.png");
+  const log = execFileSync(
+    process.execPath,
+    [
+      resolve("tools/model/preview.ts"),
+      name,
+      "--animation",
+      "peck",
+      "--view",
+      "right",
+      "--time",
+      "0.5",
+      "--out",
+      png,
+    ],
+    { cwd, encoding: "utf8" },
+  );
+  assert.match(log, /peck/);
+  assert.equal((await readFile(png)).toString("base64"), frame.content[1].data);
+  assert.equal(await readFile(file, "utf8"), JSON.stringify(draft));
+  await assert.rejects(run({ ...args, animation: "jump" }), /MODEL_.*jump/);
+  await assert.rejects(run({ input: name, frames: 9 }), /MODEL_/);
+  await assert.rejects(run({ ...args, frames: 2 }), /MODEL_/);
+  await assert.rejects(
+    run({ input: "your_mods/other/art/bird.bbmodel" }),
+    /MODEL_PATH/,
+  );
+  await assert.rejects(run({ input: "../other/a.bbmodel" }), /MODEL_PATH/);
+  await assert.rejects(
+    run({ input: name, entity: "minecraft:wolf" }),
+    /MODEL_/,
+  );
+  await assert.rejects(run({ animation: "peck" }), /MODEL_/);
+});
 test("four views fit a whole block and enlarge a small model without cropping", async (t) => {
   const { run, put } = await fixture(t);
   for (const [from, to] of [
-    [[0, 0, 0], [16, 16, 16]],
-    [[6, 0, 5], [10, 4, 9]],
+    [
+      [0, 0, 0],
+      [16, 16, 16],
+    ],
+    [
+      [6, 0, 5],
+      [10, 4, 9],
+    ],
   ]) {
     await put({ ...model, elements: [{ from, to, faces }] });
     const result = await run();

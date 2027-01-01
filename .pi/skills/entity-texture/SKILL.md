@@ -15,7 +15,7 @@ Use `preview_model` with `entity` to see a PNG on the model.
 
 ## Artwork
 
-Give `artist-2d` the player's visual request, the matching resource key or current PNG and the intended model.
+Give `entity-artist` the player's visual request, the matching resource key or current PNG and the intended model.
 Describe the requested changes and what should stay the same. Keep a color request focused on color. Mark any extra design ideas as optional.
 Keep the UV layout and the transparent parts of each layer.
 Leave drawing and preview choices to the artist.

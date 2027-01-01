@@ -1,5 +1,7 @@
 # Static Java models
 
+For mobs with bones or animation clips, see [entity models](../entities/models.md).
+
 Model files live under `src/main/resources/assets/<namespace>/models/` in the mod directory.
 A local parent can supply elements. A child can override textures.
 The resource `example:block/clay` resolves to `assets/example/textures/block/clay.png` for textures.

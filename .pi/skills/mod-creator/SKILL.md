@@ -31,6 +31,7 @@ Choose the skills that match the request.
 - [item-icon](../item-icon/SKILL.md) for item icons.
 - [block-texture](../block-texture/SKILL.md) for block textures.
 - [entity-texture](../entity-texture/SKILL.md) for mob skins and layers.
+- [entity-model](../entity-model/SKILL.md) for mob shapes, bones and animations.
 - [block-model](../block-model/SKILL.md) for static models.
 - [minecraft-builder-skill](../minecraft-builder-skill/SKILL.md) for buildings and structures.
 - [world-generation](../world-generation/SKILL.md) for structures that appear naturally in new chunks.
@@ -84,9 +85,10 @@ If neither shell is available, report the blocker and stop shell work.
 
 After first-version confirmation, call `subagent` with a top-level `tasks` list, even for one assignment. Group independent assignments in one call. Continue independent work as soon as the call returns a workflow ID.
 Send the player's visual request and shared resource IDs. Give each asset to one artist.
-Look for art references in the installed game first with `find_game_asset`. For 3D, use `search_model` to find a similar shape or structure. For 2D, look for a similar icon or texture. If a close match exists, send one resource key or file path and the detail to study. Skip unrelated examples.
+Look for art references in the installed game first with `find_game_asset`. For static models, use `search_model` to find a similar shape or structure. For mobs, consider an existing body and its layers with `entity_model`. For 2D, look for a similar icon or texture. If a close match exists, send one resource key or file path and the detail to study. Skip unrelated examples.
 Describe the desired visual result. Leave drawing methods, preview tools, views and iteration decisions to the artist. Request the finished assets and any details needed for integration. Prepare player previews and Art Cards yourself.
-Use `artist-2d` for independent icons and textures. Keep each model and its matching textures together with `artist-3d`.
+Use `artist-2d` for item icons and independent block textures. Keep static models and their textures with `artist-3d`.
+Assign all mob artwork, including skin changes, to `entity-artist`. Prefer existing models, bones and animations when they fit the request.
 Assign block buildings to `structure-builder`. Briefly describe what the player wants to see and do. Include confirmed choices, essential site details and shared resource IDs. Let the builder choose how to build, check, preview and refine the structure.
 Work on gameplay while the builder and artists work. Temporary vanilla references can stand in without writing to the artists' files.
 Integrate their finished assets and replace temporary references before the final build, checks and delivery.

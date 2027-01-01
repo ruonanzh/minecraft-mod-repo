@@ -40,7 +40,7 @@ Describe what changed, how to use it and what stayed the same. Include only rele
 | Items and blocks | Names, appearance, how to obtain them and how to use or place them. |
 | Crafting | Ingredients, layout, output and a link to the editable recipe source file when available. |
 | Artwork | Finished images and links to their Art Cards. Group related faces or variants. |
-| Mobs and pets | Appearance, how to obtain them, commands and behavior. |
+| Mobs and pets | Appearance, how to obtain them, commands and behavior. For custom models, include the editable `.bbmodel` and motion previews. |
 | NPCs | Where to find them, how to interact, prices, stock and reward conditions as applicable. |
 | Static models | A preview and the editable model JSON for each finished model. Use the HTML link from `preview_model`. |
 | Structures | Interactive structure card and finished NBT. For a world site, include the placement card and the effects on existing blocks. For natural generation, show where the building can appear, its rewards and the mod JAR. |
@@ -81,6 +81,7 @@ A single checkbox returns its value as a string when checked and an empty string
 ## Artwork feedback
 
 For artwork changes, use the current PNG and the player's comments with [item-icon](../item-icon/SKILL.md), [block-texture](../block-texture/SKILL.md) or [entity-texture](../entity-texture/SKILL.md).
+For mob shape or motion feedback, use the current model and [entity-model](../entity-model/SKILL.md).
 Check the latest page again for new comments. Preserve any feedback that still needs attention.
 Update the original card with `render_art_card` and the same ID. Set `consumeFeedback` only when the revision addresses the saved feedback.
 Explain the change and link the updated card.

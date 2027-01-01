@@ -105,6 +105,7 @@ export function entityPixels(
   source: Texture | ((part: number, face: number) => Texture),
   view: renderer.ModelView = "four",
   focus?: string,
+  sequence?: Layer[],
 ) {
   const part = focus?.trim().toLowerCase();
   if (part === "")
@@ -161,6 +162,30 @@ export function entityPixels(
         } else uvs.push(u, 1 - v);
       }
     }
+  }
+  if (sequence) {
+    // The renderer frames selected quads. Zero-area corner quads contribute
+    // to the shared camera bounds without drawing or changing depth.
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const pose of sequence)
+      for (const i of frame)
+        for (const v of pose[i][2])
+          for (let axis = 0; axis < 3; axis++) {
+            lo[axis] = Math.min(lo[axis], v[axis]);
+            hi[axis] = Math.max(hi[axis], v[axis]);
+          }
+    const elementIndex = cubes.length;
+    frame.add(elementIndex);
+    for (const x of [lo[0], hi[0]])
+      for (const y of [lo[1], hi[1]])
+        for (const z of [lo[2], hi[2]]) {
+          geometry.quads.push({ ...geometry.quads[0], elementIndex });
+          for (let i = 0; i < 4; i++) {
+            positions.push(8 - x, 24 - y, 8 + z);
+            uvs.push(0, 0);
+          }
+        }
   }
   const attributes = geometry.obj.geometry.attributes;
   attributes.position = new attributes.position.constructor(positions, 3);

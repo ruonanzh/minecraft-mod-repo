@@ -1,6 +1,6 @@
 # Worked examples
 
-Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#static-models) · [Peppermint icon](#peppermint-icon) · [Mod sources](#mod-sources)
+Minecraft Java Edition 1.21.1 · [Buildings](#buildings) · [Static models](#static-models) · [Pond Duck](#pond-duck) · [Peppermint icon](#peppermint-icon) · [Mod sources](#mod-sources)
 
 ## Buildings
 
@@ -51,6 +51,33 @@ The [block states](mint-candy-machine/src/main/resources/assets/mint_candy_machi
 The [item model](mint-candy-machine/src/main/resources/assets/mint_candy_machine/models/item/mint_candy_machine.json) reuses the geometry and sets the inventory view.
 
 For a [local preview](../docs/art/models.md#local-preview) of either model, keep its model and textures together under the same namespace in the bound mod.
+
+## Pond Duck
+
+Pond Duck — Editable model, painted faces, bones and animation clips.
+
+[Rest pose](pond_duck/art/rest.png) · [Walk cycle](pond_duck/art/walk.png) · [Blockbench source](pond_duck/art/duck.bbmodel) · [Generator](pond_duck/art/build.mjs)
+
+The script uses [face painting](../docs/entities/models.md#face-painting) and automatic UV placement.
+The [entity](pond_duck/src/main/java/dev/gameragent/Main.java) and [renderer](pond_duck/src/main/java/dev/gameragent/DuckRenderer.java) connect the clips to behavior.
+
+For a blank example project in a bound directory named `pond_duck`, run the following command from the workspace root.
+
+```sh
+node tools/mod-dev/run.ts init pond_duck blank pond_duck
+```
+
+Copy `reference/pond_duck/art/` and `reference/pond_duck/src/` into `your_mods/pond_duck/`.
+Replace the placeholder Java class and manifest. Keep the generated build files.
+The included model is ready to export. Running the generator again writes a new draft, so preserve any manual edits first.
+
+```sh
+node tools/entity-model/export.ts your_mods/pond_duck/art/duck.bbmodel --id pond_duck:duck --class dev.gameragent.DuckModel
+node tools/mod-dev/run.ts build pond_duck --offline
+```
+
+In a world with the mod and command permissions, use `/summon pond_duck:duck`.
+Watch the duck rest and walk. Use an empty hand on the duck to see the dip.
 
 ## Peppermint icon
 

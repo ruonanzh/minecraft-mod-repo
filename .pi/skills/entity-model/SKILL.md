@@ -11,6 +11,7 @@ Prefer existing models, bones and animations when they fit the request.
 For skin changes on an existing body, see [entity textures](../entity-texture/SKILL.md).
 
 For custom parts or actions, see [models and animations](../../../docs/entities/models.md).
+The [pond duck example](../../../reference/INDEX.md#pond-duck) shows how to paint cube faces, connect bones and animate a mob.
 Preserve player changes to the source, skin and other clips when revising a part.
 For a playable mob, connect movement and action triggers to its behavior.
 Keep gameplay and registration separate from the exported model.

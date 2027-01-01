@@ -5,6 +5,7 @@ import type {
   Track,
   Vec,
 } from "../../tools/entity-model/bbmodel.ts";
+import { boxUV } from "../../tools/entity-model/box-uv.ts";
 import type { EntityLayers } from "./entity-layers.ts";
 import { entityPixels } from "./entity-geometry.ts";
 import { staticTexture, views } from "./model-preview.ts";
@@ -128,12 +129,13 @@ function vertices(
       ]);
     }
   }
-  face([5, 4, 0, 1], d, 0, d + w, d);
-  face([3, 2, 6, 7], d + w, d, d + 2 * w, 0);
-  face([0, 4, 6, 2], 0, d, d, d + h);
-  face([1, 0, 2, 3], d, d, d + w, d + h);
-  face([5, 1, 3, 7], d + w, d, 2 * d + w, d + h);
-  face([4, 5, 7, 6], 2 * d + w, d, 2 * (d + w), d + h);
+  const regions = boxUV(w, h, d);
+  face([5, 4, 0, 1], ...regions.top);
+  face([3, 2, 6, 7], ...regions.bottom);
+  face([0, 4, 6, 2], ...regions.left);
+  face([1, 0, 2, 3], ...regions.front);
+  face([5, 1, 3, 7], ...regions.right);
+  face([4, 5, 7, 6], ...regions.back);
   return result;
 }
 

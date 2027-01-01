@@ -1,11 +1,21 @@
 import { randomUUID } from "node:crypto";
+import {
+  decodePng,
+  encodePng,
+  MAX_IMAGE_PIXELS,
+  type PngImage,
+} from "../../.pi/lib/png.ts";
 import type { Vec } from "./bbmodel.ts";
+import { boxUV } from "./box-uv.ts";
 
+type Face = keyof ReturnType<typeof boxUV>;
 type Box = {
   name?: string;
   from: Vec;
   to: Vec;
   uv?: [number, number];
+  fill?: string;
+  faces?: Partial<Record<Face, string | string[]>>;
   mirror?: boolean;
   inflate?: number;
   rotation?: Vec;
@@ -15,7 +25,8 @@ type Draft = {
   name: string;
   width: number;
   height: number;
-  texture: Buffer;
+  texture?: Buffer;
+  palette?: Record<string, string>;
   bones: {
     name: string;
     parent?: string;
@@ -69,6 +80,94 @@ function allocator({ width, height, bones }: Draft) {
   };
 }
 
+function canvas({ texture, width, height }: Draft): PngImage {
+  if (
+    ![width, height].every((n) => Number.isInteger(n) && n > 0) ||
+    width * height > MAX_IMAGE_PIXELS
+  )
+    throw Error(
+      "MODEL_PAINT: Use positive integer texture dimensions within the PNG size limit.",
+    );
+  if (!texture)
+    return { width, height, rgba: Buffer.alloc(width * height * 4) };
+  const base = decodePng(texture);
+  if (base.width !== width || base.height !== height)
+    throw Error(
+      `MODEL_PAINT: For face painting, use a ${width} x ${height} PNG to match the UV map.`,
+    );
+  return base;
+}
+
+function paintBox(
+  image: PngImage,
+  cube: Box,
+  name: string,
+  [u, v]: [number, number],
+  palette: Draft["palette"] = {},
+) {
+  const fail = (msg: string): never => {
+    throw Error("MODEL_PAINT: " + name + " " + msg);
+  };
+  const [w, h, d] = cube.to.map((n, i) => n - cube.from[i]);
+  if (![w, h, d, u, v].every((n) => Number.isInteger(n) && n >= 0))
+    fail("needs whole, nonnegative sizes and UV offsets for face painting.");
+  if (u + 2 * (w + d) > image.width || v + h + d > image.height)
+    fail(
+      "extends outside the texture. Omit uv for automatic placement or increase the texture size.",
+    );
+  const regions = boxUV(w, h, d);
+  for (const key of Object.keys(cube.faces ?? {}))
+    if (!Object.hasOwn(regions, key))
+      fail(
+        "has unknown face " +
+          key +
+          ". Use " +
+          Object.keys(regions).join(", ") +
+          ".",
+      );
+
+  for (const side of Object.keys(regions) as Face[]) {
+    const face = !cube.mirror
+      ? side
+      : side === "left"
+        ? "right"
+        : side === "right"
+          ? "left"
+          : side;
+    const spec = cube.faces?.[face];
+    if (spec === undefined && cube.fill === undefined) continue;
+    const [left, top, right, bottom] = regions[side];
+    const cols = right - left,
+      rows = Math.abs(bottom - top);
+    const color = (key: string) => {
+      const hex = palette[key] ?? key;
+      if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex))
+        fail(
+          `${face} has unknown color ${key}. Use a palette key, #RRGGBB or #RRGGBBAA.`,
+        );
+      return Number.parseInt(hex.slice(1).padEnd(8, "f"), 16);
+    };
+    const base = cube.fill === undefined ? undefined : color(cube.fill);
+    if (spec !== undefined && typeof spec !== "string" && !Array.isArray(spec))
+      fail(face + " needs a color or an array of pixel rows.");
+    if (Array.isArray(spec) && spec.length !== rows)
+      fail(`${face} needs ${rows} rows of ${cols} pixels, got ${spec.length}.`);
+    for (let j = 0; j < rows; j++) {
+      const row = Array.isArray(spec) ? Array.from(spec[j] ?? "") : undefined;
+      if (row && row.length !== cols)
+        fail(`${face} row ${j + 1} needs ${cols} pixels, got ${row.length}.`);
+      const y = v + (top < bottom ? top + j : top - 1 - j);
+      for (let i = 0; i < cols; i++) {
+        const key = typeof spec === "string" ? spec : row?.[i];
+        const pixel = key === undefined || key === "." ? base : color(key);
+        if (pixel === undefined) continue;
+        const x = u + (cube.mirror ? right - 1 - i : left + i);
+        image.rgba.writeUInt32BE(pixel, 4 * (y * image.width + x));
+      }
+    }
+  }
+}
+
 type GroupNode = { uuid: string; children: (string | GroupNode)[] };
 type Key = {
   uuid: string;
@@ -80,7 +179,8 @@ type Key = {
 
 // The authoring API uses Blockbench space: absolute positions, Y up, feet at zero.
 export function createModel(draft: Draft) {
-  const { name, width, height, bones, texture } = draft;
+  const { name, width, height, bones } = draft;
+  let image: PngImage | undefined;
   const pack = allocator(draft);
   const groups = bones.map((b) => ({
     uuid: randomUUID(),
@@ -108,16 +208,22 @@ export function createModel(draft: Draft) {
       const uuid = randomUUID();
       group.children.push(uuid);
       const sides = ["north", "east", "south", "west", "up", "down"];
+      const label = c.name ?? b.name + "_" + i;
+      const offset = pack(c);
+      if (c.fill !== undefined || c.faces !== undefined) {
+        image ??= canvas(draft);
+        paintBox(image, c, label, offset, draft.palette);
+      }
       return {
         type: "cube",
         uuid,
-        name: c.name ?? b.name + "_" + i,
+        name: label,
         from: c.from,
         to: c.to,
         origin: c.pivot ?? b.pivot,
         rotation: c.rotation ?? [0, 0, 0],
         box_uv: true,
-        uv_offset: pack(c),
+        uv_offset: offset,
         mirror_uv: c.mirror ?? false,
         inflate: c.inflate ?? 0,
         faces: Object.fromEntries(sides.map((k) => [k, { texture: 0 }])),
@@ -165,6 +271,11 @@ export function createModel(draft: Draft) {
       animators,
     };
   });
+  const texture = image ? encodePng(image) : draft.texture;
+  if (!texture)
+    throw Error(
+      "MODEL_PAINT: Supply a texture PNG or paint a cube with fill or faces.",
+    );
   return {
     meta: {
       format_version: "5.0",

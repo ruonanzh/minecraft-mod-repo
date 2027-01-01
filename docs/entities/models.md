@@ -50,10 +50,50 @@ writeFileSync(art + "/fin.bbmodel", JSON.stringify(model));
   A rotated cube receives its own child part. A shared pivot moves several cubes together.
 - `uv: [u, v]` locates a box net from the top left. For size `[x, y, z]`, reserve `2 * (x + z)` by `y + z` pixels.
   Omit `uv` to pack the remaining space automatically. Inspect `model.elements[].uv_offset` for the assigned offsets.
-  The packer places regions. It leaves the pixels unchanged.
+  The packer assigns UV regions. Use `fill` and `faces` to paint them or supply a PNG.
 - A clip has a positive `length` in seconds. Each track has one bone and one channel, `rotation`, `position` or `scale`.
   Keys use `[seconds, x, y, z, interpolation?]`. Use numbers, degrees for rotations and `[1, 1, 1]` for unchanged scale.
   Interpolation defaults to `linear`. The other supported value is `catmullrom`. Expressions and separate incoming and outgoing values require baking to numeric keys.
+
+### Face painting
+
+`createModel` paints directly into the embedded skin after assigning UVs.
+The [pond duck script](../../reference/pond_duck/art/build.mjs) combines face patterns with moving parts and three clips.
+See the [complete example](../../reference/INDEX.md#pond-duck) for the editable source, previews and game integration.
+
+```js
+import { createModel } from "./tools/entity-model/create.ts";
+const model = createModel({
+  name: "head", width: 16, height: 8,
+  palette: { g: "#33836B", k: "#192431", h: "#A0DDB1" },
+  bones: [{
+    name: "head", pivot: [0, 2, 0],
+    cubes: [{
+      from: [-2, 0, -2], to: [2, 3, 1], fill: "g",
+      faces: { front: ["h..h", "k..k", "...."], bottom: "#EDDEAF" }
+    }]
+  }]
+});
+```
+
+- `fill` sets a cube's base color. Each entry in `faces` can be a solid color or an array of pixel rows.
+  Solid colors accept a palette key, `#RRGGBB` or `#RRGGBBAA`. Each character in a row is one palette key.
+- A dot keeps the fill color. Without a fill, it keeps the supplied PNG pixel or leaves a new pixel transparent.
+  A palette entry with alpha `00` clears a pixel. Unpainted regions retain their existing pixels.
+- Read each face from the outside, left to right and top to bottom, before bone and cube rotations.
+  Face names follow the preview cameras. A mirrored cube keeps the requested face patterns upright.
+
+| Faces | Pixels across × rows | First row |
+| --- | --- | --- |
+| `front`, `back` | X × Y | Top edge |
+| `left`, `right` | Z × Y | Top edge |
+| `top` | X × Z | Back edge |
+| `bottom` | X × Z | Front edge |
+
+Sizes are `to - from`. Painted cubes use integer sizes and UV offsets. Pivots and positions can be fractional.
+Omit `uv` to avoid overlaps. With shared offsets, later paint can change earlier faces.
+To revise a skin, supply a `texture` PNG that matches `width` and `height` and keep the existing UV offsets.
+Without `fill` or `faces`, the original PNG passes through unchanged.
 
 ## Preview
 

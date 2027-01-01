@@ -150,6 +150,30 @@ export function samplePose(model: Shape, clip?: Clip, seconds = 0): Layer {
   return cubes;
 }
 
+// Match a whole path or one exact bone name, including its descendants.
+// Coordinates are in model units (16 per block). Native Y points down,
+// so the lowest point is max[1] and the reference ground plane is Y = 24.
+export function poseBounds(pose: Layer, part: string) {
+  const min: Vec = [Infinity, Infinity, Infinity];
+  const max: Vec = [-Infinity, -Infinity, -Infinity];
+  let cubes = 0;
+  for (const [path, , vertices] of pose) {
+    const matches = part.startsWith("/")
+      ? part === "/" || path === part || path.startsWith(part + "/")
+      : part && path.split("/").includes(part);
+    if (!matches) continue;
+    cubes++;
+    for (const v of vertices)
+      for (let axis = 0; axis < 3; axis++) {
+        min[axis] = Math.min(min[axis], v[axis]);
+        max[axis] = Math.max(max[axis], v[axis]);
+      }
+  }
+  if (!cubes) return;
+  const center = min.map((lo, i) => (lo + max[i]) / 2) as Vec;
+  return { min, max, center, groundHeight: 24 - max[1], cubes };
+}
+
 // A guide can assign an unlit color to each face, including overlapping UVs.
 export type Texture = {
   w: number;

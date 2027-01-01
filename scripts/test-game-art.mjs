@@ -21,6 +21,14 @@ const hook = registerHooks({
   resolve(name, ctx, next) {
     if (name === "./entity-layers.ts") {
       const mock = `
+        export async function entityLayerData() {
+          const layers = await entityLayers();
+          const bones = Object.fromEntries(Object.keys(layers).map(id => [id, [
+            {name:"root",path:"/",parent:null,pivot:[0,0,0],rotation:[0,0,0],cubes:0},
+            {name:"mount",path:"/mount",parent:"/",pivot:[1,2,3],rotation:[10,20,30],cubes:0},
+          ]]));
+          return {layers,bones};
+        }
         export async function entityLayers() {
           const quad = [[0,0,0,0,0,0,0,-1],[0,1,0,0,1,0,0,-1],
             [1,1,0,1,1,0,0,-1],[1,0,0,1,0,0,0,-1]];
@@ -864,6 +872,26 @@ test("entity_model reveals an inner region through an opening and can show solid
   assert.equal(solid.uvMap.data, normal.uvMap.data);
   assert.match(normal.message, /#1 front .*transparent 8\/16/);
   assert.match(normal.message, /#2 front .*transparent 0\/16/);
+});
+
+test("entity_model includes named pivots even when no default skin is available", async (t) => {
+  const { run, empty } = await entityTextures(t);
+  for (const key of ["wolf", "panels"]) {
+    const r = await run({ action: "entity_model", key, preview: false }, empty);
+    const { bones, status, message, image } = r.structuredContent;
+    assert.equal(status, key === "wolf" ? "PASS" : "PARTIAL");
+    assert.equal(image, undefined);
+    assert.deepEqual(bones?.[1], {
+      name: "mount",
+      path: "/mount",
+      parent: "/",
+      pivot: [1, 2, 3],
+      rotation: [10, 20, 30],
+      cubes: 0,
+    });
+    assert.match(message, /\/mount.*1,2,3.*10,20,30/);
+    if (key === "panels") assert.match(message, /NEXT:/);
+  }
 });
 
 test("entity_model shows pixel UVs, shared parts and a four-view preview without a bound project", async (t) => {

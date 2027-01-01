@@ -47,6 +47,21 @@ test("the pond duck recipe reproduces the editable rig, painted skin and preview
   }
 });
 
+test("the pose example measures the duck through a full motion and can compare drafts", () => {
+  const file = join(art, "duck.bbmodel");
+  const run = (...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, [join(art, "measure.mjs"), ...args], {
+        encoding: "utf8",
+      }),
+    );
+  const rows = run(file, "walk", "left_leg");
+  assert.equal(rows[0].time, 0);
+  assert.ok(rows.some((r) => r.groundHeight > 0));
+  const paired = run(file, "walk", "left_leg", file);
+  assert.ok(paired.every((r) => r.previous === r.groundHeight));
+});
+
 test("the duck plants its feet, takes alternate steps and returns from a head dip", () => {
   const model = read(join(art, "duck.bbmodel"));
   const clip = (name) => model.clips.find((c) => c.name === name);

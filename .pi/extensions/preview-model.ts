@@ -13,12 +13,13 @@ export default function (pi: ExtensionAPI) {
     name: "preview_model",
     label: "Preview model",
     description:
-      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Preview a Blockbench entity model at rest, at a time in seconds or across one animation. Show four views or a single view, including the bottom. Set out to save the same PNG that the tool returns. Use focus to center and enlarge matching parts.",
+      "Preview a static Java model from the bound mod. With entity, preview a local PNG on a vanilla model layer in its default pose. Preview a Blockbench entity model at rest, at a time in seconds or across one animation. Show four views or a single view, including the bottom. Set out to save the same PNG that the tool returns. Use focus to center and enlarge matching parts. Compare two .bbmodel files with the same framing.",
     promptSnippet:
       "Render a model JSON, a PNG on a vanilla entity model or an animated .bbmodel. Return source links for editable models.",
     promptGuidelines: [
       "`preview_model` defaults to four views for one pose. In Code Mode, use text(result.message) and, when present, image(result.image).",
       "For `preview_model` with a .bbmodel, omit animation to see the rest pose and clip names. Choose time for one pose or frames for a sequence.",
+      "For `preview_model`, compare uses the same view and times for both models. For measurements, see poseBounds in docs/entities/models.md.",
       "For `preview_model`, use `out` to save a preview for reuse. The image stays in the result.",
     ],
     parameters: Type.Object({
@@ -26,6 +27,11 @@ export default function (pi: ExtensionAPI) {
         description:
           "Model JSON, .bbmodel or, with entity, PNG path relative to the bound mod or workspace root.",
       }),
+      compare: Type.Optional(
+        Type.String({
+          description: "Optional. Earlier .bbmodel path in the bound mod. The earlier model appears first.",
+        }),
+      ),
       out: Type.Optional(
         Type.String({
           description:

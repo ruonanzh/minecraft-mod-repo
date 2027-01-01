@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decodePng, encodePng } from "../.pi/lib/png.ts";
 import { renderMotion, samplePose } from "../.pi/lib/entity-motion.ts";
+import { poseBounds } from "../tools/entity-model/pose.ts";
 
 const texture = encodePng({
   width: 32,
@@ -151,6 +152,38 @@ test("mirrored, inflated box under two rotated pivots follows the native pose", 
   );
 });
 
+test("pose bounds combine all cubes and descendants under an exact path or part", () => {
+  const [body, tail] = model.bones;
+  const scene = {
+    ...model,
+    bones: [
+      body,
+      { ...tail, cubes: [cube, { ...cube, from: [-2, 0, 0] }] },
+      { ...tail, name: "bell", parent: "tail", pivot: [0, 3, 4] },
+      { ...tail, name: "tail_hook", pivot: [50, 0, 0] },
+    ],
+  };
+  const pose = samplePose(scene);
+  for (const part of ["/body/tail", "tail"]) {
+    assert.deepEqual(poseBounds(pose, part), {
+      min: [-1, 20, 4],
+      max: [2, 25, 12],
+      center: [0.5, 22.5, 8],
+      groundHeight: -1,
+      cubes: 3,
+    });
+  }
+  assert.equal(poseBounds(pose, "/").cubes, 4);
+  assert.equal(poseBounds(pose, "body").cubes, 4);
+  assert.equal(poseBounds(pose, "bell").cubes, 1);
+  assert.equal(poseBounds(pose, "/tail"), undefined);
+  assert.equal(poseBounds(pose, "tai"), undefined);
+  const bent = poseBounds(samplePose(model, clip, 1), "tail");
+  close(bent.min, [3, 16, -3.5]);
+  close(bent.max, [5, 18, -0.5]);
+  assert.equal(bent.groundHeight, 6);
+});
+
 test("the same camera preserves screen movement across a clip, even with focus", () => {
   const shift = {
     ...clip,
@@ -171,23 +204,77 @@ test("the same camera preserves screen movement across a clip, even with focus",
   });
   assert.equal(result.animation, "wag");
   assert.deepEqual(result.times, [0, 0.5, 1]);
-  const { width, height, rgba } = decodePng(result.png);
+  const image = decodePng(result.png);
+  const { width, height } = image;
   assert.equal(width, height * 3);
   assert.ok(height >= 256);
-  const y = Math.floor(height / 2);
-  const centers = [];
-  for (let i = 0; i < 3; i++) {
-    const row = [];
-    for (let x = 0; x < height; x++) {
-      const offset = (width * y + height * i + x) * 4;
-      if (rgba[offset + 1] < 90) row.push(x);
-    }
-    assert.ok(row.length > height * 0.1);
-    centers.push((row[0] + row.at(-1)) / 2);
-  }
+  const centers = [0, 1, 2].map((i) => redCenter(image, i * height, 0, height));
   assert.ok(
     centers[1] > centers[0] + height / 4 &&
       centers[2] > centers[1] + height / 4,
+  );
+});
+
+function redCenter({ width, rgba }, left, top, size) {
+  const row = [];
+  for (let x = 0; x < size; x++) {
+    const i = ((top + size / 2) * width + left + x) * 4;
+    if (rgba[i + 1] < 90) row.push(x);
+  }
+  assert.ok(row.length > size * 0.1);
+  return (row[0] + row.at(-1)) / 2;
+}
+
+test("comparison puts the old pose first and frames matching parts across different rigs", () => {
+  const revised = { ...model, bones: structuredClone(model.bones) };
+  revised.bones[1].pivot[0] += 8;
+  revised.bones[0].cubes.push({ ...cube, from: [200, 0, 0] });
+  const options = { view: "front", focus: "TAIL" };
+  const image = decodePng(renderMotion(revised, options, model).png);
+  const side = image.height;
+  assert.equal(image.width, side * 2);
+  assert.ok(side >= 256);
+  assert.ok(redCenter(image, 0, 0, side) < side / 4);
+  assert.ok(redCenter(image, side, 0, side) > (side * 3) / 4);
+  const renamed = { ...model, bones: structuredClone(model.bones) };
+  renamed.bones[1].name = "other";
+  assert.ok(renderMotion(revised, options, renamed).png.length);
+  assert.throws(() => renderMotion(renamed, options, renamed), /MODEL_FOCUS/);
+});
+
+test("comparison samples both clips at the current times with old frames above new", () => {
+  const move = track("position", [
+    [0, 0, 0],
+    [8, 0, 0],
+  ]);
+  const revised = {
+    ...model,
+    clips: [{ ...clip, length: 1, loop: false, animations: [move] }],
+  };
+  const slower = track("position", [
+    [0, 0, 0],
+    [4, 0, 0],
+    [8, 0, 0],
+  ]);
+  const old = {
+    ...model,
+    clips: [{ ...clip, length: 2, loop: false, animations: [slower] }],
+  };
+  const result = renderMotion(revised, { view: "front", frames: 3 }, old);
+  assert.deepEqual(result.times, [0, 0.5, 1]);
+  const image = decodePng(result.png);
+  const side = image.width / 3;
+  assert.equal(image.height, 2 * side);
+  const initial = redCenter(image, 0, 0, side);
+  assert.equal(
+    redCenter(image, 2 * side, 0, side),
+    redCenter(image, side, side, side),
+  );
+  assert.equal(redCenter(image, 0, side, side), initial);
+  assert.ok(redCenter(image, 2 * side, side, side) > initial + side / 2);
+  assert.throws(
+    () => renderMotion(revised, { frames: 3 }, { ...old, clips: [] }),
+    /MODEL_ANIMATION/,
   );
 });
 

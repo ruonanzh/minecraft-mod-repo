@@ -1,5 +1,9 @@
 import * as renderer from "../../vendor/minecraft-model/render.js";
-import { entityMesh, type Texture } from "../../tools/entity-model/pose.ts";
+import {
+  entityMesh,
+  poseBounds,
+  type Texture,
+} from "../../tools/entity-model/pose.ts";
 import { previewUnit } from "./art-views.ts";
 import type { EntityLayers } from "./entity-layers.ts";
 import { staticTexture } from "./model-preview.ts";
@@ -109,17 +113,22 @@ export function entityPixels(
     throw Error(
       "MODEL_FOCUS: Supply a nonempty part name fragment or omit focus.",
     );
-  const names = cubes.map(([path, cube]) => path + "#" + cube);
+  const name = ([path, cube]: Layer[number]) => path + "#" + cube;
+  const matches = (cube: Layer[number]) =>
+    !part || name(cube).toLowerCase().includes(part);
   const frame = new Set<number>();
-  names.forEach((name, i) => {
-    if (!part || name.toLowerCase().includes(part)) frame.add(i);
-  });
-  if (!frame.size)
+  // A revision can move, add or remove cubes. Match by name in every pose.
+  const shared = sequence && poseBounds(sequence.flat().filter(matches), "/");
+  if (!shared)
+    cubes.forEach((cube, i) => {
+      if (matches(cube)) frame.add(i);
+    });
+  if (!shared && !frame.size)
     throw Error(
       "MODEL_FOCUS: No matching parts for " +
         JSON.stringify(focus) +
         ". Parts: " +
-        names.slice(0, 8).join(", ") +
+        cubes.slice(0, 8).map(name).join(", ") +
         ". Use a part name fragment or omit focus.",
     );
 
@@ -129,18 +138,10 @@ export function entityPixels(
   );
   const { positions, uvs, quads } = entityMesh(cubes, source);
   geometry.quads = quads;
-  if (sequence) {
+  if (shared) {
     // The renderer frames selected quads. Zero-area corner quads contribute
     // to the shared camera bounds without drawing or changing depth.
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    for (const pose of sequence)
-      for (const i of frame)
-        for (const v of pose[i][2])
-          for (let axis = 0; axis < 3; axis++) {
-            lo[axis] = Math.min(lo[axis], v[axis]);
-            hi[axis] = Math.max(hi[axis], v[axis]);
-          }
+    const { min: lo, max: hi } = shared;
     const elementIndex = cubes.length;
     frame.add(elementIndex);
     for (const x of [lo[0], hi[0]])

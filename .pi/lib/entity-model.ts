@@ -1,4 +1,8 @@
-import { entityLayers } from "./entity-layers.ts";
+import {
+  entityLayerData,
+  entityLayers,
+  type EntityBone,
+} from "./entity-layers.ts";
 import { uvGuides, withFaceAlpha } from "./entity-uv.ts";
 import { decodePng } from "./png.ts";
 import { entityParts, renderEntityModel, uvBounds } from "./entity-geometry.ts";
@@ -16,6 +20,7 @@ export async function entityModel(
   workspace: string,
   entity: string,
   signal?: AbortSignal,
+  withBones = false,
 ) {
   const id = entity.trim().toLowerCase();
   if (!id) throw Error("ENTITY_MODEL: Supply a vanilla model ID or layer.");
@@ -24,9 +29,18 @@ export async function entityModel(
     id +
     (id.includes("#") ? "" : "#main");
   try {
-    const layers = await entityLayers(workspace, signal);
+    const data = withBones
+      ? await entityLayerData(workspace, signal)
+      : undefined;
+    const layers = data?.layers ?? (await entityLayers(workspace, signal));
     const cubes = layers[layer];
-    if (cubes) return { status: "PASS" as const, layer, cubes };
+    if (cubes)
+      return {
+        status: "PASS" as const,
+        layer,
+        cubes,
+        bones: data?.bones[layer],
+      };
     const prefix = layer.split("#")[0];
     const similar = Object.keys(layers)
       .filter((k) => k.startsWith(prefix))
@@ -110,6 +124,18 @@ function faceText(
   );
 }
 
+function boneSummary(bones: EntityBone[]) {
+  return [
+    "Bones: " +
+      bones.length +
+      " | Local pivots XYZ | Initial rotations in degrees",
+    ...bones.map(
+      (b) =>
+        `${b.path} pivot=[${b.pivot}] rotation=[${b.rotation}] cubes=${b.cubes}`,
+    ),
+  ].join("\n");
+}
+
 export async function inspectEntityModel(
   workspace: string,
   catalog: ReturnType<typeof vanillaAssets>,
@@ -119,17 +145,21 @@ export async function inspectEntityModel(
   signal?: AbortSignal,
   uvGuide: "texture" | "geometry" = "texture",
 ) {
-  const model = await entityModel(workspace, key, signal);
+  const model = await entityModel(workspace, key, signal, true);
   if (model.status !== "PASS")
     return { details: { status: model.status, message: model.message } };
-  const { layer, cubes } = model;
+  const { layer, cubes, bones = [] } = model;
   const selected = texture ? assetKey(texture) : catalog.layerTexture(layer);
   if (!selected)
     return {
-      details: unavailable(
-        "No default texture for " + layer + ".",
-        "Supply texture with a vanilla texture key to set the UV dimensions.",
-      ),
+      details: {
+        layer,
+        bones,
+        ...unavailable(
+          "No default texture for " + layer + ".\n" + boneSummary(bones),
+          "Supply texture with a vanilla texture key to set the UV dimensions.",
+        ),
+      },
     };
   const { width, height } = catalog.info(selected);
   const bytes = catalog.bytes(selected);
@@ -137,6 +167,7 @@ export async function inspectEntityModel(
   const parts = withFaceAlpha(entityParts(cubes, width, height), source);
   const lines = [
     `PASS | ${layer} | ${selected} ${width}x${height} | default pose | ${parts.length} cubes`,
+    boneSummary(bones),
     "UV bounds [left,top,right,bottom] exclude the right and bottom edges. U increases right, V down on the texture.",
     "Edges and inclusive pixel ranges follow the named view. A decreasing range runs backwards. Matching numbers share a UV region.",
     ...(preview
@@ -166,6 +197,7 @@ export async function inspectEntityModel(
     texture: selected,
     width,
     height,
+    bones,
     parts,
     message: lines.join("\n"),
   };

@@ -72,6 +72,15 @@ Pond Duck — Editable model, painted faces, bones, animation clips and a creati
 [Rest pose](pond_duck/art/rest.png) · [Walk cycle](pond_duck/art/walk.png) · [Blockbench source](pond_duck/art/duck.bbmodel) · [Generator](pond_duck/art/build.mjs)
 
 The script uses [face painting](../docs/entities/models.md#face-painting) and automatic UV placement.
+The [pose example](pond_duck/art/measure.mjs) measures the lowest point of a moving leg.
+Run it from the workspace root. Optionally append an earlier source path to compare both drafts at the same times.
+
+```sh
+node reference/pond_duck/art/measure.mjs reference/pond_duck/art/duck.bbmodel walk left_leg
+```
+
+See [pose measurements and comparisons](../docs/entities/models.md#measure-and-compare-poses) and [vanilla bones](../docs/entities/models.md#vanilla-bones).
+
 The [entity](pond_duck/src/main/java/dev/gameragent/Main.java) and [renderer](pond_duck/src/main/java/dev/gameragent/DuckRenderer.java) connect the clips to behavior.
 The [spawn egg](../docs/entities/behavior.md#spawn-eggs) has its own [item model](pond_duck/src/main/resources/assets/pond_duck/models/item/duck_spawn_egg.json) and [localized name](pond_duck/src/main/resources/assets/pond_duck/lang/en_us.json).
 

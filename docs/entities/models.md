@@ -5,7 +5,26 @@
 An existing renderer can use a different PNG while keeping the original body, bones and motion.
 For vanilla model keys, layer roles and shared UVs, see [entity textures](textures.md).
 An entity ID and a model layer ID can differ. A baked vanilla preview shows the default pose.
-It has no editable bone hierarchy. Check the model and renderer classes for the parts and motion they support.
+For attachments, check the [vanilla bones](#vanilla-bones) before choosing a parent.
+
+### Vanilla bones
+
+In Code Mode, read the skeleton independently of the numbered skin guides.
+
+```js
+const layer = await tools.find_game_asset({
+  action: "entity_model", key: "minecraft:cat#main", preview: false
+});
+if (layer.bones) text(layer.bones.filter(b => b.path.includes("head")));
+else text(layer.message);
+```
+
+Each entry has a `name`, full `path`, `parent` path, local `pivot`, initial `rotation` and direct cube count `cubes`.
+The root path is `/`. Its parent is `null`. A bone with no cubes can still move its children.
+Pivot XYZ values are relative to the parent in model units. Positive Y points down. Rotations use XYZ degrees.
+The layer describes the initial pose. Check the model and renderer classes for motion, scaling and pose changes.
+For an attachment, follow the parent transforms at render time. A static copy of the starting angles cannot follow movement.
+The query reads the local client and mappings. A missing default skin still allows the tool to return bones.
 
 ## Editable geometry
 
@@ -145,6 +164,42 @@ The CLI can save a PNG for the result page. The destination directory must exist
 ```sh
 node tools/model/preview.ts your_mods/fish_shop/art/fin.bbmodel --animation wave --frames 4 --view top --out your_mods/fish_shop/.preview/wave.png
 ```
+
+### Measure and compare poses
+
+The [measurement example](../../reference/pond_duck/art/measure.mjs) samples a clip at several times.
+For an exact instant, run this code in a Node script at the workspace root.
+
+```js
+import { readFileSync } from "node:fs";
+import { readModel, samplePose, poseBounds } from "./tools/entity-model/pose.ts";
+
+const model = readModel(JSON.parse(readFileSync("reference/pond_duck/art/duck.bbmodel", "utf8")));
+const walk = model.clips.find(c => c.name === "walk");
+const pose = samplePose(model, walk, walk.length / 4);
+console.log(poseBounds(pose, "left_leg"));
+```
+
+`poseBounds(pose, part)` matches an exact bone name or full path, including its descendants. Use `/` for the entire model.
+It combines all matching cubes. It returns `undefined` if the selection contains no geometry.
+`min`, `max` and `center` describe the axis-aligned box in model XYZ coordinates. `cubes` counts the included cubes.
+`groundHeight` measures the lowest point above the model ground plane, `24 - max[1]`. Sixteen units equal one block before renderer scaling.
+Box overlap alone cannot establish surface contact. This calculation excludes game logic and terrain.
+
+For a visual comparison in Code Mode, give `compare` the earlier draft and `input` the current draft.
+
+```js
+const pair = await tools.preview_model({
+  input: "art/duck.bbmodel", compare: ".preview/before.bbmodel",
+  animation: "walk", time: 0.2, view: "left", focus: "left_leg"
+});
+text(pair.message);
+if (pair.image) image(pair.image);
+```
+
+Both drafts use the same camera, scale, clip name and sample times. The current clip sets the sequence duration.
+The earlier pose appears on the left. For sequences, replace `time` with `frames`. The earlier sequence appears above the current one.
+Omit the animation options to compare the rest poses.
 
 ## Java geometry and NeoForge clips
 

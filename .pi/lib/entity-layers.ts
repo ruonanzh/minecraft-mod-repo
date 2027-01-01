@@ -20,6 +20,15 @@ import { readRuntimeTargets } from "./runtime-pins.ts";
 // Layer ID -> [part path, cube index, vertices]. Four vertices per face.
 // Each vertex contains model pixels XYZ, normalized UV and the transformed normal.
 export type EntityLayers = Record<string, [string, number, number[][]][]>;
+export type EntityBone = {
+  path: string;
+  parent: string | null;
+  name: string;
+  pivot: [number, number, number];
+  rotation: [number, number, number];
+  cubes: number;
+};
+type LayerData = { layers: EntityLayers; bones: Record<string, EntityBone[]> };
 type Game = ReturnType<typeof launcherGameInputs>;
 
 async function mappings(game: Game, signal?: AbortSignal) {
@@ -91,10 +100,11 @@ function complete(layer: EntityLayers[string]) {
   );
 }
 
-export async function entityLayers(
+async function load(
   workspace: string,
+  needBones: boolean,
   signal?: AbortSignal,
-): Promise<EntityLayers> {
+): Promise<LayerData> {
   signal?.throwIfAborted();
   const { binding, launcherVersion } = checkGamePathsWithVersion(workspace);
   const game = launcherGameInputs(binding.launcherRoot, launcherVersion);
@@ -103,19 +113,36 @@ export async function entityLayers(
     signal?.throwIfAborted();
     if (safe(file)?.isFile()) {
       try {
-        const data: EntityLayers = JSON.parse(await readFile(file, "utf8"));
-        const layers = Object.values(data ?? {});
-        if (layers.length && layers.every(complete)) return data;
+        const raw = JSON.parse(await readFile(file, "utf8"));
+        // Keep a geometry-only cache usable offline until a bone lookup upgrades it.
+        const data: LayerData = raw?.layers ? raw : { layers: raw, bones: {} };
+        const keys = Object.keys(data.layers ?? {});
+        const ready = (key: string) => {
+          const bones = data.bones?.[key];
+          return (
+            complete(data.layers[key]) &&
+            (!needBones || (Array.isArray(bones) && bones.length > 0))
+          );
+        };
+        if (keys.length && keys.every(ready)) return data;
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
       }
     }
     const json = await extract(game, signal);
-    const layers: EntityLayers = JSON.parse(json);
-    if (!Object.keys(layers).length)
+    const data: LayerData = JSON.parse(json);
+    if (!Object.keys(data.layers).length)
       throw Error("ENTITY_LAYERS: Empty model list.");
     signal?.throwIfAborted();
     await replaceArt(file, json);
-    return layers;
+    return data;
   });
+}
+
+export async function entityLayers(workspace: string, signal?: AbortSignal) {
+  return (await load(workspace, false, signal)).layers;
+}
+
+export function entityLayerData(workspace: string, signal?: AbortSignal) {
+  return load(workspace, true, signal);
 }

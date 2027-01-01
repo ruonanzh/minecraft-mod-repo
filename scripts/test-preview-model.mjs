@@ -191,6 +191,31 @@ test("entity drafts expose clips, links and a sampled image to the parent and ar
   assert.ok(pic.width * pic.height >= 4 * 256 * 256);
   const args = { input: name, animation: "peck", time: 0.5, view: "right" };
   const frame = await run(args);
+  const prior = "art/prior.bbmodel";
+  await writeFile(join(modPath, prior), JSON.stringify(draft));
+  const paired = await run({ ...args, compare: prior }, artist);
+  assert.match(
+    paired.structuredContent.message,
+    /Comparison: .*prior\.bbmodel.*left: earlier, right: current/,
+  );
+  assert.equal(tool.parameters.compare.kind, "Optional");
+  const pair = decodePng(
+    Buffer.from(paired.structuredContent.image.data, "base64"),
+  );
+  assert.deepEqual([pair.width, pair.height], [1536, 768]);
+  const both = await run({
+    input: name,
+    compare: "your_mods/kitchen/art/prior.bbmodel",
+    animation: "peck",
+    frames: 2,
+  });
+  assert.match(both.structuredContent.message, /top: earlier, bottom: current/);
+  await assert.rejects(
+    run({ ...args, compare: "../other/not-mine.bbmodel" }),
+    /MODEL_PATH/,
+  );
+  await assert.rejects(run({ ...args, compare: local }), /MODEL_COMPARE/);
+  await assert.rejects(run({ input: local, compare: prior }), /MODEL_COMPARE/);
   assert.notEqual(
     frame.content[1].data,
     (await run({ ...args, time: 0 })).content[1].data,

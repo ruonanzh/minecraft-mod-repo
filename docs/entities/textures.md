@@ -19,6 +19,9 @@ For exact paths, use the resource key. Name searches depend on the installed lan
 
 ## Match the model
 
+For parent paths, local pivots and initial rotations, see [vanilla bones](models.md#vanilla-bones).
+The bone hierarchy includes joints with no painted faces.
+
 In 1.21.1, wolf variant files name the wild, tame and angry textures.
 
 `inspect_game_data`

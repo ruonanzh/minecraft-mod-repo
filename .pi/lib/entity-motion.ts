@@ -52,41 +52,56 @@ function chooseClip(model: Model, { animation, time, frames }: Options) {
 }
 
 function strip(
-  poses: Layer[],
-  texture: ReturnType<typeof staticTexture>,
+  groups: { poses: Layer[]; texture: ReturnType<typeof staticTexture> }[],
   view: (typeof views)[number],
   focus?: string,
 ) {
-  const columns = Math.min(4, poses.length);
-  const side = view === "four" ? previewUnit * 2 : 384;
+  const count = groups[0].poses.length;
+  // For one instant put both poses side by side. Otherwise stack the strips.
+  const single = count === 1;
+  const columns = single ? groups.length : Math.min(4, count);
+  const groupRows = Math.ceil(count / columns);
+  const rows = single ? 1 : groupRows * groups.length;
+  const side = (view === "four" ? previewUnit * 2 : 384) * (single ? 2 : 1);
   const width = columns * side,
-    height = Math.ceil(poses.length / columns) * side;
+    height = rows * side;
   const sheet = { width, height, rgba: Buffer.alloc(4 * width * height) };
-  poses.forEach((cubes, i) => {
-    const frame = entityPixels(cubes, texture, view, focus, poses);
-    const row = Math.floor(i / columns) * side,
-      col = (i % columns) * side;
-    // Copy at half the normal preview size with nearest-neighbor sampling.
-    for (let y = 0; y < side; y++)
-      for (let x = 0; x < side; x++) {
-        const src = 4 * ((2 * y + 1) * frame.width + 2 * x + 1);
-        sheet.rgba.writeUInt32LE(
-          frame.rgba.readUInt32LE(src),
-          4 * ((row + y) * width + col + x),
-        );
+  const sequence = groups.flatMap((group) => group.poses);
+  groups.forEach(({ poses, texture }, group) => {
+    poses.forEach((cubes, i) => {
+      const frame = entityPixels(cubes, texture, view, focus, sequence);
+      const row = single
+        ? 0
+        : (group * groupRows + Math.floor(i / columns)) * side;
+      const col = (single ? group : i % columns) * side;
+      for (let y = 0; y < side; y++) {
+        const dest = 4 * ((row + y) * width + col);
+        if (single) {
+          frame.rgba.copy(sheet.rgba, dest, 4 * y * side, 4 * (y + 1) * side);
+          continue;
+        }
+        // Sequences use half-size views with nearest-neighbor sampling.
+        for (let x = 0; x < side; x++) {
+          const src = 4 * ((2 * y + 1) * frame.width + 2 * x + 1);
+          sheet.rgba.writeUInt32LE(frame.rgba.readUInt32LE(src), dest + 4 * x);
+        }
       }
+    });
   });
   return sheet;
 }
 
-export function renderMotion(model: Model, opts: Options = {}) {
+export function renderMotion(
+  model: Model,
+  opts: Options = {},
+  compare?: Model,
+) {
   const clip = chooseClip(model, opts);
   const { frames, focus } = opts;
   const view = views.find(
     (v) => v === (opts.view ?? (frames ? "perspective" : "four")),
   );
   if (!view) throw Error("MODEL_VIEW: Choose " + views.join(", ") + ".");
-  const texture = staticTexture(model.texture);
   const times =
     frames && clip
       ? Array.from(
@@ -94,10 +109,20 @@ export function renderMotion(model: Model, opts: Options = {}) {
           (_, i) => (clip.length * i) / (clip.loop ? frames : frames - 1),
         )
       : [opts.time ?? 0];
-  const poses = times.map((time) => samplePose(model, clip, time));
-  const image = frames
-    ? strip(poses, texture, view, focus)
-    : entityPixels(poses[0], texture, view, focus);
+  const group = (source: Model, animation?: Clip) => ({
+    texture: staticTexture(source.texture),
+    poses: times.map((time) => samplePose(source, animation, time)),
+  });
+  const current = group(model, clip);
+  const groups = [current];
+  if (compare)
+    groups.unshift(
+      group(compare, chooseClip(compare, { animation: clip?.name })),
+    );
+  const image =
+    frames || compare
+      ? strip(groups, view, focus)
+      : entityPixels(current.poses[0], current.texture, view, focus);
   const png = encodePng(image, { opaque: true, background: "#eff2e9" });
   return { png, times, view, animation: clip?.name };
 }

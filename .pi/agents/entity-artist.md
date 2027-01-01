@@ -13,6 +13,7 @@ inheritSkills: false
 # Entity artwork
 
 Prefer existing models, bones and animations when they fit the request.
+For vanilla attachments, inspect the parent bones with `find_game_asset` and `entity_model`.
 A new mob can use a familiar body and a new skin.
 Choose how to draw, model and preview the result.
 
@@ -25,6 +26,7 @@ The numbered model preserves transparency. Face counts show which regions are tr
 See [entity textures](../../docs/entities/textures.md) for skins, variants and layers.
 
 For custom shapes or motion, see [editable models and animations](../../docs/entities/models.md).
+Use [`poseBounds`](../../docs/entities/models.md#measure-and-compare-poses) to measure a part across poses. Use `preview_model` with `compare` to see two drafts at the same scale.
 In [`createModel`](../../docs/entities/models.md#face-painting), use `fill` and `faces` to paint cubes by color or pixel rows.
 The [face direction guide](../../reference/face-directions/faces.png) shows all six sides and the pixel order on each face.
 The [pond duck example](../../reference/pond_duck/art/build.mjs) includes a complete skin, bones and clips.

@@ -8,12 +8,15 @@ import { previewModel, type PreviewModel } from "./model-preview.ts";
 import { safe } from "./runtime-files.ts";
 
 type LocalPreview = PreviewModel & {
+  compare?: string;
   animation?: string;
   time?: number;
   frames?: number;
 };
 
 export function staticOnly(params: LocalPreview) {
+  if (params.compare !== undefined)
+    throw Error("MODEL_COMPARE: Supply two .bbmodel files in the bound mod.");
   if (
     params.animation !== undefined ||
     params.time !== undefined ||
@@ -24,16 +27,10 @@ export function staticOnly(params: LocalPreview) {
     );
 }
 
-export function previewLocalModel(
-  workspace: string,
-  mod: string,
-  params: LocalPreview,
-) {
-  const input = params.input.replaceAll("\\", "/");
-  if (!/\.bbmodel$/i.test(input)) {
-    staticOnly(params);
-    return previewModel(workspace, mod, params);
-  }
+function readDraft(workspace: string, mod: string, path: string) {
+  const input = path.replaceAll("\\", "/");
+  if (!/\.bbmodel$/i.test(input))
+    throw Error("MODEL_COMPARE: Supply two .bbmodel files in the bound mod.");
   const file = resolve(
     /^(?:\.\/)*your_mods\//i.test(input) ? workspace : mod,
     input,
@@ -54,8 +51,29 @@ export function previewLocalModel(
       "MODEL_FORMAT: Check the Blockbench project " + input + ". " + reason,
     );
   }
-  const { png, view, times, animation } = renderMotion(draft, params);
   const model = relative(workspace, file).split(sep).join("/");
+  return { draft, file, model };
+}
+
+export function previewLocalModel(
+  workspace: string,
+  mod: string,
+  params: LocalPreview,
+) {
+  if (!/\.bbmodel$/i.test(params.input)) {
+    staticOnly(params);
+    return previewModel(workspace, mod, params);
+  }
+  const { draft, file, model } = readDraft(workspace, mod, params.input);
+  const prior =
+    params.compare === undefined
+      ? undefined
+      : readDraft(workspace, mod, params.compare);
+  const { png, view, times, animation } = renderMotion(
+    draft,
+    params,
+    prior?.draft,
+  );
   const label =
     params.name?.trim() || basename(file, ".bbmodel").replaceAll("_", " ");
   const chat = chatLink(model, label);
@@ -68,7 +86,10 @@ export function previewLocalModel(
     length,
     loop,
   }));
-  const { warnings } = draft;
+  const warnings = [
+    ...draft.warnings,
+    ...(prior?.draft.warnings.map((w) => prior.model + " " + w) ?? []),
+  ];
   const message = [
     (warnings.length ? "WARN" : "PASS") +
       " | " +
@@ -83,6 +104,16 @@ export function previewLocalModel(
           times.map((t) => +t.toFixed(4)).join(", ") +
           " s"
         : " | rest pose"),
+    ...(prior
+      ? [
+          "Comparison: " +
+            prior.model +
+            " | " +
+            (params.frames
+              ? "top: earlier, bottom: current"
+              : "left: earlier, right: current"),
+        ]
+      : []),
     "Clips: " +
       (clips
         .map((c) => c.name + " " + c.length + "s" + (c.loop ? " loop" : ""))
@@ -94,6 +125,16 @@ export function previewLocalModel(
   return {
     png,
     message,
-    details: { model, view, animation, times, clips, warnings, chat, page },
+    details: {
+      model,
+      ...(prior ? { compare: prior.model } : {}),
+      view,
+      animation,
+      times,
+      clips,
+      warnings,
+      chat,
+      page,
+    },
   };
 }

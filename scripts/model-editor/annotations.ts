@@ -3,7 +3,12 @@ import { sendFeedback } from "./host";
 import css from "./review.css";
 
 const words = {
-  title: ["修改意见", "修改意見", "Feedback"],
+  title: ["当前批注：", "目前註解：", "Comment on "],
+  pick: [
+    "点击模型上的部件或面，就能添加批注。",
+    "點選模型上的部件或面，就能新增註解。",
+    "Select a part or face to add a note.",
+  ],
   add: ["添加批注", "新增註解", "Add note"],
   edit: ["编辑", "編輯", "Edit"],
   save: ["保存批注", "儲存註解", "Save note"],
@@ -37,12 +42,13 @@ export function annotations<T>(options: Options<T>) {
   const panel = $("review"),
     menu = $("partMenu");
   panel.innerHTML = `
-    <div class="reviewRow"><strong id="reviewTitle"></strong>
-      <button id="annotate">${icon("plus")}<span></span></button>
-    </div>
-    <div id="target"></div>
-    <label for="note"></label><textarea id="note" rows="2"></textarea>
+    <button id="annotate" aria-haspopup="dialog">
+      <span><span id="reviewTitle"></span><span id="target"></span></span>
+      ${icon("plus")}
+    </button>
+    <div id="pickHint"></div>
     <div id="comments"></div>
+    <label for="note"></label><textarea id="note" rows="2"></textarea>
     <button id="share">${icon("note")}<span></span></button>`;
   menu.insertAdjacentHTML(
     "afterbegin",
@@ -84,7 +90,8 @@ export function annotations<T>(options: Options<T>) {
     field.placeholder = t("body");
     $("commentCancel").textContent = t("cancel");
     $("share").querySelector("span")!.textContent = t("send");
-    $("annotate").querySelector("span")!.textContent = t("add");
+    $("annotate").title = t("add");
+    $("pickHint").textContent = t("pick");
     $("menuNote").querySelector("span")!.textContent = t("add");
     menu.setAttribute("aria-labelledby", "menuTitle");
     refresh();

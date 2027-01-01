@@ -14,7 +14,7 @@ export function reviews({ get, choose, title, remove, copy, path, canSend, dirs 
     const index = ids.indexOf(id);
     return title(elements[index], index);
   };
-  const label = ({ id, face }: Part) => titleOf(id) + (face ? " · " + dirs[face] : "");
+  const label = ({ id, face }: Part) => titleOf(id) + (face ? " 的" + dirs[face] : "");
   const review = annotations<Part>({
     current,
     label,

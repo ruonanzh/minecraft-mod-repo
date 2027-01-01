@@ -86,7 +86,12 @@ try {
         .data.some((v) => v),
     ),
   );
-  const select = (value) => at("#clip").selectOption({ label: value });
+  const select = (value) => at("#clip").selectOption({ value });
+  await select("idle");
+  assert.match(await at("#annotate").textContent(), /当前批注：待机动画第 0 秒的全身姿势/);
+  assert.equal(await at("#annotate svg").count(), 1);
+  assert.equal(await at("#clip option:checked").textContent(), "待机");
+  assert.equal(await at('[data-bone="left_leg"]').innerText(), "左腿");
   await select("walk");
   const still = await pixels();
   await at("#play").click();
@@ -101,16 +106,22 @@ try {
     }, v);
   await seek("0.4");
   await at('[data-bone="left_leg"]').click();
+  assert.equal(await at("#target").textContent(), "行走动画第 0.4 秒的左腿");
+  await at("#target").click();
+  assert.equal(await at("#commentTarget").textContent(), "行走动画第 0.4 秒的左腿");
+  await at("#commentCancel").click();
   const pose = await pixels();
   const note = "这一下左脚再抬高一点";
   await checkReviews(f, '[data-bone="right_leg"]', note);
+  assert.match(await at("[data-target-note]").innerText(), /行走动画第 0.4 秒的左腿/);
   await select("dip");
   await at("#play").click();
   await at("#play[aria-pressed=false]").waitFor();
   assert.equal(await at("#time").inputValue(), "0.6");
   await at("[data-target-note]").click();
   assert.equal(await at("#time").inputValue(), "0.4");
-  assert.equal(await at("#clip option:checked").textContent(), "walk");
+  assert.equal(await at("#clip").inputValue(), "walk");
+  assert.equal(await at("#clip option:checked").textContent(), "行走");
   assert.equal(await pixels(), pose);
   const msg = await sendReviews(f, page);
   assert.ok(!msg.includes("right_leg"));
@@ -122,10 +133,22 @@ try {
   await canvas.click({ button: "right" });
   await at("#menuNote").click();
   assert.equal(await at("#play").getAttribute("aria-pressed"), "false");
-  assert.match(await at("#commentTarget").innerText(), /walk/);
+  assert.match(await at("#commentTarget").innerText(), /行走动画第 .* 秒/);
   await at("#commentCancel").click();
   const pausedAt = await at("#time").inputValue();
-  await page.setViewportSize({ width: 410, height: 680 });
+  await page.setViewportSize({ width: 360, height: 680 });
+  const checkParts = async () => {
+    const clipped = await at("[data-bone]").evaluateAll((buttons) =>
+      buttons.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
+    );
+    assert.deepEqual(clipped, [], "Body parts must scroll rather than overlap");
+  };
+  await checkParts();
+  await page.evaluate(() => send("editor:theme", { language: "en-US" }));
+  await at('[data-bone="left_leg"]').filter({ hasText: "left_leg" }).waitFor();
+  await checkParts();
+  await page.evaluate(() => send("editor:theme", { language: "zh-CN" }));
+  await at('[data-bone="left_leg"]').filter({ hasText: "左腿" }).waitFor();
   await at("#note").fill("保留这条未发出的批注");
   await page.evaluate(() => {
     disk.name = "reloaded";
@@ -134,7 +157,7 @@ try {
   await at("#refresh").click();
   await at("#status").filter({ hasText: "源文件已更新" }).waitFor({ state: "hidden" });
   assert.equal(await at("#time").inputValue(), pausedAt);
-  assert.equal(await at("#clip option:checked").textContent(), "walk");
+  assert.equal(await at("#clip").inputValue(), "walk");
   await page.evaluate(() => {
     disk.animations = [];
     send("editor:fileChanged");

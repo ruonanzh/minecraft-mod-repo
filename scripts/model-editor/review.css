@@ -35,27 +35,37 @@
 #commentCancel:hover {
   background: var(--review-accent);
 }
-#reviewTitle {
-  font-size: 14px;
-  margin-right: auto;
-}
 #review #annotate {
-  font-size: 12px;
-  padding: 6px 8px;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
   background: var(--review-tint);
   color: var(--review-green);
 }
+#reviewTitle {
+  font-weight: 600;
+  white-space: nowrap;
+}
 #annotate svg {
-  width: 15px;
-  height: 15px;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--bright, #fff);
+  background: var(--review-green);
 }
-#target {
-  font-size: 12px;
-  color: var(--review-green);
-  overflow-wrap: anywhere;
+#annotate:not([hidden]) + #pickHint {
+  display: none;
 }
-#target:not(:empty) {
-  margin: 4px 0 0;
+#pickHint {
+  color: var(--muted);
 }
 #review label {
   display: block;

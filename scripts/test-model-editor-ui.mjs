@@ -141,6 +141,11 @@ try {
   expected.elements[0].faces.north.uv[2] = 13;
   assert.deepEqual(await page.evaluate(() => window.disk), expected);
   await click("#one");
+  assert.match(await frame.locator("#annotate").textContent(), /当前批注：Table 的北面/);
+  assert.equal(await frame.locator("#annotate svg").count(), 1);
+  await click("#target");
+  assert.equal(await frame.locator("#commentTarget").textContent(), "Table 的北面");
+  await click("#commentCancel");
   await click("#more");
   const scale = frame.locator("#scale");
   await scale.filter({ hasText: "110%" }).waitFor();

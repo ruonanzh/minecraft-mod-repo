@@ -59,7 +59,7 @@ output { white-space:nowrap; font:12px Consolas,monospace; color:var(--muted) }
   aside { border-right:0; border-bottom:1px solid var(--line) }
   aside h2 { display:none }
   nav { display:flex; padding:5px 8px; gap:4px }
-  nav button { margin:0; padding:5px 8px; white-space:nowrap; width:auto }
+  nav button { flex:none; margin:0; padding:5px 8px; white-space:nowrap; width:auto }
   #hint { font-size:11px; bottom:6px }
   .transport { gap:7px; padding:8px }
   select { max-width:29%; padding:5px 2px }

@@ -127,7 +127,7 @@ async function readStructure<T>(
     throw Error("STRUCTURE_ENTITIES: Use a structure template without site.");
   if (parsed.error === "STRUCTURE_TERRAIN")
     throw Error(
-      "STRUCTURE_TERRAIN: Use a terrain NBT from inspect_world extract.",
+      "STRUCTURE_TERRAIN: Use a terrain NBT from inspect_world extract or a simulation recipe.",
     );
   if (parsed.error)
     throw Error(

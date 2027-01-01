@@ -10,6 +10,7 @@ import { bounds, place } from './composition.mjs'
 import { terrainApi } from './terrain.mjs'
 import { reachability } from './reachability.mjs'
 import { readEntities, templateEntities } from './entities.mjs'
+import { setSnapshotTags } from './snapshot.mjs'
 
 const {
   BlockState,
@@ -351,7 +352,16 @@ async function main() {
   const result = await buildFn(createApi())
   const structure = result instanceof Structure ? result : result?.structure
   if (!(structure instanceof Structure)) {
-    throw new Error('Recipe must return a Lodestone Structure or { structure, metadata?, entities? }')
+    throw new Error('Recipe must return a Lodestone Structure or { structure, metadata?, entities?, terrain? }')
+  }
+
+  let terrain
+  if (result.terrain !== undefined) {
+    const origin = result.terrain?.origin
+    if (!Array.isArray(origin) || origin.length !== 3 || ![...origin].every(Number.isSafeInteger)) {
+      throw new Error('terrain.origin must be an integer [x, y, z] position')
+    }
+    terrain = { world: 'preview', dimension: 'overworld', origin: [...origin] }
   }
 
   const metadata = {
@@ -370,6 +380,10 @@ async function main() {
   const nbtPath = path.join(outDir, `${name}.nbt`)
   const root = outputStructure.toNbt({ dataVersion: options.dataVersion })
   if (result.entities !== undefined) root.set('entities', templateEntities(result.entities, createBlockNbt))
+  if (terrain) {
+    const positions = outputStructure.getBlocks().filter(block => block.nbt).map(block => block.pos)
+    setSnapshotTags(root, terrain, positions)
+  }
   const bytes = new NbtFile('', root, options.compression, false).write()
   await fs.writeFile(nbtPath, bytes)
 
@@ -389,6 +403,7 @@ async function main() {
     blockStateUpdates,
     nbtPath,
     summaryPath: path.join(outDir, 'summary.json'),
+    terrain,
     ...stats,
     entityCount: file.root.getList('entities').length,
     recipePath,
@@ -399,6 +414,7 @@ async function main() {
     console.log(JSON.stringify(summary, null, 2))
   } else {
     console.log(`Generated ${summary.name}`)
+    if (terrain) console.log(`  Preview terrain only | Origin [${terrain.origin}]`)
     console.log(`  NBT: ${summary.nbtPath}`)
     console.log(`  Size: ${summary.size.join(' x ')}`)
     console.log(`  Blocks: ${summary.blockCount}`)

@@ -36,7 +36,7 @@ export default function register(pi: ExtensionAPI) {
       site: Type.Optional(
         Type.Object({
           terrain: Type.String({
-            description: "Terrain NBT from inspect_world extract.",
+            description: "Terrain snapshot from inspect_world extract or a simulation recipe.",
           }),
           at: Type.Array(Type.Integer(), {
             minItems: 3,

@@ -36,6 +36,9 @@ node tools/structure/run-build.mjs "your_mods/<mod_directory_name>/build.mjs" --
   This lets you move or reuse a building without rewriting its internal coordinates.
 - Use `api.heightmap` to store and query [ground heights](../../../docs/structure/terrain.md). Choose your own terrain generation algorithm.
   Use `map.get` and `map.set` for individual columns, `map.flatten` for building sites and `api.placeOnTerrain` for foundations.
+  For a simulated site, return `terrain` with its `origin` from a separate recipe.
+  Use `api.projectStart` to estimate the position of a single rigid starting piece.
+  See the [slope example](../../../docs/structure/terrain.md#simulated-sites).
 - [Structure API](../../../docs/structure/structure.md) covers coordinates, state updates and block properties.
 
 Use `inspect_game_data` with `block_states` to check vanilla block properties and defaults. Pass several block IDs in `queries` to check them together.

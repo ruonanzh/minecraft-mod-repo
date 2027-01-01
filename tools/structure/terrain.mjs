@@ -105,6 +105,23 @@ export function terrainApi({ setBlock, place, bounds }) {
     return map
   }
 
+  function projectStart(map, size, { at, origin = [0, 0, 0], rotation = 0, startHeight = 0 } = {}) {
+    const [x, z] = point(at, 2, 'projectStart at')
+    const [ox, oy, oz] = point(origin, 3, 'projectStart origin')
+    point(size, 3, 'projectStart size')
+    if (size.some(n => n <= 0)) throw new Error('projectStart: expected positive size')
+    if (![0, 90, 180, 270].includes(rotation)) throw new Error('projectStart: expected rotation 0, 90, 180 or 270')
+    if (!Number.isInteger(startHeight)) throw new Error('projectStart: expected integer startHeight')
+    const [width, depth] = rotation % 180 ? [size[2], size[0]] : [size[0], size[2]]
+    // JigsawPlacement divides the inclusive world bounds by two before converting to local indices.
+    const cx = Math.trunc((2 * x + width - 1) / 2)
+    const cz = Math.trunc((2 * z + depth - 1) / 2)
+    const top = map.get(cx - ox, cz - oz)
+    if (top === null) throw new Error('projectStart: missing center height at [' + cx + ', ' + cz + ']')
+    // For a rigid single_pool_element, the first free Y (+1) and ground level delta (-1) cancel.
+    return [x, oy + top + startHeight, z]
+  }
+
   function placeOnTerrain(scene, part, terrain, { at, height, foundation, footprint }) {
     const [x0, z0] = point(at, 2, 'placeOnTerrain at')
     const box = bounds(part)
@@ -142,5 +159,5 @@ export function terrainApi({ setBlock, place, bounds }) {
     return placement
   }
 
-  return { heightmap, heightmapFrom, placeOnTerrain }
+  return { heightmap, heightmapFrom, projectStart, placeOnTerrain }
 }

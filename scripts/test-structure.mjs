@@ -1,4 +1,5 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import {
@@ -611,6 +612,33 @@ test("ordinary grass is visible without an explicit snowy state and preview leav
     if (rgba[i + 1] > rgba[i] && rgba[i + 1] > rgba[i + 2] * 1.3) green++;
   assert(green > 5000, "grass surface should cover the center of the preview");
   assert.deepEqual(await readFile(src), original);
+});
+test("the slope example previews the shop and supports route estimates without a world", async (t) => {
+  const { modPath, cwd, preview, inspect, card } = await fixture(t);
+  const { readSiteCard } = await import("../tools/structure/import-site.mjs");
+  const build = (recipe, name) => execFileSync(process.execPath, [
+    join(import.meta.dirname, "../tools/structure/run-build.mjs"),
+    join(import.meta.dirname, "../reference", recipe),
+    "--name", name, "--out-dir", modPath,
+  ], { encoding: "utf8" });
+  build("waystation_merchant/build.mjs", "shop");
+  const output = build("structure/waystation/slope.mjs", "slope");
+  const site = { terrain: "slope.nbt", at: [-4, 64, -4], rotation: 270 };
+  assert.ok(output.includes(JSON.stringify(site.at)));
+  const input = "shop.nbt";
+  const view = await preview({ input, ...site });
+  assert.equal(view.structuredContent.image.mimeType, "image/png");
+  assert.equal(view.structuredContent.stats.outside, 0);
+  const route = (openDoors) => inspect({
+    input, site, action: "reachability", start: [-5, 64, 0],
+    targets: [[-1, 65, 0]], openDoors,
+  });
+  assert.equal((await route(true)).structuredContent.targets[0].reachable, true);
+  assert.equal((await route(false)).structuredContent.targets[0].reachable, false);
+  const result = await card({ input, ...site, name: "Shop on a slope" });
+  const page = await readFile(join(cwd, result.details.path), "utf8");
+  assert.throws(() => readSiteCard(page), /SITE_CARD: The world/);
+  await assert.rejects(preview({ input, ...site, terrain: input }), /simulation recipe/);
 });
 test("interactive card returns both links, escapes titles and updates the same page without losing feedback", async (t) => {
   const { card, cwd } = await fixture(t);

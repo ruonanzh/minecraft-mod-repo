@@ -24,7 +24,11 @@ The output includes `structures/example.nbt` and `structures/summary.json` in th
 Supported return values:
 
 - `Structure`
-- `{ structure, metadata?, entities? }`
+- `{ structure, metadata?, entities?, terrain? }`
+
+For a [simulated site](terrain.md#simulated-sites), return `{ structure, terrain: { origin: [x, y, z] } }` from the terrain recipe.
+The builder marks this NBT as a preview snapshot and includes `terrain` in the summary.
+Omit `terrain` from the building recipe to export a normal template.
 
 Supported `metadata` fields:
 
@@ -105,6 +109,7 @@ Fields exposed to recipes:
 - `api.connectivity` — Side-connected groups on one horizontal plane (`[x, z]`).
 - [`api.place`, `api.bounds`](composition.md) — Copy a part at a local origin and translate positions with `placement.toWorld`.
 - [`api.heightmap`, `api.heightmapFrom`, `api.placeOnTerrain`](terrain.md) — Shape ground, read heights and fill foundations.
+- [`api.projectStart`](terrain.md#project-a-starting-piece) — Estimate the world position of a rigid starting piece from the ground at its center.
 - [`api.reachability`](reachability.md) — Estimate walking routes between foot positions, including changes of level.
 - `api.createBlockNbt`
 

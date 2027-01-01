@@ -35,6 +35,67 @@ Only `map.fill` writes the surface to the scene. A change to the map alone leave
 - `map.get(x, z)` returns the height or `null` for missing and out-of-range columns.
 - `map.set(x, z, y)` changes a column. A value of `null` clears the entry.
 
+## Simulated sites
+
+The [slope recipe](../../reference/structure/waystation/slope.mjs) builds a grass slope without a world save.
+It fills a heightmap and returns `{ structure, terrain: { origin } }`. The origin is the world position of local block `[0, 0, 0]`.
+Use a separate snapshot so that the terrain stays out of the building template.
+The snapshot has the world label `preview`. A site card with this label cannot import into a save.
+
+The [merchant shop](../../reference/waystation_merchant/build.mjs) uses the same dimensions and starting height as the waystation.
+Replace `<mod_directory_name>` with the bound project directory.
+
+```sh
+node tools/structure/run-build.mjs reference/waystation_merchant/build.mjs --out-dir "your_mods/<mod_directory_name>/.preview/shop" --name shop
+node tools/structure/run-build.mjs reference/structure/waystation/slope.mjs --out-dir "your_mods/<mod_directory_name>/.preview/site" --name slope
+```
+
+The second command prints the estimated corner and rotation. Use both with the same snapshot in Code Mode.
+
+```js
+const input = '.preview/shop/shop.nbt'
+const site = { terrain: '.preview/site/slope.nbt', at: [-4, 64, -4], rotation: 270 }
+const view = await tools.preview_structure({ input, ...site })
+text(view.message)
+if (view.image) image(view.image)
+const route = await tools.inspect_structure({
+  input, site, action: 'reachability', openDoors: true,
+  start: [-5, 64, 0], targets: [[-1, 65, 0]]
+})
+text(route.message)
+```
+
+The start is on the slope outside the west entrance. The target is the customer position.
+For other rotations, update the world positions of the entrance and target.
+Compare the step height at the door with the [route estimate](reachability.md). The search can find a detour.
+
+### Project a starting piece
+
+`api.projectStart(map, size, { at, origin, rotation, startHeight })` returns the world corner `[x, y, z]` for a placement preview.
+It leaves the building and map unchanged.
+
+- `map` is a local heightmap. `size` is the original template size `[width, height, depth]` before rotation.
+- Input `at` is the minimum world `[x, z]` of the rotated footprint. The output adds the estimated Y.
+- `origin` is the snapshot origin. It defaults to `[0, 0, 0]`. Clockwise `rotation` defaults to 0 and accepts 0, 90, 180 or 270 degrees.
+- `startHeight` is the integer offset from `start_height.absolute`. It defaults to 0.
+
+```js
+const origin = [-12, 56, -12]
+const ground = api.heightmap([25, 25], x => 8 + Math.round((x + origin[0]) / 4))
+const at = api.projectStart(ground, [9, 10, 9], {
+  origin, at: [-4, -4], rotation: 270, startHeight: 0
+})
+// The center ground block is at world Y 64. The result is [-4, 64, -4].
+```
+
+This estimate covers a single rigid starting `minecraft:single_pool_element` with surface projection and no named start connector.
+For each horizontal axis, average the inclusive world bounds and truncate toward zero. A missing center height prevents projection.
+The first free Y is one above the center surface. Minecraft Java Edition 1.21.1 adds the starting offset and subtracts the element's ground level delta of one.
+The result is `origin[1] + local ground Y + startHeight`. A deeper foundation can require a negative offset.
+
+Use the surface that matches the intended heightmap. A simulated site cannot predict terrain adaptation, processors or actual world generation.
+For a building on the highest ground under its footprint, see `api.placeOnTerrain` below.
+
 ## Read a terrain snapshot
 
 For an [extracted site](world.md#extract-terrain-for-a-project), `result.heightmap.heights[row][column]` gives local Y.

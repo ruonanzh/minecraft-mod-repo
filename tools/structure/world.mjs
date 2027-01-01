@@ -1,12 +1,9 @@
 // Read saves in a short-lived Node process. File writes belong to the bound project.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  NbtFile,
-  NbtString,
-  NbtIntArray,
-} from "../../vendor/structure/lodestone.mjs";
+import { NbtFile } from "../../vendor/structure/lodestone.mjs";
 import { readArea, readLevel } from "./anvil.mjs";
+import { setSnapshotTags } from "./snapshot.mjs";
 
 const dimensions = { overworld: [], the_nether: ["DIM-1"], the_end: ["DIM1"] };
 async function directory(base, ...parts) {
@@ -81,11 +78,7 @@ async function main({ roots, world, dimension, action, from, to }) {
   };
   if (action !== "region" && !missing.length) {
     const root = scene.toNbt({ dataVersion: 3955 });
-    root.set(
-      "pi_site",
-      new NbtString(JSON.stringify({ world, dimension, origin: from })),
-    );
-    root.set("pi_block_entities", new NbtIntArray(entities.flat()));
+    setSnapshotTags(root, { world, dimension, origin: from }, entities);
     data.base64 = Buffer.from(new NbtFile("", root, "gzip").write()).toString(
       "base64",
     );

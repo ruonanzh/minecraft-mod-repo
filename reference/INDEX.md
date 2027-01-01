@@ -14,6 +14,8 @@ See its [generation rules and build commands](../docs/structure/vanilla.md#natur
 | Celestial Forge · 200 × 190 × 200 | `makeAnvil` uses local coordinates. `toWorld` locates the beam. `placeOnTerrain` positions repeated posts on the plaza heightmap. | [Recipe](structure/celestial-forge.mjs) |
 
 The villa and lighthouse calculate their own terrain. The forge shows the [composition](../docs/structure/composition.md) and [terrain](../docs/structure/terrain.md) APIs.
+The [waystation slope](structure/waystation/slope.mjs) exports a preview snapshot and calculates the starting position.
+See [simulated sites](../docs/structure/terrain.md#simulated-sites) for a rotated shop and its entrance route.
 Dimensions follow X, Y, Z. For the lighthouse and forge, see [placement beyond 48 blocks](../docs/structure/placement.md#placement).
 
 This command runs the villa recipe from the workspace root. It writes the NBT and summary in the bound mod.

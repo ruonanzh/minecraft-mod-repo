@@ -22,6 +22,8 @@ The [natural generation reference](../../../docs/structure/vanilla.md#natural-ge
 Choose a design that fits the request. The example uses dense spacing for testing.
 
 Follow the route from natural ground outside the footprint to the interior, including after rotation.
+A [simulated slope](../../../docs/structure/terrain.md#simulated-sites) can reveal entrance height differences.
+Compare the approach with route access. A route can go around an obstacle. The preview does not simulate terrain adaptation.
 With a deep foundation, terrain adaptation can lower the ground around the entrance.
 For buried entrances, reserve explicit air along the outdoor approach as well as indoors.
 See [terrain and entrances](../../../docs/structure/vanilla.md#terrain-and-entrances) for examples.

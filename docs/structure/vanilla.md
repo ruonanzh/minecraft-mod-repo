@@ -124,6 +124,8 @@ Build with `node tools/mod-dev/run.ts build waystation`.
 
 **Height and ground shape.** A rigid piece keeps its shape on a slope.
 The projected height describes one location. The ground at the door can differ after rotation and terrain generation.
+The [slope example](terrain.md#simulated-sites) uses `api.projectStart` to estimate the initial placement on a heightmap.
+The preview overlays the blocks on fixed terrain. It cannot predict how `beard_thin` will change the slope.
 Measure the entrance floor relative to the bottom of the template, including any buried foundation.
 If you add layers below the floor, lower the placement by the same number of blocks to keep the original floor height.
 

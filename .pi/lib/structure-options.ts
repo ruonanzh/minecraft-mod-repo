@@ -9,7 +9,7 @@ export const siteParameters = {
   terrain: Type.Optional(
     Type.String({
       description:
-        "Optional. Terrain NBT from inspect_world extract, relative to the bound mod or workspace root.",
+        "Optional. Terrain snapshot from inspect_world extract or a simulation recipe. Use a path relative to the bound mod or workspace root.",
     }),
   ),
   at: Type.Optional(

@@ -105,6 +105,39 @@ test("flatten blends beyond the pad and smooth uses simultaneous passes without 
   });
 });
 
+test("projectStart samples the rotated world center and returns the template corner", (t) => {
+  build(t, (api) => {
+    const map = api.heightmap([8, 8], () => 14);
+    map.set(3, 3, 0).set(4, 4, 8).set(3, 5, 10);
+    const size = [4, 7, 2];
+    assert.deepEqual(api.projectStart(map, size, { at: [2, 3] }), [2, 0, 3]);
+    // The unrotated center is (-16.5, -16.5). Java truncates both to -16.
+    const site = { at: [-18, -17], origin: [-20, 60, -20], startHeight: -1 };
+    for (const rotation of [0, 90, 180, 270]) {
+      const y = rotation % 180 === 0 ? 67 : 69;
+      assert.deepEqual(api.projectStart(map, size, { ...site, rotation }), [-18, y, -17]);
+    }
+    const scene = api.createStructure([8, 16, 8]);
+    return map.fill(scene, "stone");
+  });
+});
+
+test("projectStart reports missing center heights and invalid placement inputs", (t) => {
+  build(t, (api) => {
+    const map = api.heightmap([3, 3], () => 2).set(1, 1, null);
+    const project = (options, size = [3, 2, 3]) =>
+      api.projectStart(map, size, { at: [0, 0], ...options });
+    assert.throws(() => project({}), /center/);
+    assert.throws(() => project({ at: [7, 9] }), /center/);
+    assert.throws(() => project({}, [0, 2, 3]), /size/);
+    assert.throws(() => project({ origin: [0, 0] }), /origin/);
+    assert.throws(() => project({ at: [0.5, 0] }), /at/);
+    assert.throws(() => project({ rotation: 45 }), /rotation/);
+    assert.throws(() => project({ startHeight: 1.5 }), /startHeight/);
+    return map.fill(api.createStructure([3, 3, 3]), "stone");
+  });
+});
+
 test("placeOnTerrain uses solid columns and fills only the gap under a sparse part", (t) => {
   const block = build(t, (api) => {
     const s = api.createStructure([8, 12, 2]);

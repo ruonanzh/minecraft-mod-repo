@@ -28,6 +28,7 @@ To find a local page, search this index by English topic, API name or filename.
 - [Building recipes](structure/recipe-api.md) · [Structure API](structure/structure.md) · [Import and placement](structure/placement.md) — Generate structure NBT from blocks. See [minecraft-builder-skill](../.pi/skills/minecraft-builder-skill/SKILL.md) for previews and 3D cards.
 - [Vanilla templates and natural generation](structure/vanilla.md) covers template searches, NBT extraction, palettes, biome selection, chest rewards and a [generated site test](structure/vanilla.md#check-a-generated-building). See [world-generation](../.pi/skills/world-generation/SKILL.md) for naturally generated structures.
 - [Composition](structure/composition.md) covers local coordinates and repeated parts. [Terrain](structure/terrain.md) covers heightmaps, level sites and foundations.
+- [Simulated sites](structure/terrain.md#simulated-sites) cover slope previews, starting height, rotated entrances and route checks without a save.
 - [Local worlds and site previews](structure/world.md) covers `inspect_world`, terrain snapshots, interactive placement cards and `import_structure` for new world copies.
 - `inspect_game_data` with `block_states` lists vanilla block properties, allowed values and defaults by ID. `inspect_structure` reads material counts, block positions and slices from NBT. It also estimates [walking routes](structure/reachability.md).
 

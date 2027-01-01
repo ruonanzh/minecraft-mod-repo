@@ -46,3 +46,25 @@ For wild populations, compare [biome modifiers](../wiki/neoforged/versioned_docs
 A summon command can show that registration works. Survival access depends on the actual acquisition method.
 In a [client check](../behavior-checks.md), observe the actor, target, movement and any health change over time.
 A simulated second identity can test a server permission check. It cannot show a second client's view.
+
+## Spawn eggs
+
+In Java Edition 1.21.1, a spawn egg is an item with its own model.
+The mob renderer draws the creature. The item model draws the egg in the inventory.
+
+For [Pond Duck](../../reference/INDEX.md#pond-duck), the entity ID is `pond_duck:duck` and the item ID is `pond_duck:duck_spawn_egg`.
+
+| Part | Example |
+| --- | --- |
+| [Registration](../../reference/pond_duck/src/main/java/dev/gameragent/Main.java) | `DeferredSpawnEggItem` takes the entity type, two tint colors and item properties. The creative tab event adds the item to Spawn Eggs. |
+| [Item model](../../reference/pond_duck/src/main/resources/assets/pond_duck/models/item/duck_spawn_egg.json) | `assets/pond_duck/models/item/duck_spawn_egg.json` uses the item ID. Its parent is `minecraft:item/template_spawn_egg`. The template supplies the textures. |
+| [English](../../reference/pond_duck/src/main/resources/assets/pond_duck/lang/en_us.json) and [Chinese](../../reference/pond_duck/src/main/resources/assets/pond_duck/lang/zh_cn.json) | `item.pond_duck.duck_spawn_egg` names the egg. `entity.pond_duck.duck` names the mob. |
+
+For a vanilla example, `inspect_game_data` can read the cow spawn egg model.
+
+```json
+{"action":"read","query":"assets/minecraft/models/item/cow_spawn_egg.json"}
+```
+
+The item can spawn the mob even if the egg model is missing.
+In a client check, the inventory icon and the result of using the egg are separate observations.

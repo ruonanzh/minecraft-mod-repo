@@ -11,6 +11,22 @@ import { decodePng } from "../.pi/lib/png.ts";
 const art = resolve(import.meta.dirname, "../reference/pond_duck/art");
 const read = (file) => parseModel(JSON.parse(fs.readFileSync(file, "utf8")));
 
+test("the pond duck spawn egg has its own item model and localized names", () => {
+  const assets = resolve(art, "../src/main/resources/assets/pond_duck");
+  const resource = (name) =>
+    JSON.parse(fs.readFileSync(join(assets, name + ".json"), "utf8"));
+  const egg = "duck_spawn_egg";
+  assert.equal(
+    resource("models/item/" + egg).parent,
+    "minecraft:item/template_spawn_egg",
+  );
+  for (const locale of ["en_us", "zh_cn"]) {
+    const names = resource("lang/" + locale);
+    assert.ok(names["entity.pond_duck.duck"]?.trim());
+    assert.ok(names["item.pond_duck." + egg]?.trim());
+  }
+});
+
 test("the pond duck recipe reproduces the editable rig, painted skin and previews", (t) => {
   const dir = fs.mkdtempSync(join(tmpdir(), "pond duck "));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

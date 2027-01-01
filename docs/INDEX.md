@@ -20,6 +20,7 @@ To find a local page, search this index by English topic, API name or filename.
 ## Workspace
 
 - [Mob behavior](entities/behavior.md) — Existing mobs, new entity types, attributes, AI goals, targeting and client renderers.
+- [Spawn eggs](entities/behavior.md#spawn-eggs) — Item registration, creative tab, inventory model, tint colors and translations. See [Pond Duck](../reference/INDEX.md#pond-duck).
 - [Pets](entities/pets.md) — Taming, ownership, commands, follow and stay behavior, interactions and saved state. See the [pet example](../reference/INDEX.md#mod-sources).
 - [NPC interactions and rewards](entities/npc.md) — Individual identity, dialogue, player progress, repeat visits and saved rewards.
 - [Trading](entities/trading.md) — Villagers, wandering traders, prices, the [waystation merchant](entities/trading.md#waystation-merchant) and a [resident merchant](entities/trading.md#resident-merchant) with daily restocking.

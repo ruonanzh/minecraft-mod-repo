@@ -60,6 +60,7 @@ writeFileSync(art + "/fin.bbmodel", JSON.stringify(model));
 `createModel` paints directly into the embedded skin after assigning UVs.
 The [pond duck script](../../reference/pond_duck/art/build.mjs) combines face patterns with moving parts and three clips.
 See the [complete example](../../reference/INDEX.md#pond-duck) for the editable source, previews and game integration.
+The [spawn egg](behavior.md#spawn-eggs) uses a separate item model for its inventory icon.
 
 ```js
 import { createModel } from "./tools/entity-model/create.ts";

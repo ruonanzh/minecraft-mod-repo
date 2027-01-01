@@ -67,12 +67,13 @@ node reference/face-directions/build.mjs your_mods/pond_duck/.preview/directions
 
 ## Pond Duck
 
-Pond Duck — Editable model, painted faces, bones and animation clips.
+Pond Duck — Editable model, painted faces, bones, animation clips and a creative spawn egg.
 
 [Rest pose](pond_duck/art/rest.png) · [Walk cycle](pond_duck/art/walk.png) · [Blockbench source](pond_duck/art/duck.bbmodel) · [Generator](pond_duck/art/build.mjs)
 
 The script uses [face painting](../docs/entities/models.md#face-painting) and automatic UV placement.
 The [entity](pond_duck/src/main/java/dev/gameragent/Main.java) and [renderer](pond_duck/src/main/java/dev/gameragent/DuckRenderer.java) connect the clips to behavior.
+The [spawn egg](../docs/entities/behavior.md#spawn-eggs) has its own [item model](pond_duck/src/main/resources/assets/pond_duck/models/item/duck_spawn_egg.json) and [localized name](pond_duck/src/main/resources/assets/pond_duck/lang/en_us.json).
 
 For a blank example project in a bound directory named `pond_duck`, run the following command from the workspace root.
 
@@ -89,7 +90,8 @@ node tools/entity-model/export.ts your_mods/pond_duck/art/duck.bbmodel --id pond
 node tools/mod-dev/run.ts build pond_duck --offline
 ```
 
-In a world with the mod and command permissions, use `/summon pond_duck:duck`.
+In Creative mode, find Pond Duck Spawn Egg in the Spawn Eggs tab and use it on open ground.
+With command permissions, `/summon pond_duck:duck` also creates a duck.
 Watch the duck rest and walk. Use an empty hand on the duck to see the dip.
 
 ## Peppermint icon
@@ -105,7 +107,7 @@ The loose candy has its own icon. The candy inside the jar uses a [separate text
 
 - [Waystation merchant](waystation_merchant/build.mjs) gives one villager a fixed offer at a generated site. See [trading and setup](../docs/entities/trading.md#waystation-merchant), [NPC interactions](../docs/entities/npc.md) and the [client check](waystation_merchant/Behavior.java).
 
-- [Harbor Cat](pocket_pet/src/main/java/dev/gameragent/Main.java) demonstrates a separate pet type with the vanilla cat model and behavior. See [build and play](../docs/entities/pets.md#harbor-cat).
+- [Harbor Cat](pocket_pet/src/main/java/dev/gameragent/Main.java) demonstrates a separate pet type with the vanilla cat model and a craftable [spawn egg](pocket_pet/src/main/resources/assets/pocket_pet/models/item/harbor_cat_spawn_egg.json). See [build and play](../docs/entities/pets.md#harbor-cat).
 
 - [Hello Pi](hello-pi/src/main/java/dev/gameragent/hellopi/HelloPi.java) adds a clock to the title screen.
 - [Waystation Lamp](pi-lamp/src/main/java/dev/gameragent/lamp/PiLamp.java) links an empty-hand interaction to [block states](pi-lamp/src/main/resources/assets/pi_lamp/blockstates/waystation_lamp.json), [crafting](pi-lamp/src/main/resources/data/pi_lamp/recipe/waystation_lamp.json) and [drops](pi-lamp/src/main/resources/data/pi_lamp/loot_table/blocks/waystation_lamp.json).

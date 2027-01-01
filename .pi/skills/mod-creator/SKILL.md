@@ -107,6 +107,13 @@ Describe what the player should see. Keep suggested details flexible and let eac
 
 Keep Art Card delivery with the parent agent.
 
+**Example of a building request**
+
+- `structure-builder` —
+  Build a mossy forest cottage with a dark roof, warm windows and a potion counter.
+  Leave room for visitors at the counter. Place one `forest_shop:herbalist` behind it, facing the customers.
+  I will handle trades and behavior. Use `your_mods/forest_shop` and the structure ID `forest_shop:cottage`.
+
 ## Build and validation
 
 For a playable mod, build the current project and run `validate_mod`.

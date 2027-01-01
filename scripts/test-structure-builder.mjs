@@ -40,6 +40,30 @@ function buildSample(t, body) {
   return Structure.fromNbt(NbtFile.read(readFileSync(nbtPath)).root);
 }
 
+test("the builder keeps underscores in explicit names and keeps automatic slugs compatible", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "named structure "));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const recipe = join(dir, "house.mjs");
+  writeFileSync(recipe, `
+    export default function (api) {
+      const structure = api.createStructure([1, 1, 1]);
+      api.setBlock(structure, [0, 0, 0], "stone");
+      return { structure, metadata: { name: "way_station" } };
+    }
+  `);
+  const cli = resolve(import.meta.dirname, "../tools/structure/run-build.mjs");
+  const output = (...args) => JSON.parse(execFileSync(process.execPath,
+    [cli, recipe, "--out-dir", dir, "--json", ...args], { encoding: "utf8" }));
+  const auto = output();
+  assert.equal(auto.nbtPath, join(dir, "way-station.nbt"));
+  const named = output("--name", "way_station");
+  assert.equal(named.nbtPath, join(dir, "way_station.nbt"));
+  assert.equal(named.name, "way_station");
+  assert.deepEqual(readFileSync(named.nbtPath), readFileSync(auto.nbtPath));
+  assert.equal(output("--name=way_station").nbtPath, named.nbtPath);
+  assert.equal(output("--name", "../Other Shop").nbtPath, join(dir, "other-shop.nbt"));
+});
+
 test("recipe checks foot positions on the placed part in scene coordinates", (t) => {
   const result = buildSample(
     t,

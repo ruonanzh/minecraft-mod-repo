@@ -88,7 +88,10 @@ for (const body of [creator, installer]) {
   // Links to worked examples are navigation. Keep scenario instructions out of the workflow.
   const prose = body.replace(/\[[^\]\n]+ example\]\(\.\.\/\.\.\/\.\.\/docs\/[\w/-]+\.md#[\w-]+\)/gi, "");
   assert.doesNotMatch(prose, /pi[_-]lamp|waystation|title-clock/im);
-  assert.doesNotMatch(body, /--scenario|run\.ts |\x60\w+:\w+/im);
+  assert.doesNotMatch(body, /--scenario|run\.ts /im);
+  // A building brief can identify the resources shared with the builder.
+  const workflow = body.replace(/^\*\*Example of a building request\*\*\r?\n\r?\n- .+(?:\r?\n  .+)*/m, "");
+  assert.doesNotMatch(workflow, /\x60\w+:\w+/i);
   assert.match(body, /validate_mod/);
   assert.doesNotMatch(body, /withhold installation until evidence|require a complete pass/i);
   assert.doesNotMatch(body, /confirmed proposal/i);

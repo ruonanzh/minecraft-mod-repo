@@ -41,6 +41,33 @@ const route = await tools.inspect_structure({
 text(route.message)
 ```
 
+## Waystation merchant
+
+Choose a place where the player can stand, such as the space in front of a counter.
+The [waystation merchant](../../reference/waystation_merchant/build.mjs) stands behind a counter at Z = 4.
+The customer stands at Z = 3. The porch and shop floor are at Y = 0.
+
+From the workspace root, export the example into the bound project.
+
+```sh
+node tools/structure/run-build.mjs reference/waystation_merchant/build.mjs --out-dir "your_mods/<mod_directory_name>/structures" --name waystation_shop
+```
+
+This `inspect_structure` query checks the customer position and a spot beside the supply chest.
+
+```json
+{
+  "action": "reachability",
+  "input": "structures/waystation_shop.nbt",
+  "start": [4, 1, 0],
+  "targets": [[4, 1, 3], [3, 1, 6]],
+  "openDoors": true
+}
+```
+
+Both positions are reachable if the player can open the spruce door. With `openDoors: false`, the closed door blocks entry.
+The counter itself occupies `[4, 1, 4]`. An `OCCUPIED` result there describes the counter, even when the customer can reach it.
+
 ## Results
 
 - `reachableCount` counts all reachable foot positions, including the start.
@@ -57,5 +84,6 @@ It approximates stairs, slabs and ladders. Open doors and gates allow passage. S
 Missing cells and space above the structure count as air. The search stays inside the structure.
 
 The estimate excludes swimming, jumps across gaps, redstone changes and precise collision shapes.
+The estimate treats snow layers (`minecraft:snow`), beds and trapdoors as barriers. These blocks can appear in `limitations` beside a reachable path.
 Unsupported blocks such as fluids and custom blocks act as barriers. Other unrecognized vanilla shapes can count as full blocks.
 Only a game session can confirm actual movement.

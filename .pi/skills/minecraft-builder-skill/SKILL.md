@@ -58,6 +58,7 @@ Choose a relevant example when it helps with the design or implementation.
 - [Hillside Villa](../../../reference/structure/hillside-villa.mjs) — Modern architecture, offset floors, furnished interiors, hillside landscaping and an infinity pool.
 - [Island Lighthouse](../../../reference/structure/island-lighthouse.mjs) — Coastal terrain, tapered towers, winding paths, reefs and connected buildings.
 - [Celestial Forge](../../../reference/structure/celestial-forge.mjs) — Large fantasy structures, procedural geometry, reusable parts, local coordinates and terrain placement.
+- [Waystation merchant](../../../reference/waystation_merchant/build.mjs) — A wooden door, a counter and a [route from the porch to a customer position](../../../docs/structure/reachability.md#waystation-merchant).
 
 See the [reference index](../../../reference/INDEX.md#buildings) for previews and source files.
 Study the relevant sections and adapt the ideas to the player's request.

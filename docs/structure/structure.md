@@ -216,6 +216,16 @@ Mutation behavior:
 
 Applies Lodestone-supported Minecraft-like block-state derivations to the structure.
 
+The [recipe exporter](recipe-api.md#export-behavior) applies these updates to a copy by default.
+
+| Block | Automatic updates | Set in the recipe |
+| --- | --- | --- |
+| Glass panes and iron bars | Horizontal connections | Material and position |
+| Fences | Horizontal connections | Material and position |
+| Stairs | None | Facing, half and shape |
+| Doors | None | Both halves, facing, hinge and open state |
+| Beds | None | Head, foot and matching facing |
+
 Return value:
 
 - `{ updatedBlocks: number }`
@@ -229,6 +239,7 @@ Supported in `0.6.0`:
 
 - Horizontal connection states for panes:
   - `minecraft:iron_bars`
+  - `minecraft:glass_pane`
   - block ids ending in `_glass_pane`
 - Horizontal connection states for fences:
   - `minecraft:nether_brick_fence`

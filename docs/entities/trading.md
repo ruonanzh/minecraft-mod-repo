@@ -32,6 +32,15 @@ An existing merchant can already have saved offers. Compare several fresh mercha
 ### One merchant
 
 `AbstractVillager` holds the offers for an individual. A [structure template](../structure/recipe-api.md#template-entities) can supply them in the villager's NBT.
+
+| Design | Where to define the offers |
+| --- | --- |
+| A particular vanilla villager at a generated site has fixed stock. | Set `Offers.Recipes` in the [template](#waystation-merchant). |
+| A custom merchant type shares its trades across sites or has its own restock rules. | Define the defaults in Java, as in the [resident merchant](#resident-merchant). |
+
+When Java owns the default trades, a template can place the custom entity by ID, position and rotation.
+Include template offers only when the site needs its own list. Saved offers can take precedence over new defaults.
+
 Recreating offers on each interaction can reset stock. A profession change can also affect the list.
 Consider whether the resident can move, work or restock. Compare a nearby ordinary villager of the same profession.
 
@@ -118,6 +127,7 @@ node tools/mod-dev/run.ts test resident_merchant --offline --check muted --check
 ## Waystation merchant
 
 The [merchant recipe](../../reference/waystation_merchant/build.mjs) reuses the [waystation](../structure/vanilla.md#natural-generation) and its generation data.
+It adds a closed spruce door and a counter. See the [route from the porch](../structure/reachability.md#waystation-merchant) to the customer position.
 Rowan sells one compass for two emeralds. This stationary merchant can sell two compasses and does not restock.
 Other villagers keep their normal offers.
 

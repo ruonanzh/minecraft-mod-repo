@@ -30,6 +30,7 @@ Supported `metadata` fields:
 
 - `name?: string`
   - Used for the output filename unless `--name` is provided.
+  - Automatic names use lowercase ASCII letters, digits and hyphens. For example, `waystation_shop` becomes `waystation-shop.nbt`.
 
 Unsupported:
 
@@ -53,8 +54,9 @@ Supported options:
   - Output directory.
   - Defaults to `minecraft-builds/<name>` under the recipe directory.
 - `--name <name>` or `--name=<name>`
-  - Overrides output filename.
-  - Slugified to lowercase ASCII with `-` separators.
+  - Overrides the base name. The builder adds `.nbt` and converts letters to lowercase ASCII.
+  - An explicit `--name` preserves underscores. Other separators become hyphens.
+  - For example, `--name waystation_shop` writes `waystation_shop.nbt`. See the [merchant example](reachability.md#waystation-merchant).
 - `--data-version <number>` or `--data-version=<number>`
   - Positive integer.
   - Defaults to `3955` for Minecraft Java Edition 1.21.1.
@@ -408,6 +410,13 @@ export function build(api) {
 - Optional `rotation` gives yaw and pitch in degrees. Optional `nbt` accepts a plain object or an `NbtCompound`.
 - `PersistenceRequired` can prevent ordinary despawning. It does not control later spawn attempts.
 - The build summary reports `entityCount`. See [template inspection](vanilla.md#template-entities) for individual records.
+
+The writer stores `id` as a string and `pos` as a list of doubles. It derives the integer list `blockPos` from `pos`.
+If you supply `rotation`, the writer stores `Rotation` as a list of floats.
+The fields in `nbt` use the [same conversions as block data](#createblocknbtobject).
+Booleans become bytes, integer numbers become ints and other numbers become doubles.
+Use an explicit tag such as `new api.NbtFloat(0)` when a field requires a float.
+The [waystation merchant](../../reference/waystation_merchant/build.mjs) shows a named villager with a fixed offer.
 
 Lodestone's `Structure` holds the blocks. To retain existing entities, read them from the same NBT root.
 This example expects an original template with a single palette beside the recipe.

@@ -31,6 +31,7 @@ const DEFAULT_DATA_VERSION = 3955
 function usage() {
   return `Usage:
   node tools/structure/run-build.mjs <recipe.mjs> [--out-dir <dir>] [--name <name>] [--data-version <number>] [--compression gzip|zlib|none] [--no-block-state-updates] [--json]
+  Use --name to keep underscores in the output name.
 `
 }
 
@@ -97,11 +98,11 @@ function parseArgs(argv) {
   return options
 }
 
-function slugify(value) {
+function slugify(value, keepUnderscores) {
   const slug = String(value ?? '')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(keepUnderscores ? /[^a-z0-9_]+/g : /[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
   return slug || 'minecraft-build'
 }
@@ -359,7 +360,10 @@ async function main() {
   }
   const outputStructure = options.updateBlockStates ? structure.clone() : structure
   const blockStateUpdates = options.updateBlockStates ? outputStructure.updateBlockStates() : { updatedBlocks: 0 }
-  const name = slugify(options.name ?? metadata.name ?? path.basename(recipePath, path.extname(recipePath)))
+  const name = slugify(
+    options.name ?? metadata.name ?? path.basename(recipePath, path.extname(recipePath)),
+    options.name !== undefined,
+  )
   const outDir = path.resolve(options.outDir ?? path.join(path.dirname(recipePath), 'minecraft-builds', name))
   await fs.mkdir(outDir, { recursive: true })
 

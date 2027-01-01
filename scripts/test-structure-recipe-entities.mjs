@@ -5,12 +5,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { NbtFile, Structure } from "../vendor/structure/lodestone.mjs";
+import { reachability } from "../tools/structure/reachability.mjs";
 
 const runner = resolve(import.meta.dirname, "../tools/structure/run-build.mjs");
 
-function build(t, body, ...flags) {
+function tempDir(t) {
   const cwd = mkdtempSync(join(tmpdir(), "recipe entities "));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  return cwd;
+}
+
+function build(t, body, ...flags) {
+  const cwd = tempDir(t);
   const recipe = join(cwd, "sample.mjs");
   writeFileSync(
     recipe,
@@ -22,6 +28,10 @@ function build(t, body, ...flags) {
     }
   `,
   );
+  return runRecipe(cwd, recipe, ...flags);
+}
+
+function runRecipe(cwd, recipe, ...flags) {
   const summary = JSON.parse(
     execFileSync(process.execPath, [runner, recipe, "--json", ...flags], {
       cwd,
@@ -98,6 +108,49 @@ test("recipe can retain typed records from an existing template and append a new
     entries.getCompound(1).getCompound("nbt").getString("id"),
     "minecraft:rabbit",
   );
+});
+
+test("the merchant waystation opens onto a counter with access to the supply chest", (t) => {
+  const dir = tempDir(t);
+  const recipe = resolve(
+    import.meta.dirname,
+    "../reference/waystation_merchant/build.mjs",
+  );
+  const { root } = runRecipe(dir, recipe, "--out-dir", dir);
+  const house = Structure.fromNbt(root);
+  const block = (x, y, z) => house.getBlock([x, y, z]).state;
+  for (const [y, half] of [[1, "lower"], [2, "upper"]]) {
+    const door = block(4, y, 2);
+    assert.equal(door.getName().path, "spruce_door");
+    assert.deepEqual(door.getProperties(), {
+      facing: "north", half, hinge: "left", open: "false", powered: "false",
+    });
+  }
+  const start = [4, 1, 0];
+  const customer = [4, 1, 3];
+  const closed = reachability(house, { start, targets: [customer], openDoors: false });
+  assert.equal(closed.targets[0].reachable, false);
+  const aisles = [[2, 1, 4], [6, 1, 4]];
+  const chestSides = [[3, 1, 6], [5, 1, 6]];
+  const route = reachability(house, {
+    start, openDoors: true, targets: [customer, ...aisles, ...chestSides],
+  });
+  for (const target of route.targets) {
+    assert.equal(target.reachable, true, target.position.join(","));
+  }
+  for (const x of [3, 4, 5]) {
+    assert.equal(block(x, 1, 4).getName().path, "stripped_spruce_log");
+  }
+  assert.equal(block(4, 0, 4).getName().path, "lodestone");
+  assert.equal(block(4, 2, 6).getName().path, "air");
+  const chest = house.getBlock([4, 1, 6]);
+  assert.equal(chest.state.getName().path, "chest");
+  assert.equal(chest.nbt.getString("LootTable"), "waystation:chests/supplies");
+  const entities = root.getList("entities");
+  assert.equal(entities.length, 1);
+  const merchant = entities.getCompound(0);
+  assert.deepEqual(merchant.getList("pos").toSimplifiedJson(), [4.5, 1, 5.5]);
+  assert.equal(merchant.getCompound("nbt").getString("id"), "minecraft:villager");
 });
 
 test("plain recipes keep the existing block-only output", (t) => {

@@ -1,5 +1,8 @@
 # Inspect a method
 
+Choose the query that fits the question. Use `inspect_game_api` for classes, fields and method signatures.
+For several classes or a search across methods, see [local Java queries](#local-java-queries).
+
 `inspect_game_code` reads the mapped Minecraft and NeoForge classes for the selected build.
 The `bytecode` action uses the local JDK. It shows JVM instructions for one method name.
 For NeoForge Java text, use `search_source` or `read` instead.
@@ -136,3 +139,75 @@ The inspectors reuse successful version checks until the tool files change. Runt
 - A body with only `0: return` performs no work. A missing body has no instructions to inspect.
 
 For an example that distinguishes two similar methods, see [resident merchant](entities/trading.md#resident-merchant).
+
+## Local Java queries
+
+The development JDK includes `javap` and `jar`. Use the mapped JAR for class names and bytecode.
+Use the NeoForge sources JAR for Java text. For resources and translations, use `inspect_game_data`.
+
+If you already have `search` results, the numbered archive paths identify the JARs.
+`inspect_game_api` lists the mapped JAR. `inspect_game_code` lists the sources JAR.
+Use the archive path alone, without a `!` entry suffix.
+
+### Resolve paths from the workspace
+
+Run this Bash example from the prepared workspace root. It uses the current game binding and local JDK without downloading files.
+Run the commands you need in the same shell call. A blank archive path means the lookup found no unique match.
+Check `check_runtime` if a required file is missing.
+
+```bash
+{
+  IFS= read -r javap
+  IFS= read -r jar
+  IFS= read -r mapped
+  IFS= read -r sources
+} < <(node --input-type=module <<'JS'
+import { sep } from 'node:path'
+import { developmentPaths } from './.pi/lib/runtime-java.ts'
+import { launcherNeoFormHome } from './.pi/lib/launcher-game.ts'
+import { inspectGame } from './.pi/lib/inspect.ts'
+
+const { binding, launcherGame, gradleHome, javap, jar } = await developmentPaths(process.cwd())
+const neoFormHome = launcherNeoFormHome(launcherGame, gradleHome)
+const paths = { ...binding, gradleHome, neoFormHome }
+async function archive(scope, query) {
+  const { source } = await inspectGame(paths, { scope, action: 'search', query, limit: 1 })
+  return source.length === 1 ? source[0] : ''
+}
+const mapped = await archive('api', 'AbstractVillager.class')
+const sources = await archive('code', 'PlayerInteractEvent.java')
+for (const file of [javap, jar, mapped, sources]) console.log(file.split(sep).join('/'))
+JS
+)
+printf '%s\n' "$javap" "$jar" "$mapped" "$sources"
+```
+
+### Compare classes and filter bytecode
+
+`javap -p` lists declarations, including private members. Supply several fully qualified names to compare classes in one call.
+For nested classes, use single quotes to preserve `$`.
+
+```bash
+npc=net.minecraft.world.entity.npc
+"$javap" -classpath "$mapped" -p "$npc.AbstractVillager" "$npc.WanderingTrader"
+```
+
+`-p -c` includes bytecode for every method declared in the class. Omit the pipe for the full listing.
+For inherited methods such as `getOffers`, inspect the declaring class.
+
+```bash
+"$javap" -classpath "$mapped" -p -c net.minecraft.world.entity.npc.AbstractVillager |
+  rg -C 3 'getOffers\(|updateTrades'
+```
+
+### Find class paths and read source
+
+`jar tf` lists archive entries. `unzip -p` reads one source file without extracting it to disk.
+
+```bash
+"$jar" tf "$mapped" | rg 'npc/(AbstractVillager|WanderingTrader)\.class'
+unzip -p "$sources" net/neoforged/neoforge/event/entity/player/PlayerInteractEvent.java |
+  rg -C 3 'class RightClickBlock'
+```
+
+`rg` and `unzip` are optional. The inspectors support class lookup, method filters and source reads without either command.

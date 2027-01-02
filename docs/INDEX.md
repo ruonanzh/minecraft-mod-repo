@@ -5,6 +5,7 @@ The [workspace manifest](../mod-repo.json) pins the exact game, NeoForge and Jav
 [NeoForge API Wiki](api/INDEX.md) — Find events and other APIs by task. Compare when they run, what they change and their limits.
 Check Java signatures with [`inspect_game_api`](../.pi/extensions/inspect-game-api.ts).
 Read NeoForge source or inspect [method bytecode](method-bytecode.md) with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
+[Local Java queries](method-bytecode.md#local-java-queries) — Batch inspection with `javap`, bytecode filters with `rg`, class paths and NeoForge source.
 Use [`inspect_game_data`](../.pi/extensions/inspect-game-data.ts) for resources, translations and block properties.
 
 [NeoForge Documentation at 4c781b98](https://github.com/neoforged/Documentation/tree/4c781b98d92255a88afce8d311516d8e7a83a4db) · [License](wiki/neoforged/LICENSE)

@@ -71,6 +71,7 @@ For NeoForge events and API choices, compare the [API Wiki](../../../docs/api/IN
 Use `find_game_asset` for visual references.
 Signatures alone cannot establish behavior.
 To check what a method does, use `inspect_game_code` with `bytecode`.
+For bulk inspection or custom filtering, see [local Java queries](../../../docs/method-bytecode.md).
 
 Choose the implementation method from the request and available evidence.
 For existing projects, reread the current sources before editing.

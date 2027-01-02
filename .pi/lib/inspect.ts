@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
-import { join, dirname } from "node:path";
-import { runProcess } from "./proc.ts";
+import { join } from "node:path";
+import { javap } from "./inspect-javap.ts";
 type Paths = {
   minecraftVersion: string;
   loaderVersion: string;
@@ -20,6 +20,8 @@ export type Query = {
   member?: string;
   method?: string;
   parameterTypes?: string[];
+  contains?: string;
+  context?: number;
 };
 interface Result {
   page: string[];
@@ -33,6 +35,7 @@ interface Result {
   notFound?: boolean;
   declaredIn?: string;
   hasCode?: boolean;
+  matches?: number;
 }
 // javap -s supplies erased parameter types, even for generic or varargs methods.
 const primitives: Record<string, string> = {
@@ -129,6 +132,30 @@ export function paginate(rows: Iterable<string>, q: Query) {
     next: start + page.length < total ? start + page.length : null,
   };
 }
+// The declaration lookup is complete before filtering. A miss cannot select a superclass.
+export function methodPage(rows: string[], q: Query) {
+  if (q.contains === undefined) return paginate(rows, q);
+  const context = q.context ?? 3;
+  const selected: string[] = [];
+  let matches = 0;
+  let start = 0;
+  while (start < rows.length) {
+    let end = start + 1;
+    while (end < rows.length && !/^  \S/.test(rows[end])) end++;
+    const body = start + 2; // Skip the signature and Code: header.
+    let next = body;
+    for (let i = body; i < end; i++) {
+      if (!rows[i].includes(q.contains)) continue;
+      if (next === body) selected.push(rows[start]);
+      matches++;
+      // Print overlapping context only once, within this overload.
+      next = Math.max(next, i - context);
+      while (next < end && next <= i + context) selected.push(rows[next++]);
+    }
+    start = end;
+  }
+  return { ...paginate(selected, q), matches };
+}
 const actions = {
   api: ["search", "members"],
   code: ["search", "search_source", "read", "bytecode"],
@@ -154,6 +181,17 @@ export async function inspectGame(
       "INVALID_QUERY: Available actions: " + actions[scope]?.join(", ") + ".",
     );
   const method = q.method;
+  if (
+    (q.contains !== undefined || q.context !== undefined) &&
+    (action !== "bytecode" ||
+      typeof q.contains !== "string" ||
+      !q.contains.trim() ||
+      (q.context !== undefined &&
+        (!Number.isSafeInteger(q.context) || q.context < 0)))
+  )
+    throw Error(
+      "INVALID_QUERY: For bytecode, supply nonempty contains text and an optional nonnegative integer context.",
+    );
   if (
     q.parameterTypes !== undefined &&
     (action !== "bytecode" ||
@@ -250,29 +288,6 @@ async function readArchive(
   return result;
 }
 
-async function javap(
-  bin: string,
-  file: string,
-  type: string,
-  query: Query,
-  signal?: AbortSignal,
-) {
-  const flags = query.action === "bytecode" ? ["-c"] : [];
-  if (query.parameterTypes) flags.push("-s");
-  const proc = await runProcess(
-    bin,
-    ["-p", ...flags, "-classpath", file, type],
-    {
-      cwd: dirname(file),
-      signal,
-      timeoutMs: 15000,
-      stdoutLimit: 16 * 1024 * 1024,
-    },
-  );
-  if (proc.code !== 0) throw Error("JAVAP_FAILED: " + proc.stderr.slice(-1000));
-  return proc.stdout;
-}
-
 async function inspectMethod(
   paths: Paths,
   q: Query,
@@ -308,7 +323,7 @@ async function inspectMethod(
     if (rows.length)
       return {
         ...current,
-        ...paginate(rows, q),
+        ...methodPage(rows, q),
         declaredIn: className,
         hasCode,
       };

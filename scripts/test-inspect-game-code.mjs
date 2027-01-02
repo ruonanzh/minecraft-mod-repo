@@ -262,6 +262,66 @@ test("select one overload before paging, including arrays and erased Java types"
   assert.equal(read(["Map", "Outer$Part[]", "int[][]"], "set").length, 3);
   assert.deepEqual(read(["Map", "Outer$Part", "int[][]"], "set"), []);
 });
+test("bytecode finds literal lines before paging and keeps context in the matching overload", async () => {
+  const { methodCode, methodPage } = await import("../.pi/lib/inspect.ts");
+  const output = [
+    "class demo.Task extends demo.Base {",
+    "  void run();",
+    "    Code:",
+    "       0: aload_0",
+    "       1: invokevirtual #4 // Method a.B$Part.move:()V",
+    "       4: aload_0",
+    "       5: invokevirtual #4 // Method a.B$Part.move:()V",
+    "       8: return",
+    "  void run(int);",
+    "    Code:",
+    "       0: return",
+    "}",
+  ];
+  const { rows } = methodCode(output.join("\n"), "demo.Task", "run");
+  const read = (options) => methodPage(rows, {
+    scope: "code", action: "bytecode", query: "Task", method: "run", ...options,
+  });
+  assert.deepEqual(read({}).page, rows);
+  const contains = "B$Part.move:(";
+  const both = read({ contains });
+  assert.equal(both.matches, 2);
+  assert.deepEqual(both.page, [output[1], ...output.slice(3, 8)]);
+  assert.deepEqual(read({ contains, context: 1 }).page, both.page);
+  const first = read({ contains, context: 0, limit: 2 });
+  assert.deepEqual(first.page, [output[1], output[4]]);
+  assert.equal(first.next, 2);
+  assert.equal(first.total, 3);
+  const last = read({ contains, context: 0, offset: first.next });
+  assert.deepEqual(last.page, [output[6]]);
+  assert.equal(last.next, null);
+  assert.equal(read({ contains: "return", context: 0 }).matches, 2);
+  assert.deepEqual(read({ contains: "return", context: 0 }).page,
+    [output[1], output[7], output[8], output[10]]);
+  for (const text of ["void run", "MOVE", ".*"]) {
+    const miss = read({ contains: text });
+    assert.equal(miss.total, 0);
+    assert.equal(miss.matches, 0);
+    assert.equal(miss.next, null);
+  }
+});
+test("only bytecode accepts nonempty contains and optional context", async () => {
+  const query = { scope: "code", action: "bytecode", query: "Task", method: "run" };
+  for (const extra of [
+    { contains: "  " }, { contains: 1 }, { context: 2 },
+    { contains: "run", context: -1 }, { contains: "run", context: 0.5 },
+    { scope: "api", action: "members", method: undefined, contains: "x" },
+    { action: "search_source", method: undefined, contains: "x" },
+  ]) {
+    await assert.rejects(
+      inspectGame(
+        { launcherRoot: tmpdir(), minecraftVersion: "1.21.1", loaderVersion: "21.1.268" },
+        { ...query, ...extra },
+      ),
+      /INVALID_QUERY.*contains/,
+    );
+  }
+});
 test("each inspector advertises only its own operations and parameters", async () => {
   const { importTestExtension } = await import("./extension-test-stubs.mjs");
   for (const [scope, actions] of Object.entries({
@@ -283,6 +343,15 @@ test("each inspector advertises only its own operations and parameters", async (
     assert.equal("member" in params, scope === "api");
     assert.equal("method" in params, scope === "code");
     assert.equal("parameterTypes" in params, scope === "code");
+    assert.equal("contains" in params, scope === "code");
+    assert.equal("context" in params, scope === "code");
+    const limit = params.limit.inner;
+    assert.ok(limit.description.includes(String(limit.maximum)));
+    if (scope !== "data") {
+      const help = tools[0].promptGuidelines.join(" ");
+      assert.match(help, /\bstore\b/);
+      assert.match(help, /\bload\b/);
+    }
     assert.equal("locale" in params, scope === "data");
     assert.equal("queries" in params, scope === "data");
   }

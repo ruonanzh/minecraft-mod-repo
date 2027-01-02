@@ -18,6 +18,7 @@ export default function (pi: ExtensionAPI) {
       "For inspect_game_api, search takes a class name or path fragment.",
       "For inspect_game_api, members accepts a simple or fully qualified class name. Use $ for nested classes. Filter field and method names with member.",
       "In Code Mode, use text(result.message) for inspect_game_api. Use result.next as offset for the next page when it is not null.",
+      "In Code Mode, use store and load to reuse small inspect_game_api results across calls.",
     ],
     parameters: Type.Object({
       action: Type.Union([Type.Literal("search"), Type.Literal("members")]),

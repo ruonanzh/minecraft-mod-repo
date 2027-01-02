@@ -21,7 +21,28 @@ It includes overloads from that class. It does not resolve interface defaults or
 For interfaces, query the interface directly. For an abstract method, check a concrete class.
 
 Use `<init>` for constructors or `<clinit>` for the static initializer of the named class.
-The default page contains up to 40 lines.
+The default page contains up to 40 rows. Set `limit` to request up to 100 rows.
+
+## Find a call inside a method
+
+Use `contains` to search the selected method bodies for literal, case-sensitive text before paging.
+For example, find the call to `updateTrades` inside `AbstractVillager.getOffers`.
+
+`inspect_game_code`
+
+```js
+const result = await tools.inspect_game_code({
+  action: 'bytecode', query: 'AbstractVillager', method: 'getOffers',
+  contains: 'updateTrades', context: 2
+})
+text(result.message)
+```
+
+Each match includes up to three lines on either side by default.
+Set `context` to zero for matching lines and their signatures.
+Overlapping ranges share lines. Context stays inside each overload.
+The match count excludes signatures and surrounding lines. The page total includes them.
+A zero count means the selected bodies contain no matching text.
 
 ## Select an overload
 
@@ -63,6 +84,32 @@ With a filter, the lookup checks mapped superclasses for the first matching sign
 Both tools return `status`, `message`, `total` and `next` in Code Mode.
 `total` counts rows. A `null` value for `next` means there are no more pages.
 For a matching method, `declaredIn` identifies the declaring class.
+
+## Reuse a result in Code Mode
+
+Keep a small result for a later call in the same session.
+
+`inspect_game_api`
+
+```js
+const result = await tools.inspect_game_api({
+  action: 'members', query: 'MerchantOffer', member: 'cost'
+})
+store('offerCosts', result)
+text(result.message)
+```
+
+In a later call, select lines from that page without reading the class again.
+
+```js
+const saved = load('offerCosts')
+if (saved) text(saved.message.split('\n').filter(line => line.includes('getCost')))
+```
+
+The same pattern works with `inspect_game_code`. Refresh stored results if the build or query changes.
+The inspectors also keep recent class output in memory. Signatures and bytecode use separate entries.
+Changing the JAR or the JDK path triggers a fresh class read.
+The inspectors reuse successful version checks until the tool files change. Runtime checks still test the tools directly.
 
 ## Read the instructions
 

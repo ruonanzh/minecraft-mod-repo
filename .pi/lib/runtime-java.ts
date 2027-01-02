@@ -91,11 +91,19 @@ export async function probeTools(
   development: boolean,
   install: boolean,
   signal?: AbortSignal,
+  probes?: Map<string, string>,
 ) {
   const options = { cwd: tools.javaHome, timeoutMs: 15000, signal };
   for (const exe of development
     ? [tools.java, tools.javac, tools.jar, tools.javap]
     : [tools.java]) {
+    signal?.throwIfAborted();
+    let stamp: string | undefined;
+    if (probes && !install) {
+      const s = fs.statSync(exe, { bigint: true });
+      stamp = [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join("/");
+      if (probes.get(exe) === stamp) continue;
+    }
     const r = await runProcess(
       exe,
       [
@@ -105,6 +113,7 @@ export async function probeTools(
       options,
     );
     assert(!r.code && javaVersion.test(r.stdout + r.stderr));
+    if (stamp) probes?.set(exe, stamp);
   }
   if (!development || !install) return;
   const cwd = fs.mkdtempSync(join(tmpdir(), "mc-jdk-"));
@@ -237,6 +246,7 @@ export async function resolveJava(
   install: boolean,
   signal?: AbortSignal,
   report?: RuntimeReport,
+  probes?: Map<string, string>,
 ) {
   signal?.throwIfAborted();
   const { bootstrap } = layout();
@@ -264,7 +274,7 @@ export async function resolveJava(
             ? [tools.java, tools.javac, tools.jar, tools.javap]
             : [tools.java])
             safe(tool);
-        await probeTools(tools, development, install, signal);
+        await probeTools(tools, development, install, signal, probes);
         report?.record(development ? jdkLabel : `Java ${targets.sdkMajor}`, source);
         return tools;
       } catch {

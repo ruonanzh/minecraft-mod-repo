@@ -20,10 +20,13 @@ export const paging = {
     Type.Integer({
       minimum: 1,
       maximum: 100,
-      description: "Maximum rows. Default 40.",
+      description: "Rows per page. Default 40. Maximum 100.",
     }),
   ),
 };
+
+// Inspection only. Runtime checks still run every JDK version probe.
+const probes = new Map<string, string>();
 
 export async function inspectLocal(
   cwd: string,
@@ -41,7 +44,9 @@ export async function inspectLocal(
   const bytecode = q.action === "bytecode";
   if (q.action === "members" || bytecode) {
     try {
-      javap = (await resolveJava(launcherRoot, true, false, signal)).javap;
+      javap = (
+        await resolveJava(launcherRoot, true, false, signal, undefined, probes)
+      ).javap;
     } catch (e) {
       if (!(e instanceof Error && e.message === "JAVA_21_MISSING")) throw e;
     }
@@ -97,6 +102,7 @@ export async function inspectLocal(
     ...(r.ambiguous ? ["Multiple classes match " + q.query + "."] : []),
     ...(q.action === "members" ? ["Signatures only. No method bodies."] : []),
     ...(r.declaredIn ? ["Bytecode | Declared in " + r.declaredIn] : []),
+    ...(r.matches !== undefined ? ["Matching lines: " + r.matches] : []),
     ...(absent
       ? [
           "No matching method " +

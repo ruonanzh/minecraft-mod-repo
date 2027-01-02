@@ -3,6 +3,7 @@ import test from "node:test";
 import { decodePng, encodePng } from "../.pi/lib/png.ts";
 import { renderMotion, samplePose } from "../.pi/lib/entity-motion.ts";
 import { poseBounds } from "../tools/entity-model/pose.ts";
+import * as poses from "../tools/entity-model/pose.ts";
 
 const texture = encodePng({
   width: 32,
@@ -79,6 +80,104 @@ function close(actual, expected, epsilon = 1e-5) {
     ),
   );
 }
+
+test("attachments inherit empty parents, local XYZ and the ground origin without changing the source", () => {
+  const bones = [
+    {
+      name: "root",
+      path: "/",
+      parent: null,
+      pivot: [2, 3, 1],
+      rotation: [0, 0, 90],
+      cubes: 0,
+    },
+    {
+      name: "mount",
+      path: "/mount",
+      parent: "/",
+      pivot: [2, 0, 0],
+      rotation: [90, 0, 0],
+      cubes: 0,
+    },
+    {
+      name: "tip",
+      path: "/mount/tip",
+      parent: "/mount",
+      pivot: [0, 0, 0],
+      rotation: [0, 0, 0],
+      cubes: 1,
+    },
+  ];
+  const accessory = {
+    ...model,
+    bones: [
+      {
+        name: "gem",
+        pivot: [0, 24, 0],
+        rotation: [0, 0, 0],
+        cubes: [{ ...cube, from: [1, -1, 0] }],
+      },
+    ],
+  };
+  const original = samplePose(accessory);
+  const parent = poses.attachmentPose(bones, {
+    attachTo: "/mount/tip",
+    offset: [0, 0, 1],
+    rotation: [0, 90, 0],
+    scale: 0.5,
+  });
+  const [[path, , vertices]] = samplePose(accessory, undefined, 0, parent);
+  assert.equal(path, "/attachment/gem");
+  // The third corner of the top quad is the minimum XYZ corner.
+  close(vertices[2].slice(0, 3), [2.5, 5, 0.5]);
+  close(vertices[0].slice(5), [0, 0, -1]);
+  close(vertices[0].slice(3, 5), original[0][2][0].slice(3, 5));
+  assert.deepEqual(samplePose(accessory), original);
+  const root = poses.attachmentPose(bones, { attachTo: "/" });
+  close(
+    samplePose(accessory, undefined, 0, root)[0][2][2].slice(0, 3),
+    [3, 4, 1],
+  );
+});
+
+test("the vanilla skin occludes a hidden attachment but leaves an exposed part visible", () => {
+  const base = {
+    ...model,
+    texture: encodePng({
+      width: 1,
+      height: 1,
+      rgba: Buffer.from([0, 220, 0, 255]),
+    }),
+    bones: [
+      {
+        name: "head",
+        pivot: [0, 24, 0],
+        rotation: [0, 0, 0],
+        cubes: [{ ...cube, from: [-3, -3, -3], size: [6, 6, 6] }],
+      },
+    ],
+  };
+  const host = {
+    layer: "test#main",
+    texture: "test",
+    bytes: base.texture,
+    cubes: samplePose(base),
+    bones: [{ ...base.bones[0], cubes: 1, path: "/head", parent: null }],
+    attachTo: "/head",
+  };
+  const charm = {
+    ...model,
+    bones: [{ ...base.bones[0], cubes: [{ ...cube, size: [2, 2, 2] }] }],
+  };
+  const view = { view: "front" };
+  const render = (z) =>
+    renderMotion(charm, view, undefined, { ...host, offset: [0, 0, z] }).png;
+  assert.deepEqual(render(0), renderMotion(base, view).png);
+  const visible = decodePng(render(-4));
+  const center = 4 * (384 * visible.width + 384);
+  assert.ok(visible.rgba[center] > 200);
+  assert.ok(visible.rgba[center + 4 * 200 + 1] > 150);
+});
 
 test("native box UVs, relative pivots, offsets and loop agree with the model layer", () => {
   const [[path, index, vertices]] = samplePose(model);

@@ -1,6 +1,6 @@
 import type { Clip, Cube, Model, Track, Vec } from "./model-source.ts";
 import { boxUV } from "./box-uv.ts";
-import type { EntityLayers } from "../../.pi/lib/entity-layers.ts";
+import type { EntityBone, EntityLayers } from "../../.pi/lib/entity-layers.ts";
 export { readModel } from "./model-source.ts";
 
 type Layer = EntityLayers[string];
@@ -33,7 +33,7 @@ function sample({ keyframes: keys }: Track, time: number): Vec {
 }
 
 function pose(
-  bone: Model["bones"][number],
+  bone: Pick<EntityBone, "name" | "pivot" | "rotation">,
   parent: Pose | undefined,
   tracks: Track[],
   time: number,
@@ -131,14 +131,69 @@ function vertices(
   return result;
 }
 
-export function samplePose(model: Shape, clip?: Clip, seconds = 0): Layer {
+export type Mount = {
+  attachTo: string;
+  offset?: number[];
+  rotation?: number[];
+  scale?: number;
+};
+
+// The client returns baked host vertices. Only the attachment needs the
+// transform of the selected bone and its parents, including empty joints.
+export function attachmentPose(bones: EntityBone[], mount: Mount): Pose {
+  const byPath = new Map(bones.map((b) => [b.path, b]));
+  function world(path: string): Pose {
+    const bone = byPath.get(path);
+    if (!bone)
+      throw Error(
+        "MODEL_BONE: Unknown bone " +
+          JSON.stringify(path) +
+          ". Use a path from entity_model. Available: " +
+          bones
+            .slice(0, 16)
+            .map((b) => b.path)
+            .join(", "),
+      );
+    return pose(bone, bone.parent ? world(bone.parent) : undefined, [], 0);
+  }
+  function xyz(key: "offset" | "rotation"): Vec {
+    const v = mount[key] ?? [0, 0, 0];
+    if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite))
+      throw Error(
+        "MODEL_ATTACHMENT: Supply three finite XYZ numbers for " + key + ".",
+      );
+    return [v[0], v[1], v[2]];
+  }
+  const scale = mount.scale ?? 1;
+  if (!Number.isFinite(scale) || scale <= 0)
+    throw Error("MODEL_ATTACHMENT: Supply a positive scale.");
+  const frame = pose(
+    { name: "attachment", pivot: xyz("offset"), rotation: xyz("rotation") },
+    world(mount.attachTo),
+    [],
+    0,
+  );
+  return {
+    path: "/attachment",
+    // The Blockbench origin is (0,24,0) after conversion to ModelPart space.
+    transform: ([x, y, z]) =>
+      frame.transform([x * scale, (y - 24) * scale, z * scale]),
+  };
+}
+
+export function samplePose(
+  model: Shape,
+  clip?: Clip,
+  seconds = 0,
+  parent?: Pose,
+): Layer {
   const time = clip?.loop ? seconds % clip.length : seconds;
   const parts = new Map<string, Pose>();
   const cubes: Layer = [];
   for (const bone of model.bones) {
     const part = pose(
       bone,
-      bone.parent ? parts.get(bone.parent) : undefined,
+      bone.parent ? parts.get(bone.parent) : parent,
       clip?.animations ?? [],
       time,
     );
@@ -182,10 +237,10 @@ export type Texture = {
   crop?: { x: number; y: number; width: number; height: number };
 };
 
-export function entityMesh(
-  cubes: Layer,
-  source: Texture | ((part: number, face: number) => Texture),
-) {
+export type Surface =
+  Texture | Texture[] | ((part: number, face: number) => Texture);
+
+export function entityMesh(cubes: Layer, source: Surface) {
   const quads = [];
   const positions = [],
     uvs = [];
@@ -199,7 +254,11 @@ export function entityMesh(
         Math.abs(nx) * 0.18 -
         Math.max(0, nz) * 0.07;
       const flat = typeof source === "function";
-      const tex = flat ? source(elementIndex, j / 4) : source;
+      const tex = flat
+        ? source(elementIndex, j / 4)
+        : Array.isArray(source)
+          ? source[elementIndex]
+          : source;
       quads.push({
         tex,
         elementIndex,

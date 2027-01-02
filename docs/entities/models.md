@@ -26,6 +26,35 @@ The layer describes the initial pose. Check the model and renderer classes for m
 For an attachment, follow the parent transforms at render time. A static copy of the starting angles cannot follow movement.
 The query reads the local client and mappings. A missing default skin still allows the tool to return bones.
 
+### Vanilla attachments
+
+Use the full path from `result.bones` to place a separate model on a vanilla bone.
+For example, preview a small accessory on a cat's head. Replace the path with your editable model.
+
+`preview_model`
+
+```json
+{
+  "input": "art/charm.bbmodel",
+  "entity": "minecraft:cat#main",
+  "attachTo": "/head",
+  "offset": [0, -3, 0],
+  "view": "left"
+}
+```
+
+The attachment keeps its embedded texture. The host uses its default skin or the vanilla resource key in `texture`.
+Use `focus: "attachment"` for a close view of the joint. Omit `focus` to judge the size against the entire body.
+
+The model origin in Blockbench corresponds to `[0, 24, 0]` in Java model coordinates.
+The preview places this origin at the bone pivot plus the local `offset` in model units. Positive Y points down.
+The host bone inherits the initial transforms of its parents. The attachment uses its own local `rotation` in XYZ degrees and uniform `scale`.
+These settings affect only the preview. For a matching Java render layer, apply the parent transforms and local offset first.
+Then apply the rotation in Z, Y, X order, the scale and the origin correction. Divide model translations by 16 for the pose stack.
+
+The vanilla body stays in its default pose. Animation times and `compare` apply to the attachment.
+The preview cannot predict the host's movement, equipment layers or changes made by a game renderer.
+
 ## Editable geometry
 
 An editable source can live at `your_mods/<mod_directory_name>/art/<name>.bbmodel`.

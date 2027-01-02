@@ -1,5 +1,11 @@
 import type { Clip, Model } from "../../tools/entity-model/bbmodel.ts";
-import { samplePose } from "../../tools/entity-model/pose.ts";
+import {
+  attachmentPose,
+  samplePose,
+  type Mount,
+  type Surface,
+} from "../../tools/entity-model/pose.ts";
+import type { EntityBone } from "./entity-layers.ts";
 import type { EntityLayers } from "./entity-layers.ts";
 import { entityPixels } from "./entity-geometry.ts";
 import { staticTexture, views } from "./model-preview.ts";
@@ -8,6 +14,14 @@ import { previewUnit } from "./art-views.ts";
 
 type Layer = EntityLayers[string];
 export { samplePose };
+
+export type Attachment = Mount & {
+  layer: string;
+  bones: EntityBone[];
+  cubes: Layer;
+  texture: string;
+  bytes: Buffer;
+};
 
 type Options = {
   animation?: string;
@@ -52,7 +66,7 @@ function chooseClip(model: Model, { animation, time, frames }: Options) {
 }
 
 function strip(
-  groups: { poses: Layer[]; texture: ReturnType<typeof staticTexture> }[],
+  groups: { poses: Layer[]; texture: Surface }[],
   view: (typeof views)[number],
   focus?: string,
 ) {
@@ -95,6 +109,7 @@ export function renderMotion(
   model: Model,
   opts: Options = {},
   compare?: Model,
+  host?: Attachment,
 ) {
   const clip = chooseClip(model, opts);
   const { frames, focus } = opts;
@@ -109,10 +124,23 @@ export function renderMotion(
           (_, i) => (clip.length * i) / (clip.loop ? frames : frames - 1),
         )
       : [opts.time ?? 0];
-  const group = (source: Model, animation?: Clip) => ({
-    texture: staticTexture(source.texture),
-    poses: times.map((time) => samplePose(source, animation, time)),
-  });
+  const parent = host && attachmentPose(host.bones, host);
+  const skin = host && staticTexture(host.bytes);
+  const group = (source: Model, animation?: Clip) => {
+    const texture = staticTexture(source.texture);
+    const poses = times.map((time) => {
+      const draft = samplePose(source, animation, time, parent);
+      return host ? host.cubes.concat(draft) : draft;
+    });
+    // A shared depth buffer keeps hidden surfaces hidden at the join.
+    return {
+      poses,
+      texture:
+        host && skin
+          ? poses[0].map((_, i) => (i < host.cubes.length ? skin : texture))
+          : texture,
+    };
+  };
   const current = group(model, clip);
   const groups = [current];
   if (compare)

@@ -136,6 +136,32 @@ function boneSummary(bones: EntityBone[]) {
   ].join("\n");
 }
 
+export function entitySkin(
+  catalog: ReturnType<typeof vanillaAssets>,
+  layer: string,
+  bones: EntityBone[],
+  texture?: string,
+) {
+  const selected = texture ? assetKey(texture) : catalog.layerTexture(layer);
+  if (!selected)
+    return {
+      layer,
+      bones,
+      ...unavailable(
+        "No default texture for " + layer + ".\n" + boneSummary(bones),
+        "Supply texture with a vanilla texture key to set the UV dimensions.",
+      ),
+    };
+  const { width, height } = catalog.info(selected);
+  return {
+    status: "PASS" as const,
+    selected,
+    width,
+    height,
+    bytes: catalog.bytes(selected),
+  };
+}
+
 export async function inspectEntityModel(
   workspace: string,
   catalog: ReturnType<typeof vanillaAssets>,
@@ -149,20 +175,17 @@ export async function inspectEntityModel(
   if (model.status !== "PASS")
     return { details: { status: model.status, message: model.message } };
   const { layer, cubes, bones = [] } = model;
-  const selected = texture ? assetKey(texture) : catalog.layerTexture(layer);
-  if (!selected)
-    return {
-      details: {
-        layer,
-        bones,
-        ...unavailable(
-          "No default texture for " + layer + ".\n" + boneSummary(bones),
-          "Supply texture with a vanilla texture key to set the UV dimensions.",
-        ),
-      },
+  const skin = entitySkin(catalog, layer, bones, texture);
+  if (skin.status !== "PASS") {
+    const details = {
+      layer,
+      bones,
+      status: skin.status,
+      message: skin.message,
     };
-  const { width, height } = catalog.info(selected);
-  const bytes = catalog.bytes(selected);
+    return { details };
+  }
+  const { selected, width, height, bytes } = skin;
   const source = decodePng(bytes);
   const parts = withFaceAlpha(entityParts(cubes, width, height), source);
   const lines = [

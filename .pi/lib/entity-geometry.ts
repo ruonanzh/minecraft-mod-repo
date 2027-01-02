@@ -2,7 +2,7 @@ import * as renderer from "../../vendor/minecraft-model/render.js";
 import {
   entityMesh,
   poseBounds,
-  type Texture,
+  type Surface,
 } from "../../tools/entity-model/pose.ts";
 import { previewUnit } from "./art-views.ts";
 import type { EntityLayers } from "./entity-layers.ts";
@@ -103,7 +103,7 @@ export function renderEntityModel(
 
 export function entityPixels(
   cubes: Layer,
-  source: Texture | ((part: number, face: number) => Texture),
+  source: Surface,
   view: renderer.ModelView = "four",
   focus?: string,
   sequence?: Layer[],

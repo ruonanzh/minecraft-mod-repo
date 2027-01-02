@@ -14,6 +14,8 @@ inheritSkills: false
 
 Prefer existing models, bones and animations when they fit the request.
 For vanilla attachments, inspect the parent bones with `find_game_asset` and `entity_model`.
+Use `preview_model` with `entity` and `attachTo` to see the attachment on the [vanilla model](../../docs/entities/models.md#vanilla-attachments).
+Check the fit and proportions in the default pose.
 A new mob can use a familiar body and a new skin.
 Choose how to draw, model and preview the result.
 

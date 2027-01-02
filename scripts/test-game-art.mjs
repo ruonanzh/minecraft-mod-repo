@@ -931,6 +931,93 @@ test("entity_model shows pixel UVs, shared parts and a four-view preview without
   assert.equal(bad.structuredContent.image, undefined);
 });
 
+test("preview_model places a textured draft on a vanilla bone and preserves the model and image contract", async (t) => {
+  const { ctx, mod } = await entityTextures(t);
+  const ext = await importTestExtension("../.pi/extensions/preview-model.ts");
+  let tool;
+  ext.default({ registerTool: (t) => (tool = t) });
+  const input = "art/charm.bbmodel";
+  const draft = fs.readFileSync(
+    new URL("../reference/pond_duck/art/duck.bbmodel", import.meta.url),
+  );
+  put(join(mod, input), draft);
+  const run = (p) =>
+    tool.execute("test", { input, ...p }, undefined, undefined, ctx);
+  const opts = {
+    entity: "wolf",
+    attachTo: "/mount",
+    offset: [3, 1, 0],
+    scale: 0.2,
+    view: "front",
+  };
+  const combined = await run({ ...opts, out: ".preview/combined.png" });
+  for (const key of ["attachTo", "offset", "rotation", "scale", "texture"])
+    assert.equal(tool.parameters[key]?.kind, "Optional");
+  const { message, image } = combined.structuredContent;
+  assert.match(
+    message,
+    /Attachment: minecraft:wolf#main.*bone=\/mount.*vanilla default pose/,
+  );
+  assert.match(message, /Chat: .*charm\.bbmodel/);
+  assert.equal(combined.content[1].data, image.data);
+  assert.equal(
+    fs.readFileSync(join(mod, ".preview/combined.png")).toString("base64"),
+    image.data,
+  );
+  const { width, rgba } = decodePng(Buffer.from(image.data, "base64"));
+  assert.equal(width, 768);
+  const red = (buf) =>
+    buf.some(
+      (r, i) => i % 4 === 0 && r > 190 && buf[i + 1] < 10 && buf[i + 2] < 10,
+    );
+  assert.ok(red(rgba), "vanilla red texture missing");
+  const plain = await run({ view: "front" });
+  assert.notEqual(plain.structuredContent.image.data, image.data);
+  const zoom = await run({
+    ...opts,
+    focus: "attachment",
+    rotation: [0, 90, 0],
+  });
+  assert.notEqual(zoom.structuredContent.image.data, image.data);
+  const pair = await run({
+    ...opts,
+    animation: "walk",
+    frames: 2,
+    compare: input,
+  });
+  const strip = decodePng(
+    Buffer.from(pair.structuredContent.image.data, "base64"),
+  );
+  assert.equal(strip.width, 768);
+  assert.equal(strip.height, 768);
+  const noSkin = await run({ ...opts, entity: "panels" });
+  assert.match(
+    noSkin.structuredContent.message,
+    /PARTIAL.*No default texture[\s\S]*NEXT:/,
+  );
+  assert.ok(
+    (await run({ ...opts, entity: "panels", texture: "entity/wolf/wolf" }))
+      .structuredContent.image,
+  );
+  await assert.rejects(
+    run({ ...opts, input: "../other/a.bbmodel" }),
+    /MODEL_PATH/,
+  );
+  await assert.rejects(run({ ...opts, input: "a.png" }), /MODEL_INPUT/);
+  await assert.rejects(run({ attachTo: "/mount" }), /MODEL_INPUT/);
+  await assert.rejects(
+    run({ ...opts, attachTo: "/missing" }),
+    /MODEL_.*\/mount/,
+  );
+  for (const bad of [
+    { rotation: [1, 2] },
+    { offset: [0, 0, NaN] },
+    { scale: 0 },
+  ])
+    await assert.rejects(run({ ...opts, ...bad }), /MODEL_/);
+  assert.deepEqual(fs.readFileSync(join(mod, input)), draft);
+});
+
 test("preview_model and entity cards reuse a PNG without allowing writes outside the project", async (t) => {
   const { ctx, cwd, mod } = await entityTextures(t);
   const use = async (name) => {

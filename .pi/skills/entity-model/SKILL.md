@@ -9,6 +9,8 @@ Briefly describe the requested appearance and movement to `entity-artist`. Inclu
 Keep the skin, model and motion with the same artist. Let the artist choose how to make and preview them.
 Prefer existing models, bones and animations when they fit the request.
 For vanilla attachments, inspect the parent bones with `find_game_asset` and `entity_model`.
+Use `preview_model` with `entity` and `attachTo` to see the attachment on the [vanilla model](../../../docs/entities/models.md#vanilla-attachments).
+Check the fit and proportions in the default pose.
 For skin changes on an existing body, see [entity textures](../entity-texture/SKILL.md).
 
 For custom parts or actions, see [models and animations](../../../docs/entities/models.md).

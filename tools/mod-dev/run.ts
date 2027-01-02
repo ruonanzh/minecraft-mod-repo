@@ -35,11 +35,13 @@ try {
     "FAIL: " +
       msg +
       "\nNEXT: " +
-      (/MDK_OR_GRADLE_MISSING|JAVA_21_MISSING|BUILD_MISSING|PLAY_MISSING|MODLENS_MISSING|INVALID_PLAY/.test(
-        msg,
-      )
-        ? "Run check_runtime without arguments."
-        : "Check the reported issue and retry."),
+      (msg.startsWith("WORLD_OPEN_FAILED")
+        ? "Check the current run's client.log for the world loading error."
+        : /MDK_OR_GRADLE_MISSING|JAVA_21_MISSING|BUILD_MISSING|PLAY_MISSING|MODLENS_MISSING|INVALID_PLAY/.test(
+              msg,
+            )
+          ? "Run check_runtime without arguments."
+          : "Check the reported issue and retry."),
   );
   process.exitCode = 1;
 }

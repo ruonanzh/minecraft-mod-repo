@@ -203,6 +203,8 @@ public final class WorldCheck {
         long seed=plan.seed()==null?314159L:Long.parseLong(plan.seed());
         mc.createWorldOpenFlows().createFreshLevel(worldId,settings,new WorldOptions(seed,plan.generateStructures(),false),
              registries->registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(preset).createWorldDimensions(),title);
+        // WorldOpenFlows restores this exact fallback screen if it cannot start the world.
+        require(mc.screen!=title,"WORLD_OPEN_FAILED");
     }
 
     // Only the isolated fixture is built directly. The test target must begin as air.

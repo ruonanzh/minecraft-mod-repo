@@ -16,4 +16,5 @@ export function runProbe(
   compileMs: number;
   clientRun?: string;
   clientReused?: boolean;
+  archiveError?: string;
 }>;

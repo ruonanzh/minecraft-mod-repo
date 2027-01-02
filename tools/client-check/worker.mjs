@@ -9,6 +9,7 @@ import { safePath } from "../../.pi/lib/client-check-evidence.ts";
 import { direct } from "./direct.mjs";
 import { withModLens } from "./modlens.mjs";
 import { serve } from "./session.mjs";
+import { archiveRound } from "./round.ts";
 
 const [{ paths, index, parent, key, offline }] = await once(process, "message");
 const temp = fs.mkdtempSync(join(dirname(paths.buildRoot), "t-"));
@@ -149,9 +150,6 @@ async function run(id, cancel) {
     if (report.runId !== id || report.world !== "Check-" + id.slice(-8))
       throw Error("STALE_REPORT");
     if (report.retired) server.close();
-    const save = join("saves", report.world);
-    if (fs.existsSync(join(game, save)))
-      fs.renameSync(join(game, save), join(folder, save));
     const log = fs.readFileSync(logFile()).subarray(offset).toString();
     // Keep startup resource warnings, but never reuse another world's observations.
     if (!clientReused) {
@@ -163,9 +161,8 @@ async function run(id, cancel) {
       header = startup.join("\n");
     }
     const snapshot = clientReused ? header + "\n" + log : log;
-    fs.mkdirSync(join(folder, "logs"));
-    fs.writeFileSync(join(folder, "logs/latest.log"), snapshot, { flag: "wx" });
-    return { code: 0, clientRun, clientReused, compileMs };
+    const archiveError = archiveRound(game, folder, report.world, snapshot);
+    return { code: 0, clientRun, clientReused, compileMs, archiveError };
   } finally {
     signal.removeEventListener("abort", abort);
   }

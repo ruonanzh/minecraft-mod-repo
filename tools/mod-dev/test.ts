@@ -18,6 +18,7 @@ import {
   summarize,
 } from "../../.pi/lib/test-evidence.ts";
 import { measurePixels } from "../client-check/world-check/verify.mjs";
+import { publicLogLine } from "../client-check/round.ts";
 
 export async function runTest(
   cwd: string,
@@ -174,6 +175,7 @@ export async function runTest(
         compileMs,
         clientRun,
         clientReused,
+        archiveError,
       } = await runProbe({ ...paths, build }, plan.id, folder, signal, offline);
       Object.assign(context, {
         helperSha256,
@@ -181,6 +183,7 @@ export async function runTest(
         compileMs,
         clientRun,
         clientReused,
+        archiveError,
       });
       context.exit = code;
       context.ms = Date.now() - start;
@@ -188,12 +191,7 @@ export async function runTest(
         "client.log",
         (stdout + "\n" + stderr)
           .split(/\r?\n/)
-          .filter(
-            (s) =>
-              !/token|uuid|user ?name|xuid|user properties|session id|clientid|args \[|access key/i.test(
-                s,
-              ),
-          )
+          .filter(publicLogLine)
           .join("\n"),
       );
       assert.equal(code, 0, "CLIENT_PROCESS_FAILED");

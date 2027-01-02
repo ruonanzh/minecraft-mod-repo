@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { readRuntimeTargets } from "../../../.pi/lib/runtime-pins.ts";
+import { failureReason } from "../round.ts";
 
 export function verify(folder, input, context, io = fs.readFileSync) {
   const read = (file, enc = "utf8") => io(path.join(folder, file), enc);
@@ -14,7 +15,7 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   for (const key of ["control", "runId", "sha256"])
     assert.equal(context[key], input[key]);
   assert.equal(report.runId, input.runId, "STALE_REPORT");
-  if (input.hidden) {
+  if (input.hidden && report.status !== "FAIL") {
     assert.equal(report.hidden, true, "NO_HIDDEN_SESSION");
     assert(Array.isArray(report.inputs), "NO_INPUT_RECORD");
     const commands = new Set();
@@ -40,11 +41,14 @@ export function verify(folder, input, context, io = fs.readFileSync) {
     ),
     "MISSING_LOG",
   );
-  if (report.status !== "PASS")
+  if (report.status !== "PASS" || context.archiveError)
     return {
       ...context,
       status: "FAIL",
-      reason: report.reason || "PROBE_FAILED",
+      reason: [
+        report.status !== "PASS" && failureReason(report, log),
+        context.archiveError,
+      ].filter(Boolean).join("\n"),
     };
   assert(!/\/(FATAL|ERROR)\]/.test(log), "CLIENT_ERROR");
   // A missing texture warning can list the affected sprites on continuation lines.

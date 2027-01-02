@@ -4,6 +4,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { runProcess } from "../../../.pi/lib/proc.ts";
 import { readRuntimeTargets } from "../../../.pi/lib/runtime-pins.ts";
+import { failureReason } from "../round.ts";
 
 // Re-read the saved PNGs in a separate JDK process after Minecraft closes.
 export async function measurePixels(folder, java, signal) {
@@ -59,7 +60,7 @@ export function verify(folder, input, context, io = fs.readFileSync) {
   if (report.status !== "PASS")
     return {
       ...base,
-      reason: report.reason || "PROBE_FAILED",
+      reason: failureReason(report, log),
       phase: report.phase,
     };
   assert.equal(report.entered, true, "WORLD_NOT_ENTERED");

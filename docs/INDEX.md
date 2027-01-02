@@ -1,7 +1,8 @@
 # Minecraft Java Edition mod references
 
-The 63 API pages cover Minecraft Java Edition 1.21–1.21.1.
+The 63 developer guides cover Minecraft Java Edition 1.21–1.21.1.
 The [workspace manifest](../mod-repo.json) pins the exact game, NeoForge and Java versions.
+[NeoForge API Wiki](api/INDEX.md) — Find events and other APIs by task. Compare when they run, what they change and their limits.
 Check Java signatures with [`inspect_game_api`](../.pi/extensions/inspect-game-api.ts).
 Read NeoForge source or inspect [method bytecode](method-bytecode.md) with [`inspect_game_code`](../.pi/extensions/inspect-game-code.ts).
 Use [`inspect_game_data`](../.pi/extensions/inspect-game-data.ts) for resources, translations and block properties.

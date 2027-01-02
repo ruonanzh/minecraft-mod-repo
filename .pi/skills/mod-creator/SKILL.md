@@ -67,6 +67,7 @@ For mob behavior and pets, see the [entity guides](../../../docs/entities/behavi
 For NPCs, see [interactions and rewards](../../../docs/entities/npc.md), [trading](../../../docs/entities/trading.md) and the [waystation merchant example](../../../docs/entities/trading.md#waystation-merchant).
 For custom offers and restocking, see the [resident merchant example](../../../docs/entities/trading.md#resident-merchant).
 Use `inspect_game_api` for Java signatures, `inspect_game_code` for source and method bytecode and `inspect_game_data` for game data.
+For NeoForge events and API choices, compare the [API Wiki](../../../docs/api/INDEX.md) entries and their original Javadoc.
 Use `find_game_asset` for visual references.
 Signatures alone cannot establish behavior.
 To check what a method does, use `inspect_game_code` with `bytecode`.

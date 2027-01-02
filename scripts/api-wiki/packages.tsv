@@ -1,0 +1,109 @@
+attachment	Store additional data on holders and define attachment serialization and copying
+capabilities	Expose and retrieve block, entity, or item capabilities through registered providers
+client	Find client rendering helpers, item decoration hooks and presentation managers
+client.command	Inspect client configuration command support and local command integration
+client.entity.animation	Transform keyframe vectors for custom entity animation targets
+client.entity.animation.json	Load JSON entity animations and register target or interpolation types
+client.event	Choose client rendering, input, tick, screen and registration events
+client.event.sound	Observe sound playback, streaming sources and sound engine loading
+client.extensions	Inspect extension interfaces for client rendering and input classes
+client.extensions.common	Register client extensions for blocks, items, fluids and effects
+client.gui	Find configuration screens, GUI layer identifiers and screen utilities
+client.gui.map	Register dynamic renderers for custom map decoration types
+client.gui.widget	Choose extended buttons, sliders and scrolling GUI widgets
+client.internal	Inspect the internal client self test entry point
+client.loading	Inspect client mod loading and early loading overlay integration
+client.model	Choose baked model wrappers, composition and item rendering approaches
+client.model.data	Pass model properties to baked models and manage level data
+client.model.generators	Generate blockstates, block models and item models through providers
+client.model.generators.loaders	Build model definitions for custom geometry loaders and transforms
+client.model.geometry	Implement custom geometry loading and baking with context information
+client.model.lighting	Compare flat and smooth lighting pipelines for baked quads
+client.model.obj	Load OBJ models and inspect their material libraries
+client.model.pipeline	Transform vertex streams and bake submitted vertices into quads
+client.model.renderable	Render model objects through shared buffer source interfaces
+client.resources	Inspect client resource hooks for the NeoForge splash screen
+client.settings	Define key mapping conflict contexts and modifier behavior
+client.textures	Inspect fluid sprite caching and texture atlas helper classes
+client.util	Inspect client debugging helpers and their available methods
+common	Find shared configuration builders, item abilities, tiers, and common game helpers
+common.advancements.critereon	Match advancement criteria against item abilities and entity equipment predicates
+common.brewing	Define flexible brewing recipes and register them with the brewing system
+common.command	Register custom entity selector tokens and implement their selection behavior
+common.conditions	Control data loading with mod, item, and tag conditions
+common.crafting	Combine ingredient predicates and define custom recipe ingredient codecs
+common.damagesource	Track damage reductions and customize damage scaling or death messages
+common.data	Generate recipes, advancements, tags, loot, sounds, and registry data
+common.data.fixes	Inspect the legacy entity attribute data migration implementation
+common.data.internal	Find NeoForge implementations of data providers for reference
+common.enums	Represent the direction of a bubble column in shared code
+common.extensions	Find additional methods exposed on vanilla game classes and interfaces
+common.loot	Modify generated loot globally and match loot table conditions
+common.property	Find shared block state property definitions for modded blocks
+common.ticket	Manage chunk loading tickets using shared ticket manager interfaces
+common.util	Find reusable helpers for game data, codecs, and fake players
+common.util.flag	Load feature flag definitions through the feature flag helper
+common.util.strategy	Choose equality based or identity based hashing strategies for collections
+common.world	Modify biome features, spawn settings, and structure spawn overrides
+common.world.chunk	Manage persistent forced chunks and validate restored loading tickets
+common.world.poi	Extend existing points of interest with additional block states
+data.event	Configure data generation and add providers during data gathering
+data.loading	Inspect the mod loading implementation used during data generation
+energy	Implement energy storage or use component backed energy storage for items
+entity	Supply additional entity spawn information or define multipart entity parts
+event	Resource reloads, commands, item components, creative tabs, tags and general gameplay events
+event.brewing	Brewing recipes, potion brewing phases and player potion pickup events
+event.enchanting	Enchanting table levels, enchantment queries and enchanted block or entity loot
+event.entity	Entity lifecycle, teleportation, projectile impacts, attributes and spawn placement registration
+event.entity.item	Dropped item expiration and player item tossing events
+event.entity.living	Damage stages, armor durability, healing, targeting, spawning and living entity behavior
+event.entity.player	Player interactions, mining, attacks, experience, respawn and inventory events
+event.furnace	Furnace fuel burn time for item stacks
+event.level	Block changes, explosions, chunk data, level lifecycle and world events
+event.level.block	Crop growth attempts, successful growth and fluid source creation
+event.server	Server startup, readiness, orderly shutdown and stopped lifecycle events
+event.tick	Before and after ticks for entities, players, levels and server
+event.village	Villager trades, wandering trader trades and village siege events
+fluids	Define flowing fluids, fluid types, interactions, and fluid stacks
+fluids.capability	Interact with fluid handlers and retrieve their resulting container items
+fluids.capability.templates	Use reusable fluid tanks and item stack fluid handler templates
+fluids.capability.wrappers	Adapt blocks, buckets, and cauldrons to fluid handling interfaces
+fluids.crafting	Match fluid recipe inputs by tags, components, and amounts
+forge.snapshots	Inspect the snapshot support mod and its client entry point
+gametest	Register automated game tests and control template name prefix behavior
+internal	Inspect shared mod loading and registration implementation classes
+internal.versions.neoforge	Read the NeoForge version information exposed by internal utilities
+items	Expose item inventories with mutable handlers or component backed storage
+items.wrapper	Adapt existing inventories and expose selected equipment or slot ranges
+junit	Find the entry point used for JUnit test execution
+logging	Inspect crash report, packet dump, and thread information utilities
+mixins	Inspect accessors for block entity types and mapped registries
+network	Send packets to recipients and construct menus with extra data
+network.bundle	Inspect utilities for handling bundled packets and payloads
+network.codec	Find NeoForge stream codecs for network data serialization
+network.configuration	Inspect connection configuration tasks and registry or config synchronization
+network.connection	Inspect connection categories and channel connection lookup utilities
+network.event	Register payload handlers and collect server configuration tasks
+network.filters	Inspect packet splitting and filtering for connection compatibility
+network.handlers	Inspect client and server payload handling entry points
+network.handling	Choose payload contexts and handling threads for packet callbacks
+network.negotiation	Inspect negotiation of network components between client and server
+network.payload	Inspect built in payloads for synchronization and protocol coordination
+network.registration	Register custom payloads by protocol phase and handling direction
+registries	Register objects through deferred holders and configure custom registries
+registries.callback	Observe registry additions, clearing, and completion of registration
+registries.datamaps	Attach reloadable data to registry entries through data maps
+registries.datamaps.builtin	Find built in data maps for fuels, composting, and block transformations
+registries.holdersets	Combine holder sets using intersection, union, and exclusion operations
+resource	Handle resource reload context and inspect resource pack loading helpers
+server	Inspect server lifecycle hooks and dedicated server language loading
+server.command	Inspect command utilities and argument types for server commands
+server.command.generation	Inspect chunk generation task progress and traversal helpers
+server.console	Inspect terminal handling for server console input and commands
+server.loading	Inspect the dedicated server mod loading entry point
+server.permission	Query permissions through the active server permission API
+server.permission.events	Gather permission nodes and select the permission handler factory
+server.permission.exceptions	Identify errors caused by querying an unregistered permission
+server.permission.handler	Implement permission resolution and provide a permission handler factory
+server.permission.nodes	Define typed permissions and dynamic context keys for queries
+server.timings	Collect and interpret update timing data for ticking objects

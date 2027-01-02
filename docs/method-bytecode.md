@@ -21,7 +21,24 @@ It includes overloads from that class. It does not resolve interface defaults or
 For interfaces, query the interface directly. For an abstract method, check a concrete class.
 
 Use `<init>` for constructors or `<clinit>` for the static initializer of the named class.
-The default page contains up to 40 rows. Set `limit` to request up to 100 rows.
+The default page contains up to 40 rows. Requests above 100 return up to 100 rows.
+Long lines can reduce the number of rows on a page. Use `result.next` as the next offset until it returns `null`.
+
+## Compare NeoForge APIs
+
+`inspect_game_api` and `inspect_game_code` link matching NeoForge types to the [API Wiki](api/INDEX.md).
+Each result lists up to three Javadoc pages and links to the task guides that compare those types.
+Nested classes share the outer type's page. For inherited methods, the link follows the declaring class.
+
+```js
+const result = await tools.inspect_game_api({
+  action: 'members', query: 'PlayerInteractEvent$RightClickBlock'
+})
+text(result.message)
+text(result.wiki)
+```
+
+The paths are relative to the workspace. An empty array means this result has no matching local page.
 
 ## Find a call inside a method
 
@@ -40,6 +57,7 @@ text(result.message)
 
 Each match includes up to three lines on either side by default.
 Set `context` to zero for matching lines and their signatures.
+Without `contains`, the query ignores `context` and returns the unfiltered method.
 Overlapping ranges share lines. Context stays inside each overload.
 The match count excludes signatures and surrounding lines. The page total includes them.
 A zero count means the selected bodies contain no matching text.

@@ -7,6 +7,9 @@
 - [Client, network and server](topics/client.md) — Rendering, screens, key mappings, sounds, model loading, packets, synchronization, permissions and server commands.
 - [All packages and types](neoforge/INDEX.md) — Task keywords by package. Each package lists type names, nested classes and available Javadoc excerpts.
 
+For matching NeoForge types, `inspect_game_api` and `inspect_game_code` return local Javadoc and comparison links.
+In Code Mode, [read the paths in `result.wiki`](../method-bytecode.md#compare-neoforge-apis).
+
 Topic notes and package keywords summarize common choices. The linked type pages preserve the original local Javadoc, including tags and cross-references.
 An empty entry means the declaration has no local comment. A superclass or interface can supply inherited documentation.
 Member labels omit modifiers and some type information. Line numbers refer to the start of the declaration in the source archive.

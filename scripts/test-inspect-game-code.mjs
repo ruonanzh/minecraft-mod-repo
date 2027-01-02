@@ -308,7 +308,8 @@ test("bytecode finds literal lines before paging and keeps context in the matchi
 test("only bytecode accepts nonempty contains and optional context", async () => {
   const query = { scope: "code", action: "bytecode", query: "Task", method: "run" };
   for (const extra of [
-    { contains: "  " }, { contains: 1 }, { context: 2 },
+    { contains: "  " }, { contains: 1 }, { context: -1 },
+    { action: "search_source", method: undefined, context: 1 },
     { contains: "run", context: -1 }, { contains: "run", context: 0.5 },
     { scope: "api", action: "members", method: undefined, contains: "x" },
     { action: "search_source", method: undefined, contains: "x" },
@@ -346,7 +347,9 @@ test("each inspector advertises only its own operations and parameters", async (
     assert.equal("contains" in params, scope === "code");
     assert.equal("context" in params, scope === "code");
     const limit = params.limit.inner;
-    assert.ok(limit.description.includes(String(limit.maximum)));
+    assert.equal(limit.minimum, 1);
+    assert.equal(limit.maximum, undefined, "accept oversized pages before capping the result");
+    assert.match(limit.description, /100/);
     if (scope !== "data") {
       const help = tools[0].promptGuidelines.join(" ");
       assert.match(help, /\bstore\b/);
@@ -397,6 +400,9 @@ test("mapped and cached game files stay version-specific", async (t) => {
     "net/Match.java": "Hit::handle()",
     "data/neoforge/tags/Match.json": "{}",
     "net/neoforged/Event.class": "neo",
+    "net/neoforged/neoforge/event/entity/living/LivingDamageEvent.class": "outer",
+    "net/neoforged/neoforge/event/entity/living/LivingDamageEvent$Pre.class": "inner",
+    "net/minecraft/world/Other.class": "vanilla",
   });
   fs.writeFileSync(
     join(gradleHome, prefix + ".txt"),
@@ -413,14 +419,18 @@ test("mapped and cached game files stay version-specific", async (t) => {
   );
   put(
     "caches/modules-2/files-2.1/net.neoforged/neoforge/21.1.268/abc/neoforge-21.1.268-sources.jar",
-    { "net/Match.java": "class Match {}" },
+    {
+      "net/Match.java": "class Match {}",
+      "net/neoforged/neoforge/event/entity/living/LivingDamageEvent.java":
+        Array.from({ length: 141 }, (_, i) => "damageStage" + i).join("\n"),
+    },
   );
   put("caches/neoformruntime/artifacts/minecraft_1.21.1_client.jar", {
     "data/minecraft/recipe/oak_planks.json": "{}",
   });
   await t.test(
     "Code Mode reads the same message and next offset as direct calls",
-    async () => {
+    async (t) => {
       const { setGameDir } = await import("../.pi/lib/game-paths.ts");
       const { importTestExtension } =
         await import("./extension-test-stubs.mjs");
@@ -455,12 +465,52 @@ test("mapped and cached game files stay version-specific", async (t) => {
         join(root, "tools/inspect-game/query.mjs"),
         'import "' + reader.href + '";',
       );
+      const doc = "docs/api/neoforge/event/entity/living/LivingDamageEvent.md";
+      const topic = "docs/api/topics/events.md";
+      for (const name of [doc, topic]) {
+        fs.mkdirSync(join(root, name, ".."), { recursive: true });
+        fs.copyFileSync(name, join(root, name));
+      }
       for (const scope of ["api", "code"]) {
         const ext = await importTestExtension(
           "../.pi/extensions/inspect-game-" + scope + ".ts",
         );
         let tool;
         ext.default({ registerTool: (value) => (tool = value) });
+        const execute = (q) => tool.execute("id", q, undefined, undefined, { cwd: root });
+        await t.test(scope + " links actual NeoForge hits to local Javadoc and task comparisons", async () => {
+          const source = "net/neoforged/neoforge/event/entity/living/LivingDamageEvent.java";
+          const queries = scope === "api"
+            ? [{ action: "search", query: "LivingDamageEvent" }, { action: "search", query: "LivingDamageEvent$Pre" }]
+            : [{ action: "search", query: "LivingDamageEvent" }, { action: "read", query: source },
+               { action: "search_source", query: "damageStage" }];
+          for (const q of queries) {
+            const result = await execute(q);
+            const value = result.structuredContent;
+            assert.equal(value.message, result.content[0].text);
+            assert.deepEqual(value.wiki, [doc, topic], q.action);
+            assert.ok(value.message.includes(doc) && value.message.includes(topic));
+          }
+          for (const query of ["Match", "DoesNotExist", "net/minecraft/"]) {
+            const value = (await execute({ action: "search", query })).structuredContent;
+            assert.deepEqual(value.wiki, []);
+            assert.doesNotMatch(value.message, /API Wiki/);
+          }
+        });
+        if (scope === "code") {
+          await t.test("a large requested page returns 100 rows with the next exact offset", async () => {
+            const q = { action: "search_source", query: "damageStage", limit: 240 };
+            const first = await execute(q);
+            assert.equal(first.details.page.length, 100);
+            assert.equal(first.structuredContent.total, 141);
+            assert.equal(first.structuredContent.next, 100);
+            assert.match(first.structuredContent.message, /Page limited to 100/);
+            const last = await execute({ ...q, offset: first.structuredContent.next });
+            assert.equal(last.structuredContent.next, null);
+            assert.equal(last.details.page.length, 41);
+            assert.match(last.details.page[0], /damageStage100$/);
+          });
+        }
         const run = async (offset) => {
           const result = await tool.execute(
             "id",
@@ -482,10 +532,8 @@ test("mapped and cached game files stay version-specific", async (t) => {
         };
         const first = await run(0);
         assert.match(first.message, /Match\./);
-        if (scope === "api") {
-          assert.equal(first.next, 1);
-          assert.notEqual((await run(first.next)).message, first.message);
-        } else assert.equal(first.next, null);
+        assert.equal(first.next, 1);
+        assert.notEqual((await run(first.next)).message, first.message);
       }
     },
   );
@@ -533,6 +581,26 @@ test("mapped and cached game files stay version-specific", async (t) => {
   const bytecode = (name, method) =>
     ask("bytecode", name, { scope: "code", method });
   const missingJdk = await bytecode("Match", "get");
+  await t.test("nested and inherited methods link to the actual owner and tolerate a missing wiki", async () => {
+    const { wikiLinks } = await import("../.pi/lib/inspect-wiki.ts");
+    const owner = "net.neoforged.neoforge.event.entity.living.LivingDamageEvent$Pre";
+    const expected = {
+      pages: ["docs/api/neoforge/event/entity/living/LivingDamageEvent.md"],
+      topics: ["docs/api/topics/events.md"],
+    };
+    const member = { scope: "api", action: "members", query: "Pre" };
+    assert.deepEqual(await wikiLinks(root, member, { className: owner }), expected);
+    const method = { scope: "code", action: "bytecode", query: "Child" };
+    assert.deepEqual(await wikiLinks(root, method, { className: "test.Child", declaredIn: owner }), expected);
+    assert.deepEqual(await wikiLinks(gradleHome, method, { declaredIn: owner }), { pages: [], topics: [] });
+    assert.deepEqual(await wikiLinks(root, member, { className: "test.Pre" }), { pages: [], topics: [] });
+  });
+  await t.test("bytecode ignores context alone, including zero on an unfiltered constructor", async () => {
+    const ctor = { scope: "code", method: "<init>", parameterTypes: [] };
+    const full = await ask("bytecode", "Match", ctor);
+    for (const context of [0, 2])
+      assert.deepEqual(await ask("bytecode", "Match", { ...ctor, context }), full);
+  });
   assert.deepEqual(missingJdk.missing, ["JDK javap"]);
   assert.equal(missingJdk.className, "net.Match");
   assert.deepEqual((await bytecode("Click", "get")).page, [

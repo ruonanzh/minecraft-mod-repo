@@ -112,14 +112,17 @@ export function memberRows(output: string, member?: string) {
   });
 }
 
+export const maxPageRows = 100;
+
 export function paginate(rows: Iterable<string>, q: Query) {
   const start = q.offset ?? 0;
+  const limit = Math.min(q.limit ?? 40, maxPageRows);
   const page: string[] = [];
   let bytes = 0;
   let total = 0;
   for (const row of rows) {
     // Count all hits but retain only the requested page of source lines.
-    if (total++ < start || page.length >= (q.limit ?? 40) || bytes > 24000)
+    if (total++ < start || page.length >= limit || bytes > 24000)
       continue;
     const line = row.length > 2000 ? row.slice(0, 2000) + "..." : row;
     bytes += Buffer.byteLength(line) + 1;
@@ -184,8 +187,8 @@ export async function inspectGame(
   if (
     (q.contains !== undefined || q.context !== undefined) &&
     (action !== "bytecode" ||
-      typeof q.contains !== "string" ||
-      !q.contains.trim() ||
+      (q.contains !== undefined &&
+        (typeof q.contains !== "string" || !q.contains.trim())) ||
       (q.context !== undefined &&
         (!Number.isSafeInteger(q.context) || q.context < 0)))
   )
@@ -231,7 +234,6 @@ export async function inspectGame(
     offset < 0 ||
     !Number.isInteger(limit) ||
     limit < 1 ||
-    limit > 100 ||
     !/^[a-z0-9_]{2,24}$/.test(locale) ||
     (action === "members" && !/^[\w$]+(?:[./][\w$]+)*$/.test(query))
   )

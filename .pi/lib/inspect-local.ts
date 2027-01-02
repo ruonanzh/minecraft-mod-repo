@@ -2,13 +2,15 @@ import { Type } from "typebox";
 import { checkGamePathsWithVersion } from "./game-paths.ts";
 import { launcherGameInputs, launcherNeoFormHome } from "./launcher-game.ts";
 import { layout, resolveJava } from "./runtime-java.ts";
-import { inspectGame, type Query } from "./inspect.ts";
+import { inspectGame, maxPageRows, type Query } from "./inspect.ts";
+import { wikiLinks } from "./inspect-wiki.ts";
 
 export const inspectionOutput = Type.Object({
   status: Type.String(),
   message: Type.String(),
   total: Type.Integer(),
   next: Type.Union([Type.Integer(), Type.Null()]),
+  wiki: Type.Array(Type.String()),
   declaredIn: Type.Optional(Type.String()),
 });
 
@@ -19,8 +21,7 @@ export const paging = {
   limit: Type.Optional(
     Type.Integer({
       minimum: 1,
-      maximum: 100,
-      description: "Rows per page. Default 40. Maximum 100.",
+      description: `Rows per page. Default 40. Larger requests return up to ${maxPageRows} rows.`,
     }),
   ),
 };
@@ -65,6 +66,7 @@ export async function inspectLocal(
     cwd,
   );
   const partial = r.missing.length > 0 || r.next !== null || r.ambiguous;
+  const { pages, topics } = await wikiLinks(cwd, q, r);
   const absent = bytecode && r.className && !r.declaredIn && !r.missing.length;
   const noBody = r.hasCode === false;
   const signature = q.parameterTypes
@@ -96,6 +98,16 @@ export async function inspectLocal(
       r.total +
       " rows",
     ...r.source.map((path, i) => "[" + (i + 1) + "] " + path),
+    ...((q.limit ?? 0) > maxPageRows
+      ? [`Page limited to ${maxPageRows} rows.`]
+      : []),
+    ...(pages.length
+      ? [
+          "API Wiki | Javadoc: " +
+            pages.join(", ") +
+            (topics.length ? " | Compare: " + topics.join(", ") : ""),
+        ]
+      : []),
     ...(r.notFound
       ? ["Class " + q.query + " was not found in the mapped JAR."]
       : []),
@@ -128,6 +140,7 @@ export async function inspectLocal(
             message: text,
             total: r.total,
             next: r.next,
+            wiki: [...pages, ...topics],
             ...(r.declaredIn ? { declaredIn: r.declaredIn } : {}),
           },
   };

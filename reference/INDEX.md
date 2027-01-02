@@ -112,6 +112,8 @@ The loose candy has its own icon. The candy inside the jar uses a [separate text
 
 ## Mod sources
 
+- [Poppy Glow](../docs/mixins.md) injects into `Cow.mobInteract` and preserves normal milking. See the [NeoForge declaration](poppy_glow/src/main/resources/META-INF/neoforge.mods.toml), [Mixin configuration](poppy_glow/src/main/resources/poppy_glow.mixins.json), [handler](poppy_glow/src/main/java/dev/gameragent/poppyglow/mixin/CowMixin.java) and [client check](poppy_glow/Behavior.java).
+
 - [Resident merchant](resident_merchant/src/main/java/dev/gameragent/Miller.java) extends the wandering trader with a custom offer, saved stock and daily restocking. See [setup](../docs/entities/trading.md#resident-merchant) and the [client check](resident_merchant/Behavior.java).
 
 - [Waystation merchant](waystation_merchant/build.mjs) gives one villager a fixed offer at a generated site. See [trading and setup](../docs/entities/trading.md#waystation-merchant), [NPC interactions](../docs/entities/npc.md) and the [client check](waystation_merchant/Behavior.java).

@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[4,5)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "poppy_glow"
+version = "1.0.0"
+displayName = "Poppy Glow"
+description = "Use a poppy on a cow to make it glow for five seconds."
+
+[[mixins]]
+config = "poppy_glow.mixins.json"
+
+[[dependencies.poppy_glow]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+
+[[dependencies.poppy_glow]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.268,)"
